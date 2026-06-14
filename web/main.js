@@ -5,7 +5,7 @@
   // ── network endpoints ────────────────────────────────────────────────
   // To read the catalog from an R2 mirror instead of the live origin, set
   // REGISTRY_URL to the mirror's registry.json (e.g. https://pub-XXXX.r2.dev/registry.json).
-  const ORIGIN     = 'https://genomehub.duckdns.org:8443';
+  const ORIGIN     = 'http://127.0.0.1:8443';
   const TRACKER    = 'https://genomehub.duckdns.org:9000';
   const VERIFY_KEY = 'f6208cf8aceecaab4bda26f254e714f646e22b5a3209070f08701f756df31d29';
   const REGISTRY_URL = ORIGIN + '/registry';
@@ -46,7 +46,7 @@
   }
 
   // ── live: genomes from the registry ──────────────────────────────────
-  const PAGE = 30;
+  const PAGE = 9; // 3×3 grid per page
   let allGenomes = [];
   let query = '';
   let limit = PAGE;
@@ -104,12 +104,32 @@
       set('dataAvail', humanBytes(allGenomes.reduce((s, g) => s + (g.bases || 0), 0)));
       set('netStatus', 'online');
       renderGenomes();
+      renderTicker();
     } catch (e) {
       set('netStatus', 'offline');
+      const ticker = document.getElementById('ticker');
+      if (ticker) ticker.querySelectorAll('span').forEach(s => { s.textContent = 'Registry offline · '; });
       if (host) {
         host.innerHTML =
           `<div class="genomes-error">Couldn't reach the registry. The origin may be offline — try again shortly.</div>`;
       }
+    }
+  }
+
+  // ── live: scrolling ticker of available assemblies ───────────────────
+  function renderTicker() {
+    const ticker = document.getElementById('ticker');
+    if (!ticker) return;
+    const names = allGenomes.map(g => g.assembly).filter(Boolean);
+    const text = names.length
+      ? names.join(' · ') + ' · '
+      : 'No genomes published yet · ';
+    // two identical spans = seamless scroll loop
+    ticker.innerHTML = '';
+    for (let i = 0; i < 2; i++) {
+      const span = document.createElement('span');
+      span.textContent = text;
+      ticker.appendChild(span);
     }
   }
 
