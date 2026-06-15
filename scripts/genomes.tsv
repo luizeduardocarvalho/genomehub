@@ -1,0 +1,83 @@
+# assembly	organism	url
+# One genome per line, tab-separated. Lines starting with # are ignored.
+# url may be plain FASTA or .gz (auto-decompressed). Blank url = skipped.
+# All URLs below verified reachable (HTTP 206 range probe) on 2026-06-14.
+#
+# Sources: Ensembl (release-111) / Ensembl Genomes (release-58, http: their
+# https cert is broken) for the canonical models; NCBI RefSeq/GenBank FTP for
+# everything else. The `assembly` column is the name of the assembly actually
+# downloaded — where it drifts from the originally-requested build, the request
+# is noted in a trailing comment on the line.
+#
+# NOT INCLUDED (JGI Phytozome/MycoCosm portal-only, auth-gated — no open mirror
+# under the exact requested version): Ppatens_v3, MpTak_v6.1, Copci_AmutBmut1,
+# Pleos_PC15_v2, Lenedo1, Schco3. Closest OPEN assemblies are listed instead
+# (different version). To get the exact JGI build, paste your portal-signed URL.
+
+# ===== Tier 1: human + top models =====
+GRCh38	Homo sapiens	https://ftp.ensembl.org/pub/release-111/fasta/homo_sapiens/dna/Homo_sapiens.GRCh38.dna.toplevel.fa.gz
+GRCh37	Homo sapiens	https://ftp.ensembl.org/pub/grch37/release-111/fasta/homo_sapiens/dna/Homo_sapiens.GRCh37.dna.toplevel.fa.gz
+T2T-CHM13v2.0	Homo sapiens	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/009/914/755/GCF_009914755.1_T2T-CHM13v2.0/GCF_009914755.1_T2T-CHM13v2.0_genomic.fna.gz
+GRCm39	Mus musculus	https://ftp.ensembl.org/pub/release-111/fasta/mus_musculus/dna/Mus_musculus.GRCm39.dna.toplevel.fa.gz
+GRCm38.p6	Mus musculus	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/635/GCF_000001635.26_GRCm38.p6/GCF_000001635.26_GRCm38.p6_genomic.fna.gz
+R64-1-1	Saccharomyces cerevisiae	https://ftp.ensembl.org/pub/release-111/fasta/saccharomyces_cerevisiae/dna/Saccharomyces_cerevisiae.R64-1-1.dna.toplevel.fa.gz
+WBcel235	Caenorhabditis elegans	https://ftp.ensembl.org/pub/release-111/fasta/caenorhabditis_elegans/dna/Caenorhabditis_elegans.WBcel235.dna.toplevel.fa.gz
+BDGP6	Drosophila melanogaster	https://ftp.ensembl.org/pub/release-111/fasta/drosophila_melanogaster/dna/Drosophila_melanogaster.BDGP6.46.dna.toplevel.fa.gz
+GRCz11	Danio rerio	https://ftp.ensembl.org/pub/release-111/fasta/danio_rerio/dna/Danio_rerio.GRCz11.dna.toplevel.fa.gz
+TAIR10	Arabidopsis thaliana	http://ftp.ensemblgenomes.org/pub/plants/release-58/fasta/arabidopsis_thaliana/dna/Arabidopsis_thaliana.TAIR10.dna.toplevel.fa.gz
+
+# ===== Tier 2: major models + livestock/crops =====
+GRCr8	Rattus norvegicus	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/036/323/735/GCF_036323735.1_GRCr8/GCF_036323735.1_GRCr8_genomic.fna.gz
+ARS-UCD2.0	Bos taurus	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/002/263/795/GCF_002263795.3_ARS-UCD2.0/GCF_002263795.3_ARS-UCD2.0_genomic.fna.gz	# requested ARS-UCD1.3 (this is the current build)
+Sscrofa11.1	Sus scrofa	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/003/025/GCF_000003025.6_Sscrofa11.1/GCF_000003025.6_Sscrofa11.1_genomic.fna.gz
+GRCg7b	Gallus gallus	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/016/699/485/GCF_016699485.2_bGalGal1.mat.broiler.GRCg7b/GCF_016699485.2_bGalGal1.mat.broiler.GRCg7b_genomic.fna.gz
+ASM294v2	Schizosaccharomyces pombe	http://ftp.ensemblgenomes.org/pub/fungi/release-58/fasta/schizosaccharomyces_pombe/dna/Schizosaccharomyces_pombe.ASM294v2.dna.toplevel.fa.gz
+Zm-B73-NAM-5.0	Zea mays	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/902/167/145/GCF_902167145.1_Zm-B73-REFERENCE-NAM-5.0/GCF_902167145.1_Zm-B73-REFERENCE-NAM-5.0_genomic.fna.gz
+IRGSP-1.0	Oryza sativa	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/001/433/935/GCF_001433935.1_IRGSP-1.0/GCF_001433935.1_IRGSP-1.0_genomic.fna.gz
+CanFam6	Canis lupus familiaris	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/002/285/GCF_000002285.5_Dog10K_Boxer_Tasha/GCF_000002285.5_Dog10K_Boxer_Tasha_genomic.fna.gz	# Dog10K_Boxer_Tasha == CanFam6
+EquCab3.0	Equus caballus	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/002/863/925/GCF_002863925.1_EquCab3.0/GCF_002863925.1_EquCab3.0_genomic.fna.gz
+ASM985889v3	Severe acute respiratory syndrome coronavirus 2	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/009/858/895/GCF_009858895.2_ASM985889v3/GCF_009858895.2_ASM985889v3_genomic.fna.gz
+
+# ===== Tier 3: common research organisms =====
+UCB_Xtro_10.0	Xenopus tropicalis	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/004/195/GCF_000004195.4_UCB_Xtro_10.0/GCF_000004195.4_UCB_Xtro_10.0_genomic.fna.gz
+Felis_catus_9.0	Felis catus	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/181/335/GCF_000181335.3_Felis_catus_9.0/GCF_000181335.3_Felis_catus_9.0_genomic.fna.gz
+ARS1.2	Capra hircus	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/001/704/415/GCF_001704415.2_ARS1.2/GCF_001704415.2_ARS1.2_genomic.fna.gz	# requested ARS1
+ARS-UI_Ramb_v3.0	Ovis aries	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/016/772/045/GCF_016772045.2_ARS-UI_Ramb_v3.0/GCF_016772045.2_ARS-UI_Ramb_v3.0_genomic.fna.gz	# requested Oar_rambouillet
+Mmul_10	Macaca mulatta	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/003/339/765/GCF_003339765.1_Mmul_10/GCF_003339765.1_Mmul_10_genomic.fna.gz
+NHGRI_mPanTro3-v2.0	Pan troglodytes	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/028/858/775/GCA_028858775.2_NHGRI_mPanTro3-v2.0_pri/GCA_028858775.2_NHGRI_mPanTro3-v2.0_pri_genomic.fna.gz	# requested Pan_tro 3.0 (this is current T2T)
+NHGRI_mGorGor1-v2.0	Gorilla gorilla	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/029/281/585/GCA_029281585.2_NHGRI_mGorGor1-v2.0_pri/GCA_029281585.2_NHGRI_mGorGor1-v2.0_pri_genomic.fna.gz
+mCalJa1.2	Callithrix jacchus	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/011/100/555/GCF_011100555.1_mCalJa1.2.pat.X/GCF_011100555.1_mCalJa1.2.pat.X_genomic.fna.gz
+
+# ===== Tier 4: microbes, pathogens, additional models =====
+ASM584v2	Escherichia coli K-12 MG1655	http://ftp.ensemblgenomes.org/pub/bacteria/release-58/fasta/bacteria_0_collection/escherichia_coli_str_k_12_substr_mg1655_gca_000005845/dna/Escherichia_coli_str_k_12_substr_mg1655_gca_000005845.ASM584v2.dna.toplevel.fa.gz
+ASM19595v2	Mycobacterium tuberculosis H37Rv	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/195/955/GCF_000195955.2_ASM19595v2/GCF_000195955.2_ASM19595v2_genomic.fna.gz
+Pfalciparum3D7	Plasmodium falciparum 3D7	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/002/765/GCF_000002765.6_GCA_000002765/GCF_000002765.6_GCA_000002765_genomic.fna.gz
+ASM265v1	Aspergillus fumigatus Af293	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/002/655/GCF_000002655.1_ASM265v1/GCF_000002655.1_ASM265v1_genomic.fna.gz
+ASM1142v1	Aspergillus nidulans FGSC A4	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/011/425/GCF_000011425.1_ASM1142v1/GCF_000011425.1_ASM1142v1_genomic.fna.gz
+AgamP3	Anopheles gambiae	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/005/575/GCF_000005575.2_AgamP3/GCF_000005575.2_AgamP3_genomic.fna.gz	# requested AgamP4 (VectorBase-only; AgamP3 is the open RefSeq)
+idAedAegy2	Aedes aegypti	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/057/748/615/GCA_057748615.1_idAedAegy2.AaegTH.pri1.0/GCA_057748615.1_idAedAegy2.AaegTH.pri1.0_genomic.fna.gz	# requested AaegL5 (this is current T2T)
+ASM3026992v2	Bombyx mori	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/030/269/925/GCF_030269925.1_ASM3026992v2/GCF_030269925.1_ASM3026992v2_genomic.fna.gz
+Amel_HAv3.1	Apis mellifera	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/003/254/395/GCF_003254395.2_Amel_HAv3.1/GCF_003254395.2_Amel_HAv3.1_genomic.fna.gz
+
+# ===== Tier 5: plants, fungi, aquaculture =====
+Glycine_max_v4.0	Glycine max	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/004/515/GCF_000004515.6_Glycine_max_v4.0/GCF_000004515.6_Glycine_max_v4.0_genomic.fna.gz
+SL3.1	Solanum lycopersicum	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/188/115/GCF_000188115.5_SL3.1/GCF_000188115.5_SL3.1_genomic.fna.gz	# requested SL3.0; SL3.1 is current
+PN40024	Vitis vinifera	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/030/704/535/GCF_030704535.1_ASM3070453v1/GCF_030704535.1_ASM3070453v1_genomic.fna.gz	# PN40024 reference (supersedes 12X)
+IWGSC_CS_RefSeq_v2.1	Triticum aestivum	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/018/294/505/GCF_018294505.1_IWGSC_CS_RefSeq_v2.1/GCF_018294505.1_IWGSC_CS_RefSeq_v2.1_genomic.fna.gz
+MorexV3	Hordeum vulgare	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/904/849/725/GCF_904849725.1_MorexV3_pseudomolecules_assembly/GCF_904849725.1_MorexV3_pseudomolecules_assembly_genomic.fna.gz
+fSalSal1	Salmo salar	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/965/601/325/GCF_965601325.1_fSalSal1/GCF_965601325.1_fSalSal1_genomic.fna.gz	# requested Ssal_v3.1; fSalSal1 is current
+Chlamydomonas_reinhardtii_v5.5	Chlamydomonas reinhardtii	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/002/595/GCF_000002595.2_Chlamydomonas_reinhardtii_v5.5/GCF_000002595.2_Chlamydomonas_reinhardtii_v5.5_genomic.fna.gz
+
+# ===== Moss / bryophytes (open NCBI substitutes; JGI version-exact = portal-only) =====
+cmMarPoly1.2	Marchantia polymorpha	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/965/642/975/GCA_965642975.2_cmMarPoly1.2/GCA_965642975.2_cmMarPoly1.2_genomic.fna.gz	# requested MpTak_v6.1 (JGI portal-only)
+CpurpureusGG1_1_0	Ceratodon purpureus	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/014/871/845/GCA_014871845.1_CpurpureusGG1_1_0/GCA_014871845.1_CpurpureusGG1_1_0_genomic.fna.gz	# == Cerpu_GG1_v1
+S.fallax_v1.1	Sphagnum fallax	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/021/442/195/GCA_021442195.1_S.fallax_v1.1/GCA_021442195.1_S.fallax_v1.1_genomic.fna.gz	# == Sphfalx_v1.1
+# Ppatens_v3	Physcomitrium patens	(JGI portal-only; open alt: GCF_000002425.5 Phypa_V5)
+
+# ===== Mushrooms / other fungi (open NCBI substitutes where JGI is portal-only) =====
+ASM30057v2	Agaricus bisporus var. bisporus H97	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/000/300/575/GCA_000300575.2_ASM30057v2/GCA_000300575.2_ASM30057v2_genomic.fna.gz	# == Agabi_varbisH97_2
+ASM5601036v1	Lentinula edodes	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/056/010/365/GCA_056010365.1_ASM5601036v1/GCA_056010365.1_ASM5601036v1_genomic.fna.gz	# requested Lenedo1 (JGI portal-only)
+ASM5686996v1	Schizophyllum commune	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/056/869/965/GCA_056869965.1_ASM5686996v1/GCA_056869965.1_ASM5686996v1_genomic.fna.gz	# requested Schco3 (JGI portal-only)
+ASM980591v1	Neurospora crassa OR74A	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/009/805/915/GCA_009805915.1_ASM980591v1/GCA_009805915.1_ASM980591v1_genomic.fna.gz	# NC12 / Neurospora crassa
+# Pleos_PC15_v2	Pleurotus ostreatus	(JGI MycoCosm portal-only — paste signed URL)
+# Copci_AmutBmut1	Coprinopsis cinerea	(JGI MycoCosm portal-only — paste signed URL)
