@@ -4,14 +4,15 @@ GenomeHub distributes genomes as content-addressed segments: you download only
 what you don't already have, and every segment is re-hashed + the manifest
 signature verified on arrival. No account, no token — reads are open.
 
-This page assumes a live origin. The reference deployment:
+The reference deployment serves content from a static R2 mirror (always-up,
+no origin process); the tracker coordinates the optional peer swarm:
 
-- origin:  `https://genomehub.duckdns.org:8443`
+- mirror (read backbone): `https://pub-0d606518eb99438ea971b92f0721f593.r2.dev`
 - tracker: `https://genomehub.duckdns.org:9000`
 - verify key (origin's signing public key):
   `f6208cf8aceecaab4bda26f254e714f646e22b5a3209070f08701f756df31d29`
 
-> Replace these with your own origin's values if you run a different network.
+> Replace these with your own mirror/tracker values if you run a different network.
 
 ---
 
@@ -72,10 +73,10 @@ contributor commands like `reindex`/`align`, not for downloading.)
 
 ```bash
 # quick list
-curl -s https://genomehub.duckdns.org:8443/registry        # JSON of genomes
+curl -s https://pub-0d606518eb99438ea971b92f0721f593.r2.dev/registry.json   # JSON of genomes
 
 # interactive TUI (browse, coverage, swarm view)
-genomehub dash --server https://genomehub.duckdns.org:8443 \
+genomehub dash --server https://pub-0d606518eb99438ea971b92f0721f593.r2.dev \
   --tracker https://genomehub.duckdns.org:9000
 ```
 
@@ -88,13 +89,13 @@ disk, use `download` (next) — the dash does not write FASTA files locally.
 
 ```bash
 genomehub download \
-  --server https://genomehub.duckdns.org:8443 \
+  --server https://pub-0d606518eb99438ea971b92f0721f593.r2.dev \
   --tracker https://genomehub.duckdns.org:9000 \
   --assembly Phypa_V3 --output ppatens.fa \
   --verify-key f6208cf8aceecaab4bda26f254e714f646e22b5a3209070f08701f756df31d29
 ```
 
-What happens: peers are tried first (origin as fallback), only segments you
+What happens: peers are tried first (the mirror as fallback), only segments you
 don't already hold are fetched, each is re-hashed, and the origin's signature on
 the manifest is verified. `ppatens.fa` is a standard FASTA.
 
@@ -119,7 +120,7 @@ genomehub seed --tunnel
 
 **Public host (lab server / VPS)** — advertise your reachable URL:
 ```bash
-genomehub seed --advertise https://your-host:8443
+genomehub seed --advertise https://your-host:8080
 ```
 
 That's it. It announces to the tracker and serves your held segments; download a
@@ -137,9 +138,10 @@ transport (see [ADR 0004](adr/0004-p2p-transport-libp2p.md)) — future work.
 
 ## Troubleshooting
 
-- **`tls: ... timeout` / connection hangs** — the origin may be a small VM under
-  load; retry, or lower `--parallel` (e.g. `--parallel 2`).
+- **`tls: ... timeout` / connection hangs** — the tracker runs on a small VM that
+  can stall under load; downloads still work from the mirror (`--server`), so
+  retry, or drop `--tracker` to read straight from the mirror.
 - **`signature does not match`** — wrong `--verify-key`, or you're pointed at the
-  wrong origin. Use the origin's published public key.
+  wrong mirror. Use the origin's published public key (above).
 - **Windows TUI looks garbled** — use Windows Terminal / PowerShell 7, not legacy
   `cmd.exe`.

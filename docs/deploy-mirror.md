@@ -95,6 +95,31 @@ rclone copy ./static r2:genomehub --progress
 Only new content-addressed objects upload. Old ones are immutable, so nothing
 re-transfers.
 
+### Automated seeding (many genomes)
+
+`scripts/seed-r2.sh` runs the whole pipeline one genome at a time (download →
+import → mirror → rclone → delete local), so peak disk stays at ~one genome —
+ideal for a small VM. It rebuilds a bucket-wide `registry.json` from every
+published manifest at the end (a single-genome mirror's registry lists only that
+genome). **Always pass `SIGN_KEY`** so manifests are signed:
+
+```bash
+RCLONE_REMOTE=r2:genomehub SIGN_KEY=~/origin.key scripts/seed-r2.sh
+```
+
+> **Trap:** if you mirror/upload *without* `--sign-key` (or `SIGN_KEY`), the
+> bucket has no `manifest.sig` files, and every `download --verify-key` aborts.
+> To recover without re-downloading, backfill signatures from the manifests
+> already on the mirror:
+>
+> ```bash
+> go run ./scripts/resign --key origin.key --base https://<mirror-url> --out tmp/sigs
+> rclone copy tmp/sigs r2:genomehub
+> ```
+>
+> It signs each served manifest, self-verifies against the bucket's `pubkey`,
+> and skips any already-valid sig.
+
 ---
 
 ## Notes
