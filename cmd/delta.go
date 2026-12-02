@@ -200,10 +200,14 @@ func runReconstructDelta(_ *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	if err := fasta.Write(rdOutput, chroms); err != nil {
+	faiPath, err := writeFASTAOutput(rdOutput, chroms, rdFAI)
+	if err != nil {
 		return err
 	}
 	fmt.Printf("reconstructed %d chromosomes, hashes verified → %s\n", len(chroms), rdOutput)
+	if faiPath != "" {
+		fmt.Printf("index → %s\n", faiPath)
+	}
 	return nil
 }
 

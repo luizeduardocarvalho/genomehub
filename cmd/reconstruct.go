@@ -35,10 +35,14 @@ func runReconstruct(_ *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	if err := fasta.Write(reconstructOutput, chroms); err != nil {
+	faiPath, err := writeFASTAOutput(reconstructOutput, chroms, reconstructFAI)
+	if err != nil {
 		return fmt.Errorf("write fasta: %w", err)
 	}
 	fmt.Printf("wrote %s\n", reconstructOutput)
+	if faiPath != "" {
+		fmt.Printf("wrote %s\n", faiPath)
+	}
 	return nil
 }
 
