@@ -130,5 +130,5 @@ RCLONE_REMOTE=r2:genomehub SIGN_KEY=~/origin.key scripts/seed-r2.sh
   served from the edge, even faster.
 - This makes the weak/free origin VM **non-critical**: it can be a swarm seeder or
   go away entirely; downloads never depend on it.
-- Recommended default `--server` for your users once live: the R2 URL. Set it
-  with `genomehub config` defaults (or document it on your web page).
+- Recommended `--server` for your users once live: the R2 URL (document it on
+  your web page / user guide alongside `--verify-key`).

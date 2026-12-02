@@ -221,6 +221,7 @@ Run `genomehub <command> --help` for full flags. Internals in [DESIGN.md](DESIGN
 | `verify` | Confirm a reconstructed FASTA matches the original (sequence-level) |
 | `viz` | Visualize shared vs unique segments across manifests + savings % |
 | `download` | Fetch a genome, pulling only missing segments (peer-aware with `--tracker`) |
+| `update` | Self-update `genomehub` to the latest GitHub release (verifies SHA-256 `checksums.txt`) |
 
 **Storage strategy (delta + similarity routing)**
 

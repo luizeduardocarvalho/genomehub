@@ -64,9 +64,10 @@ Watch it from the host:
 
 ```bash
 genomehub top    --tracker http://localhost:9000      # the swarm
-genomehub status --server  http://localhost:8080      # one node
-genomehub jobs   --coordinator http://localhost:9100 --watch   # MEM-finding queue
+genomehub status --server  http://localhost:8080      # one node (:8101 for scripts/swarm-up.sh)
 ```
 
 `scripts/swarm-up.sh` / `swarm-down.sh` bring an equivalent swarm up/down locally
-(no Docker) for the same TUIs.
+(no Docker, origin on `:8101`) for the same TUIs. If you also run a separate
+`genomehub coordinator --addr :9100`, monitor it with
+`genomehub jobs --coordinator http://localhost:9100 --watch`.

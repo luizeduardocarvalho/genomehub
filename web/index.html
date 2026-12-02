@@ -106,8 +106,8 @@
           </div>
           <div class="card">
             <div class="card-label">Bandwidth · 40s</div>
-            <div class="spark" data-bind="spark"></div>
-            <div class="spark-now"><span data-bind="bw">12.0 MB/s</span> ↑</div>
+            <div class="spark" aria-hidden="true">▁▂▃▅▄▆▇█▆▅▇█▆▄▅▃▄▆▇▆</div>
+            <div class="spark-now"><span>12.0 MB/s</span> ↑</div>
           </div>
         </div>
 
@@ -258,37 +258,12 @@
 </div>
 
 <!-- ══ GENOMES ══ -->
-<style>
-  .genomes-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-  @media(max-width:900px){.genomes-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-  @media(max-width:600px){.genomes-grid{grid-template-columns:minmax(0,1fr)}}
-  .genome-card{min-width:0}
-  .genome-card{border:1px solid var(--line,#1b2735);background:var(--panel,#0d131c);border-radius:8px;padding:18px 20px}
-  .genome-card .gc-top{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}
-  .genome-card .gc-asm{font-weight:700;color:var(--cyan,#3fc7e0);font-size:15px}
-  .genome-card .gc-ver{color:var(--faint,#5c86a0);font-size:11px}
-  .genome-card .gc-org{font-style:italic;color:#cdd6e0;font-size:13px;margin-bottom:10px}
-  .genome-card .gc-meta{display:flex;gap:18px;color:var(--faint,#5c86a0);font-size:11px;margin-bottom:14px}
-  .genome-card .gc-cmd{display:flex;align-items:center;gap:8px;min-width:0;background:#070b11;border:1px solid #16202d;border-radius:6px;padding:8px 10px}
-  .genome-card .gc-cmd code{font-size:11px;color:#9fb2c4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
-  .genome-card .gc-copy{cursor:pointer;flex:none;background:none;border:1px solid #2a3a4d;color:var(--green,#1ed183);border-radius:4px;font:inherit;font-size:10px;padding:3px 8px}
-  .genome-card .gc-copy:hover{background:#13202c}
-  .genomes-loading,.genomes-error{color:var(--faint,#5c86a0);font-size:13px}
-  .genomes-error{color:var(--amber,#ef9f1a)}
-  .genomes-bar{display:flex;align-items:center;gap:14px;margin-bottom:20px;flex-wrap:wrap}
-  .genomes-search{flex:1;min-width:240px;background:#070b11;border:1px solid #1b2735;border-radius:6px;color:#cdd6e0;font:inherit;font-size:13px;padding:9px 12px}
-  .genomes-search:focus{outline:none;border-color:var(--cyan,#3fc7e0)}
-  .genomes-count{color:var(--faint,#5c86a0);font-size:12px;white-space:nowrap}
-  .genomes-more{margin-top:18px;text-align:center}
-  .genomes-more button{cursor:pointer;background:none;border:1px solid #2a3a4d;color:var(--cyan,#3fc7e0);border-radius:6px;font:inherit;font-size:12px;padding:8px 18px}
-  .genomes-more button:hover{background:#13202c}
-</style>
 <section id="genomes" class="section">
   <div class="kicker">Available Now</div>
   <h2 class="h2">Genomes on the network.</h2>
   <p style="color:var(--faint,#5c86a0);max-width:640px;margin-bottom:24px">Live from the registry. Copy a command to download — verified end-to-end against the origin's signature, no account needed.</p>
   <div class="genomes-bar">
-    <input id="genomes-search" class="genomes-search" type="search" placeholder="Search by assembly or organism…" autocomplete="off">
+    <input id="genomes-search" class="genomes-search" type="search" aria-label="Search genomes by assembly or organism" placeholder="Search by assembly or organism…" autocomplete="off">
     <span class="genomes-count" id="genomes-count"></span>
   </div>
   <div id="genomes-list" class="genomes-grid">

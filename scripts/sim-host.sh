@@ -25,11 +25,22 @@ pidfile=$ROOT/pids.txt
 
 down() {
   if [ -f "$pidfile" ]; then
+    while read -r pid; do kill -INT "$pid" 2>/dev/null || true; done < "$pidfile"
+    sleep 1
     while read -r pid; do kill "$pid" 2>/dev/null || true; done < "$pidfile"
     rm -f "$pidfile"
   fi
-  pkill -f 'genomehub (node|tracker).*sim/host' 2>/dev/null || true
   echo "swarm stopped."
+}
+
+wait_health() {
+  local url=$1
+  for _ in $(seq 1 30); do
+    if curl -fsS "$url/healthz" >/dev/null 2>&1; then return 0; fi
+    sleep 0.2
+  done
+  echo "timed out waiting for $url/healthz" >&2
+  return 1
 }
 
 # node STORE CATALOG ADDR ADVERTISE ID [REGISTRY]
@@ -42,6 +53,7 @@ start_node() {
 }
 
 up() {
+  down >/dev/null 2>&1 || true
   echo "building binary..."
   go build -o genomehub .
 
@@ -70,19 +82,19 @@ up() {
   echo "starting tracker + origin..."
   ./genomehub tracker --addr :19000 >"$ROOT/tracker.log" 2>&1 &
   echo $! >> "$pidfile"
-  sleep 1
+  wait_health "$TRACKER"
   start_node "$ROOT/origin/store" "$ROOT/origin/catalog" :18080 http://localhost:18080 origin
-  sleep 1
+  wait_health http://localhost:18080
 
   echo "peer1: download ATHENA, then carry ATHENA2's manifest (→ partial)..."
   ./genomehub --store "$ROOT/peer1/store" download --server http://localhost:18080 \
-    --assembly ATHENA --output /dev/null >/dev/null 2>&1 || true
+    --assembly ATHENA --output /dev/null >/dev/null 2>&1
   cp "$ROOT/origin/catalog/ATHENA2.manifest.json" "$ROOT/peer1/catalog/"
   start_node "$ROOT/peer1/store" "$ROOT/peer1/catalog" :18081 http://localhost:18081 peer1 http://localhost:18080
 
   echo "peer2: download ECOLI (unrelated), then carry ATHENA's manifest (→ 0%)..."
   ./genomehub --store "$ROOT/peer2/store" download --server http://localhost:18080 \
-    --assembly ECOLI --output /dev/null >/dev/null 2>&1 || true
+    --assembly ECOLI --output /dev/null >/dev/null 2>&1
   cp "$ROOT/origin/catalog/ATHENA.manifest.json" "$ROOT/peer2/catalog/"
   start_node "$ROOT/peer2/store" "$ROOT/peer2/catalog" :18082 http://localhost:18082 peer2 http://localhost:18080
 

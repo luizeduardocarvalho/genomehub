@@ -28,7 +28,7 @@ services:
   tracker:
     build: .
     command: ["tracker", "--addr", ":9000"]
-    ports: ["9000:9000"]
+    ports: ["127.0.0.1:9000:9000"]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:9000/healthz"]
       interval: 2s
@@ -44,7 +44,7 @@ services:
     volumes:
       - ./sim/origin-store:/data/store
       - ./sim/catalog:/data/catalog:ro
-    ports: ["8080:8080"]
+    ports: ["127.0.0.1:8080:8080"]
     depends_on:
       tracker: {condition: service_healthy}
     healthcheck:
@@ -54,12 +54,14 @@ services:
       retries: 15
 
   # peer1: fill the volume (one-shot), then serve from it.
+  # Mount the full /data directory so cached manifests (/data/manifests) and
+  # activity log (/data/events.jsonl) persist from init into the peer node.
   peer1-init:
     build: .
     command: ["--store", "/data/store", "download", "--tracker", "http://tracker:9000",
               "--server", "http://origin:8080", "--assembly", "TAIR10", "--output", "/tmp/t.fa"]
     volumes:
-      - peer1-store:/data/store
+      - peer1-data:/data
     depends_on:
       origin: {condition: service_healthy}
     restart: "no"
@@ -71,9 +73,9 @@ services:
               "--catalog", "/data/empty", "--heartbeat", "2s",
               "--registry", "http://origin:8080"]
     volumes:
-      - peer1-store:/data/store
+      - peer1-data:/data
       - ./sim/empty-catalog:/data/empty:ro
-    ports: ["8081:8080"]
+    ports: ["127.0.0.1:8081:8080"]
     depends_on:
       peer1-init: {condition: service_completed_successfully}
     healthcheck:
@@ -87,7 +89,7 @@ services:
     command: ["--store", "/data/store", "download", "--tracker", "http://tracker:9000",
               "--server", "http://origin:8080", "--assembly", "TAIR10", "--output", "/tmp/t.fa"]
     volumes:
-      - peer2-store:/data/store
+      - peer2-data:/data
     depends_on:
       origin: {condition: service_healthy}
     restart: "no"
@@ -99,9 +101,9 @@ services:
               "--catalog", "/data/empty", "--heartbeat", "2s",
               "--registry", "http://origin:8080"]
     volumes:
-      - peer2-store:/data/store
+      - peer2-data:/data
       - ./sim/empty-catalog:/data/empty:ro
-    ports: ["8082:8080"]
+    ports: ["127.0.0.1:8082:8080"]
     depends_on:
       peer2-init: {condition: service_completed_successfully}
     healthcheck:
@@ -118,12 +120,12 @@ services:
               "--server", "http://origin:8080", "--assembly", "Ler0",
               "--output", "/tmp/Ler0.fa", "--parallel", "8"]
     volumes:
-      - client-store:/data/store
+      - client-data:/data
     depends_on:
       peer1: {condition: service_healthy}
       peer2: {condition: service_healthy}
 
 volumes:
-  peer1-store:
-  peer2-store:
-  client-store:
+  peer1-data:
+  peer2-data:
+  client-data:

@@ -52,10 +52,11 @@ genomehub version
 ## 2. Keys
 
 ```bash
-sudo mkdir -p /etc/genomehub && cd /etc/genomehub
-genomehub keygen --out origin     # origin.key = signs manifests (SECRET); origin.pub = share with users
-genomehub keygen --out node       # node.key   = this node's network identity
-openssl rand -hex 32 | sudo tee token.txt   # control-plane auth token (SECRET)
+sudo mkdir -p /etc/genomehub && sudo chmod 700 /etc/genomehub
+sudo genomehub keygen --out /etc/genomehub/origin  # origin.key = signs manifests (SECRET); origin.pub = share with users
+sudo genomehub keygen --out /etc/genomehub/node    # node.key   = this node's network identity
+(umask 077 && openssl rand -hex 32 | sudo tee /etc/genomehub/token.txt >/dev/null)  # control-plane auth token (SECRET)
+sudo chmod 600 /etc/genomehub/origin.key /etc/genomehub/node.key /etc/genomehub/token.txt
 ```
 
 ## 3. Ingest genomes
@@ -195,8 +196,9 @@ genomehub node --tracker https://origin.example.org:9000 \
 - **The origin must stay up.** Peers are caches; if all peers leave, only the
   origin still has the data. Keep at least one always-on seeder with the full
   catalog.
-- **Updating genomes:** add to the catalog/store and the running node serves
-  them on its next announce (or `POST /actions/manifest` via the control plane).
+- **Updating genomes:** push new genomes to a running origin with `genomehub publish`
+  (sets segments + installs & signs the manifest live without restarting), or stop
+  the node before importing directly into its store/catalog.
 - **Cost:** Oracle Always-Free covers the VM + 10 TB/mo egress at $0; peer
   offload keeps origin egress low. Effectively free at this scale.
 - **Alternative (no VM at all):** if you don't need live P2P, `genomehub mirror`
