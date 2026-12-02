@@ -129,14 +129,17 @@ genomehub viz TAIR10.manifest.json Ler0.manifest.json
 ## Just want to download a genome?
 
 ```bash
-genomehub download --server https://cdn.example.org --assembly TAIR10 --output TAIR10.fa
+genomehub search                        # browse the public catalog
+genomehub download TAIR10               # writes TAIR10.fa (ed25519 + BLAKE3 verified)
+genomehub download TAIR10 --output TAIR10.fa.gz   # transparent gzip output
 ```
 
-`download` fetches the manifest, checks which segments you already have, and pulls only
-the missing ones — re-hashing each on arrival (the source is untrusted). With
-`--tracker <url>`, it fetches from peers first and falls back to the origin.
+`download` uses the default public mirror, tracker, and signing key out of the box (override
+via `genomehub config set` or `--server` / `--tracker` / `--verify-key`). It checks which
+segments you already hold, pulls only missing ones from peers first (falling back to the
+mirror), and verifies every ed25519 signature and BLAKE3 segment hash on arrival.
 
-See **[docs/users.md](docs/users.md)** for the full user guide (browse, download, seed).
+See **[docs/users.md](docs/users.md)** for the full user guide (browse, download, store management, seed).
 
 ---
 
@@ -222,11 +225,13 @@ Run `genomehub <command> --help` for full flags. Internals in [DESIGN.md](DESIGN
 
 | Command | Purpose |
 |---|---|
-| `import` | Chunk a FASTA into content-addressed segments + write a manifest |
-| `reconstruct` | Rebuild a FASTA from a manifest + stored segments (verifies per-chromosome hash) |
-| `verify` | Confirm a reconstructed FASTA matches the original (sequence-level) |
+| `search` | Browse and search published genomes by assembly, organism, or accession (`--kind`, `--json`) |
+| `download` | Fetch a genome (`genomehub download TAIR10`), pulling only missing segments; supports `.fa.gz` output |
+| `import` | Chunk a FASTA (`.fa` or `.fa.gz` / `.bgz`) into segments + write a manifest (supports `--accession`, `--taxonomy-id`, `--source`, `--license`) |
+| `reconstruct` | Rebuild a FASTA (`.fa` or `.fa.gz`) from a manifest + stored segments (verifies per-chromosome hash) |
+| `verify` | Confirm a reconstructed FASTA matches the original (sequence-level; handles `.fa` and `.fa.gz`) |
 | `viz` | Visualize shared vs unique segments across manifests + savings % |
-| `download` | Fetch a genome, pulling only missing segments (peer-aware with `--tracker`) |
+| `info` / `gc` | Inspect offline local store disk usage & coverage · prune unreferenced segments & compact BadgerDB |
 | `update` | Self-update `genomehub` to the latest GitHub release (verifies SHA-256 `checksums.txt`) |
 
 **Storage strategy (delta + similarity routing)**
