@@ -36,8 +36,15 @@
     return v.toFixed(v < 10 && i > 0 ? 1 : 0) + ' ' + u[i];
   };
 
-  const dlCmd = a =>
-    `genomehub download --server ${ORIGIN} --tracker ${TRACKER} --assembly ${a} --output ${a}.fa --verify-key ${VERIFY_KEY}`;
+  const shellQuote = s => {
+    const str = String(s || '');
+    return /^[A-Za-z0-9._-]+$/.test(str) ? str : `'${str.replace(/'/g, `'\\''`)}'`;
+  };
+
+  const dlCmd = a => {
+    const asm = String(a || '');
+    return `genomehub download --server ${ORIGIN} --tracker ${TRACKER} --assembly ${shellQuote(asm)} --output ${shellQuote(asm + '.fa')} --verify-key ${VERIFY_KEY}`;
+  };
 
   // ── DNA decoration ───────────────────────────────────────────────────
   const seqEl = document.getElementById('hero-seq');
@@ -57,17 +64,29 @@
     const card = document.createElement('div');
     card.className = 'genome-card';
     card.innerHTML =
-      `<div class="gc-top"><span class="gc-asm"></span><span class="gc-ver">v${g.version || 1}</span></div>
+      `<div class="gc-top"><span class="gc-asm"></span><span class="gc-ver"></span></div>
        <div class="gc-org"></div>
-       <div class="gc-meta"><span>${(g.segments || 0).toLocaleString()} segments</span><span>${humanBytes(g.bases || 0)}</span><span>${g.kind || 'manifest'}</span></div>
-       <div class="gc-cmd"><code></code><button class="gc-copy">copy</button></div>`;
-    card.querySelector('.gc-asm').textContent = g.assembly;
-    card.querySelector('.gc-org').textContent = g.organism || '';
+       <div class="gc-meta"><span class="gc-segs"></span><span class="gc-bases"></span><span class="gc-kind"></span></div>
+       <div class="gc-cmd"><code></code><button class="gc-copy" type="button">copy</button></div>`;
+    card.querySelector('.gc-asm').textContent = String(g.assembly || '');
+    card.querySelector('.gc-ver').textContent = `v${Number(g.version) || 1}`;
+    card.querySelector('.gc-org').textContent = String(g.organism || '');
+    card.querySelector('.gc-segs').textContent = `${(Number(g.segments) || 0).toLocaleString()} segments`;
+    card.querySelector('.gc-bases').textContent = humanBytes(Number(g.bases) || 0);
+    card.querySelector('.gc-kind').textContent = String(g.kind || 'manifest');
     card.querySelector('.gc-cmd code').textContent = cmd;
     const btn = card.querySelector('.gc-copy');
     btn.addEventListener('click', () => {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) {
+        btn.textContent = 'copy failed';
+        setTimeout(() => { btn.textContent = 'copy'; }, 1200);
+        return;
+      }
       navigator.clipboard.writeText(cmd).then(() => {
         btn.textContent = 'copied';
+        setTimeout(() => { btn.textContent = 'copy'; }, 1200);
+      }).catch(() => {
+        btn.textContent = 'copy failed';
         setTimeout(() => { btn.textContent = 'copy'; }, 1200);
       });
     });
@@ -99,8 +118,9 @@
     try {
       const res = await fetch(REGISTRY_URL, { cache: 'no-store' });
       if (!res.ok) throw new Error('status ' + res.status);
-      allGenomes = await res.json();
-      allGenomes.sort((a, b) => (a.organism || a.assembly).localeCompare(b.organism || b.assembly));
+      const raw = await res.json();
+      allGenomes = Array.isArray(raw) ? raw : [];
+      allGenomes.sort((a, b) => String(a.organism || a.assembly || '').localeCompare(String(b.organism || b.assembly || '')));
       set('assemblyCount', allGenomes.length);
       set('dataAvail', humanBytes(allGenomes.reduce((s, g) => s + (g.bases || 0), 0)));
       set('netStatus', 'online');
@@ -144,7 +164,8 @@
     try {
       const res = await fetch(NODES_URL, { cache: 'no-store' });
       if (!res.ok) throw new Error();
-      const nodes = await res.json();
+      const raw = await res.json();
+      const nodes = Array.isArray(raw) ? raw : [];
       const online = nodes.filter(n => n.online).length;
       set('nodeCount', online);
       set('swOnline', online);
@@ -154,6 +175,8 @@
     } catch (e) {
       set('nodeCount', '0');
       set('swOnline', '0');
+      set('swOffline', '0');
+      set('swFull', '0');
       buildNetwork([]);
     }
   }

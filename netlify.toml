@@ -2,15 +2,18 @@
   publish = "web"
   ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- web/ netlify.toml"
 
-# Proxy R2 through Netlify so browser fetches are same-origin (r2.dev sends no
-# CORS headers and its managed subdomain can't take a CORS policy).
+# Proxy ONLY registry.json through Netlify so browser fetches are same-origin
+# without exposing large R2 segment blobs to Netlify's metered bandwidth.
 [[redirects]]
-  from = "/r2/*"
-  to = "https://pub-0d606518eb99438ea971b92f0721f593.r2.dev/:splat"
+  from = "/r2/registry.json"
+  to = "https://pub-0d606518eb99438ea971b92f0721f593.r2.dev/registry.json"
   status = 200
   force = true
 
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://genomehub.duckdns.org:9000; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"

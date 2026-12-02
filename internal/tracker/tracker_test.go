@@ -1,6 +1,7 @@
 package tracker
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 )
@@ -70,5 +71,16 @@ func TestExpiry(t *testing.T) {
 	r.GC()
 	if len(r.nodeViews()) != 0 {
 		t.Errorf("GC should have dropped the stale node")
+	}
+}
+
+func TestEmptyNodeViewsEncodesAsJSONArray(t *testing.T) {
+	r := NewRegistry(time.Minute)
+	raw, err := json.Marshal(r.nodeViews())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != "[]" {
+		t.Fatalf("empty nodeViews marshaled as %s, want []", raw)
 	}
 }

@@ -103,7 +103,7 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		Bases    int    `json:"bases"`
 		Kind     string `json:"kind"`
 	}
-	var registry []regEntry
+	registry := make([]regEntry, 0, len(cat.Manifests))
 
 	// Manifests + their segments + (optional) signatures.
 	for a, path := range cat.Manifests {

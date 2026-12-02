@@ -323,7 +323,7 @@ type NodeView struct {
 func (r *Registry) nodeViews() []NodeView {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	var out []NodeView
+	out := make([]NodeView, 0, len(r.nodes))
 	for id, n := range r.nodes {
 		age := time.Since(n.LastSeen)
 		out = append(out, NodeView{
