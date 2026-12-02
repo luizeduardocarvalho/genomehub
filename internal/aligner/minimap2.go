@@ -2,6 +2,7 @@ package aligner
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -73,14 +74,19 @@ func RunRawContext(ctx context.Context, targetFA, queryFA string, cfg Config) ([
 	if _, err := exec.LookPath("minimap2"); err != nil {
 		return nil, fmt.Errorf("minimap2 not found in PATH (brew install minimap2)")
 	}
+	if strings.HasPrefix(cfg.Preset, "-") {
+		return nil, fmt.Errorf("invalid minimap2 preset %q", cfg.Preset)
+	}
 
 	args := []string{"-x", cfg.Preset, "-t", strconv.Itoa(cfg.Threads)}
 	if cfg.WithCIGAR {
 		args = append(args, "-c", "--eqx")
 	}
-	args = append(args, targetFA, queryFA)
+	args = append(args, "--", targetFA, queryFA)
 
 	cmd := exec.CommandContext(ctx, "minimap2", args...)
+	var stderrBuf bytes.Buffer
+	cmd.Stderr = &stderrBuf
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -91,10 +97,14 @@ func RunRawContext(ctx context.Context, targetFA, queryFA string, cfg Config) ([
 	}
 
 	blocks, parseErr := streamPAF(stdout)
+	// Drain/close stdout before Wait so minimap2 cannot deadlock on a full pipe
+	// if streamPAF stopped early.
+	_, _ = io.Copy(io.Discard, stdout)
+	_ = stdout.Close()
 
 	if err := cmd.Wait(); err != nil {
-		if ee, ok := err.(*exec.ExitError); ok && len(ee.Stderr) > 0 {
-			return nil, fmt.Errorf("minimap2 failed: %s", ee.Stderr)
+		if msg := strings.TrimSpace(stderrBuf.String()); msg != "" {
+			return nil, fmt.Errorf("minimap2 failed: %s", msg)
 		}
 		return nil, err
 	}
@@ -243,7 +253,7 @@ func ExtractExactMatches(b Block, minLen int) []ExactMatch {
 	}
 
 	flush := func() {
-		if runLen >= minLen {
+		if runLen > 0 && runLen >= minLen {
 			var qStart, qEnd int
 			if rev {
 				// qPos has already decremented past the run; runQStart was set
@@ -275,7 +285,7 @@ func ExtractExactMatches(b Block, minLen int) []ExactMatch {
 			runLen += op.Len
 			tPos += op.Len
 			advQ(op.Len)
-		case 'X':
+		case 'X', 'M':
 			flush()
 			tPos += op.Len
 			advQ(op.Len)

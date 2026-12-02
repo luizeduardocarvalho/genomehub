@@ -22,6 +22,7 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/aligner"
 	"github.com/luizeduardocarvalho/genomehub/internal/fasta"
 	"github.com/luizeduardocarvalho/genomehub/internal/store"
+	"github.com/zeebo/blake3"
 )
 
 // OpType is the kind of a reconstruction operation.
@@ -64,17 +65,18 @@ type Delta struct {
 }
 
 // ReferenceHash returns a content hash over reference chromosomes (name+sequence,
-// in the given order), used to confirm a delta is applied against the right
-// reference at reconstruction time.
+// in the given order), streamed directly into BLAKE3 without copying the genome
+// into a single contiguous buffer.
 func ReferenceHash(refChroms []fasta.Chromosome) string {
-	h := make([]byte, 0, 1<<20)
+	h := blake3.New()
+	var nul [1]byte
 	for _, c := range refChroms {
-		h = append(h, c.Name...)
-		h = append(h, 0)
-		h = append(h, c.Sequence...)
-		h = append(h, 0)
+		h.WriteString(c.Name)
+		h.Write(nul[:])
+		h.Write(c.Sequence)
+		h.Write(nul[:])
 	}
-	return "blake3:" + store.HashBytes(h)
+	return fmt.Sprintf("blake3:%x", h.Sum(nil))
 }
 
 // Build constructs a Delta for queryChroms against refChroms using alignment

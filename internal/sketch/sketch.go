@@ -52,22 +52,29 @@ func Compute(assembly string, seqs [][]byte, kmer, size int) Sketch {
 // Jaccard estimates the Jaccard similarity of two sketches using the bottom-k
 // merge estimator. Sketches must share the same k-mer length.
 func Jaccard(a, b Sketch) float64 {
+	if a.Kmer != b.Kmer || a.Kmer <= 0 {
+		return 0
+	}
 	k := a.Size
 	if b.Size < k {
 		k = b.Size
 	}
-	if len(a.Hashes) < k {
+	if k <= 0 {
 		k = len(a.Hashes)
+		if len(b.Hashes) > k {
+			k = len(b.Hashes)
+		}
 	}
-	if len(b.Hashes) < k {
-		k = len(b.Hashes)
-	}
-	if k == 0 {
+	if k == 0 || (len(a.Hashes) == 0 && len(b.Hashes) == 0) {
 		return 0
 	}
 	var i, j, common, seen int
-	for i < len(a.Hashes) && j < len(b.Hashes) && seen < k {
+	for (i < len(a.Hashes) || j < len(b.Hashes)) && seen < k {
 		switch {
+		case j >= len(b.Hashes):
+			i++
+		case i >= len(a.Hashes):
+			j++
 		case a.Hashes[i] < b.Hashes[j]:
 			i++
 		case b.Hashes[j] < a.Hashes[i]:
@@ -89,6 +96,9 @@ func Jaccard(a, b Sketch) float64 {
 // Mash distance transform: d = -1/k * ln(2j/(1+j)); identity = 1 - d. Returns a
 // value in [0,1]. j=0 → 0, j=1 → 1.
 func Similarity(a, b Sketch) float64 {
+	if a.Kmer <= 0 || a.Kmer != b.Kmer {
+		return 0
+	}
 	j := Jaccard(a, b)
 	if j <= 0 {
 		return 0
