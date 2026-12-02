@@ -3,6 +3,7 @@ package fasta
 import (
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +15,8 @@ type Chromosome struct {
 	Sequence []byte
 }
 
+// Read parses a FASTA file from path. Gzip- and BGZF-compressed files are
+// detected automatically via magic bytes (0x1f 0x8b), regardless of extension.
 func Read(path string) ([]Chromosome, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -24,9 +27,21 @@ func Read(path string) ([]Chromosome, error) {
 }
 
 func readReader(src io.Reader) ([]Chromosome, error) {
+	br := bufio.NewReaderSize(src, 1024*1024)
+	r := br
+	var gz *gzip.Reader
+	if hdr, err := br.Peek(2); err == nil && hdr[0] == 0x1f && hdr[1] == 0x8b {
+		gz, err = gzip.NewReader(br)
+		if err != nil {
+			return nil, fmt.Errorf("gzip header: %w", err)
+		}
+		defer gz.Close()
+		// Multistream is true by default, supporting concatenated gzip / BGZF blocks.
+		r = bufio.NewReaderSize(gz, 1024*1024)
+	}
+
 	var chroms []Chromosome
 	var current *Chromosome
-	r := bufio.NewReaderSize(src, 1024*1024)
 
 	for {
 		line, rerr := r.ReadBytes('\n')
@@ -57,27 +72,64 @@ func readReader(src io.Reader) ([]Chromosome, error) {
 			return nil, rerr
 		}
 	}
+	if gz != nil {
+		if err := gz.Close(); err != nil {
+			return nil, fmt.Errorf("gzip stream: %w", err)
+		}
+	}
 	if current != nil {
 		chroms = append(chroms, *current)
 	}
 	return chroms, nil
 }
 
-func Write(path string, chroms []Chromosome) error {
+func isGzipPath(path string) bool {
+	low := strings.ToLower(path)
+	return strings.HasSuffix(low, ".gz") || strings.HasSuffix(low, ".bgz")
+}
+
+// Write serialises chromosomes in 60-column FASTA format. Paths ending in .gz
+// or .bgz are transparently gzip-compressed.
+func Write(path string, chroms []Chromosome) (retErr error) {
 	f, err := os.Create(path)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() {
+		if cerr := f.Close(); cerr != nil && retErr == nil {
+			retErr = cerr
+		}
+	}()
 
-	w := bufio.NewWriterSize(f, 4*1024*1024)
+	var dst io.Writer = f
+	var gz *gzip.Writer
+	if isGzipPath(path) {
+		gz = gzip.NewWriter(f)
+		dst = gz
+	}
+
+	w := bufio.NewWriterSize(dst, 4*1024*1024)
 	for _, c := range chroms {
-		fmt.Fprintf(w, ">%s\n", c.Name)
+		if _, err := fmt.Fprintf(w, ">%s\n", c.Name); err != nil {
+			return err
+		}
 		for i := 0; i < len(c.Sequence); i += 60 {
-			end := min(i + 60, len(c.Sequence))
-			w.Write(c.Sequence[i:end])
-			w.WriteByte('\n')
+			end := min(i+60, len(c.Sequence))
+			if _, err := w.Write(c.Sequence[i:end]); err != nil {
+				return err
+			}
+			if err := w.WriteByte('\n'); err != nil {
+				return err
+			}
 		}
 	}
-	return w.Flush()
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	if gz != nil {
+		if err := gz.Close(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
