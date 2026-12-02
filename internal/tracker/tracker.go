@@ -361,6 +361,7 @@ func (r *Registry) Handler() http.Handler {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /metrics", r.handleMetrics)
 
 	const (
 		maxAnnounceBody  = 16 << 20 // 16 MiB (hundreds of thousands of hashes)
