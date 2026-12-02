@@ -183,19 +183,20 @@ func TestReconstruct(t *testing.T) {
 
 	peerStore := openStore(t)
 	empty, _ := httpapi.ScanCatalog(t.TempDir())
-	peer := httptest.NewServer(httpapi.NewHandler(peerStore, empty, "", origin.URL, t.TempDir(), ""))
+	peerDataDir := t.TempDir()
+	peerManifestDir := filepath.Join(peerDataDir, "manifests")
+	peer := httptest.NewServer(httpapi.NewHandler(peerStore, empty, "", origin.URL, peerManifestDir, ""))
 	defer peer.Close()
 
 	// Reconstruct before download → fails (missing segments).
-	if code := postJSON(t, peer.URL+"/actions/reconstruct", map[string]any{"assembly": "GEN", "output": filepath.Join(t.TempDir(), "x.fa")}); code == http.StatusOK {
+	if code := postJSON(t, peer.URL+"/actions/reconstruct", map[string]any{"assembly": "GEN", "output": "x.fa"}); code == http.StatusOK {
 		t.Fatal("reconstruct should fail before download")
 	}
 
 	postJSON(t, peer.URL+"/actions/download", map[string]any{"assembly": "GEN"})
 	waitDownload(t, peer.URL, "GEN")
 
-	out := filepath.Join(t.TempDir(), "GEN.fa")
-	data, _ := json.Marshal(map[string]any{"assembly": "GEN", "output": out})
+	data, _ := json.Marshal(map[string]any{"assembly": "GEN", "output": "GEN-custom.fa"})
 	resp, err := http.Post(peer.URL+"/actions/reconstruct", "application/json", bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
@@ -203,11 +204,48 @@ func TestReconstruct(t *testing.T) {
 	var res httpapi.ReconstructResult
 	json.NewDecoder(resp.Body).Decode(&res)
 	resp.Body.Close()
-	if !res.Verified || res.Chromosomes != 2 || res.Bases != 360 {
-		t.Fatalf("reconstruct result = %+v want verified 2 chroms 360 bp", res)
+	if resp.StatusCode != http.StatusOK || !res.Verified || res.Chromosomes != 2 || res.Bases != 360 {
+		t.Fatalf("reconstruct status=%d result=%+v want 200 verified 2 chroms 360 bp", resp.StatusCode, res)
 	}
-	if fi, err := os.Stat(out); err != nil || fi.Size() == 0 {
+	wantOut := filepath.Join(peerDataDir, "reconstructed", "GEN-custom.fa")
+	if res.Path != wantOut {
+		t.Fatalf("reconstruct path = %q, want %q", res.Path, wantOut)
+	}
+	if fi, err := os.Stat(wantOut); err != nil || fi.Size() == 0 {
 		t.Fatalf("fasta not written: %v", err)
+	}
+
+	// Path traversal and arbitrary absolute paths must be rejected with 400.
+	victim := filepath.Join(t.TempDir(), "victim.txt")
+	if err := os.WriteFile(victim, []byte("original"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	badPayloads := []map[string]any{
+		{"assembly": "GEN", "output": victim},
+		{"assembly": "GEN", "output": "../escape.fa"},
+		{"assembly": "GEN", "output": "sub/escape.fa"},
+		{"assembly": "GEN", "output": `..\escape.fa`},
+		{"assembly": "GEN", "output": ".."},
+		{"assembly": "../../escape"},
+	}
+	for _, payload := range badPayloads {
+		if code := postJSON(t, peer.URL+"/actions/reconstruct", payload); code != http.StatusBadRequest {
+			t.Fatalf("payload %v: status = %d, want 400", payload, code)
+		}
+	}
+	if got, _ := os.ReadFile(victim); string(got) != "original" {
+		t.Fatalf("victim file was modified: %q", got)
+	}
+
+	// Symlink inside reconstructed/ must not be overwritten.
+	linkPath := filepath.Join(peerDataDir, "reconstructed", "link.fa")
+	if err := os.Symlink(victim, linkPath); err == nil {
+		if code := postJSON(t, peer.URL+"/actions/reconstruct", map[string]any{"assembly": "GEN", "output": "link.fa"}); code != http.StatusBadRequest {
+			t.Fatalf("symlink output: status = %d, want 400", code)
+		}
+		if got, _ := os.ReadFile(victim); string(got) != "original" {
+			t.Fatalf("symlink target was overwritten: %q", got)
+		}
 	}
 }
 
