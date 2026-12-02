@@ -29,31 +29,36 @@ var (
 	downloadTracker   string
 	downloadParallel  int
 	downloadVerifyKey string
+	downloadNoVerify  bool
 )
 
 var downloadCmd = &cobra.Command{
-	Use:   "download",
+	Use:   "download [assembly]",
 	Short: "Download a genome from a node, fetching only segments not already local",
 	Long: `Fetches a genome from a serving node and reconstructs its FASTA. Segments
 already present in the local store are not re-downloaded. If the genome is stored
 as a delta, its reference genome is resolved (downloaded if missing) and the delta
 applied. Each segment is re-hashed on arrival, so the source need not be trusted.
 
-Example:
+With no flags, connects to the default GenomeHub network (or your saved
+'genomehub config' settings) and writes <assembly>.fa in the current directory.
+
+Examples:
+  genomehub download TAIR10
+  genomehub download TAIR10 --output tair10.fa
   genomehub download --server http://origin:8080 --assembly Ler0 --output Ler0.fa`,
+	Args: cobra.MaximumNArgs(1),
 	RunE: runDownload,
 }
 
 func init() {
-	downloadCmd.Flags().StringVar(&downloadServer, "server", "", "origin node base URL, e.g. http://origin:8080 (required; used as fallback)")
-	downloadCmd.Flags().StringVar(&downloadTracker, "tracker", "", "tracker URL; when set, segments are fetched from peers first, origin as fallback")
-	downloadCmd.Flags().StringVar(&downloadAssembly, "assembly", "", "assembly to download (required)")
-	downloadCmd.Flags().StringVar(&downloadOutput, "output", "", "output FASTA path (required)")
+	downloadCmd.Flags().StringVar(&downloadServer, "server", "", "origin/mirror base URL (default: config/env or public GenomeHub R2 mirror)")
+	downloadCmd.Flags().StringVar(&downloadTracker, "tracker", "", "tracker URL for P2P segment fetches ('none' to disable)")
+	downloadCmd.Flags().StringVar(&downloadAssembly, "assembly", "", "assembly to download (or pass as positional argument)")
+	downloadCmd.Flags().StringVar(&downloadOutput, "output", "", "output FASTA path (default: <assembly>.fa)")
 	downloadCmd.Flags().IntVar(&downloadParallel, "parallel", 8, "number of segments to fetch concurrently (across peers)")
-	downloadCmd.Flags().StringVar(&downloadVerifyKey, "verify-key", "", "origin's ed25519 public key (hex or file); require + verify a signed manifest")
-	downloadCmd.MarkFlagRequired("server")
-	downloadCmd.MarkFlagRequired("assembly")
-	downloadCmd.MarkFlagRequired("output")
+	downloadCmd.Flags().StringVar(&downloadVerifyKey, "verify-key", "", "origin's ed25519 public key (hex or file; default: public GenomeHub key for default server)")
+	downloadCmd.Flags().BoolVar(&downloadNoVerify, "no-verify", false, "skip ed25519 signature verification even when a verify-key is configured")
 	rootCmd.AddCommand(downloadCmd)
 }
 
@@ -74,7 +79,24 @@ type downloader struct {
 	fromOrigin atomic.Int64 // segments fetched from origin
 }
 
-func runDownload(_ *cobra.Command, _ []string) error {
+func runDownload(_ *cobra.Command, args []string) error {
+	assembly := strings.TrimSpace(downloadAssembly)
+	if assembly == "" && len(args) == 1 {
+		assembly = strings.TrimSpace(args[0])
+	}
+	if assembly == "" {
+		return fmt.Errorf("assembly required (pass as positional arg or --assembly)")
+	}
+	outPath := strings.TrimSpace(downloadOutput)
+	if outPath == "" {
+		if strings.ContainsAny(assembly, "/\\\x00:") || assembly == "." || assembly == ".." {
+			return fmt.Errorf("invalid assembly name %q for default output filename (pass --output explicitly)", assembly)
+		}
+		outPath = assembly + ".fa"
+	}
+
+	server, tracker, verifyKey := resolveNetwork(downloadServer, downloadTracker, downloadVerifyKey, downloadNoVerify)
+
 	s, err := store.Open(storeDir)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
@@ -82,25 +104,25 @@ func runDownload(_ *cobra.Command, _ []string) error {
 	defer s.Close()
 
 	d := &downloader{
-		server:   strings.TrimRight(downloadServer, "/"),
-		tracker:  strings.TrimRight(downloadTracker, "/"),
+		server:   server,
+		tracker:  tracker,
 		store:    s,
 		parallel: downloadParallel,
 	}
-	if downloadVerifyKey != "" {
-		pub, err := sign.ResolvePublic(downloadVerifyKey)
+	if verifyKey != "" {
+		pub, err := sign.ResolvePublic(verifyKey)
 		if err != nil {
 			return fmt.Errorf("verify key: %w", err)
 		}
 		d.verifyPub = pub
 	}
 
-	chroms, err := d.fetchGenome(downloadAssembly)
+	chroms, err := d.fetchGenome(assembly)
 	if err != nil {
 		return err
 	}
 
-	if err := fasta.Write(downloadOutput, chroms); err != nil {
+	if err := fasta.Write(outPath, chroms); err != nil {
 		return err
 	}
 
@@ -110,13 +132,13 @@ func runDownload(_ *cobra.Command, _ []string) error {
 	}
 	events.Append(eventsPath(), events.Event{
 		Op:       events.Download,
-		Assembly: downloadAssembly,
+		Assembly: assembly,
 		Bytes:    d.wire.Load(),
 		Segments: int(d.fetched.Load()),
 		Note:     note,
 	})
 
-	fmt.Printf("\ndownloaded %s → %s\n", downloadAssembly, downloadOutput)
+	fmt.Printf("\ndownloaded %s → %s\n", assembly, outPath)
 	fmt.Printf("  segments: %d fetched, %d already local\n", d.fetched.Load(), d.skipped.Load())
 	if d.tracker != "" {
 		fmt.Printf("  sources: %d from peers, %d from origin\n", d.fromPeer.Load(), d.fromOrigin.Load())
