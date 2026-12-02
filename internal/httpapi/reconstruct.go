@@ -117,18 +117,47 @@ func (srv *server) reconstructDelta(assembly string) ([]fasta.Chromosome, error)
 	return delta.Apply(d, ref)
 }
 
-// reconstructPath is where a reconstructed FASTA is written when the request does
-// not specify an output: a "reconstructed" dir beside the node's data.
+// safeName checks that s is a single, safe filename segment (no path
+// separators, drive prefixes, NUL bytes, or "." / ".." traversal).
+func safeName(s string) bool {
+	if s == "" || s == "." || s == ".." {
+		return false
+	}
+	if strings.ContainsAny(s, "/\\\x00:") {
+		return false
+	}
+	return filepath.Base(s) == s
+}
+
+// reconstructPath resolves where a reconstructed FASTA is written: always a
+// single file inside the node's managed "reconstructed" directory beside
+// manifestDir. Callers may pass an optional filename (not an arbitrary path)
+// via output; path separators, traversal segments, and symlinks are rejected
+// so the HTTP API can never overwrite arbitrary files on the host.
 func (srv *server) reconstructPath(assembly, output string) (string, error) {
-	if output != "" {
-		return output, nil
-	}
 	if srv.manifestDir == "" {
-		return "", fmt.Errorf("no output path given and no default directory configured")
+		return "", fmt.Errorf("no default directory configured for reconstruction")
 	}
-	dir := filepath.Join(filepath.Dir(srv.manifestDir), "reconstructed")
+	name := output
+	if name == "" {
+		if !safeName(assembly) {
+			return "", fmt.Errorf("invalid assembly name %q", assembly)
+		}
+		name = assembly + ".fa"
+	} else if !safeName(name) {
+		return "", fmt.Errorf("invalid output filename %q (must be a plain filename, no path separators)", output)
+	}
+
+	dir := filepath.Clean(filepath.Join(filepath.Dir(srv.manifestDir), "reconstructed"))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, assembly+".fa"), nil
+	target := filepath.Clean(filepath.Join(dir, name))
+	if !strings.HasPrefix(target, dir+string(os.PathSeparator)) {
+		return "", fmt.Errorf("output path escapes reconstructed directory")
+	}
+	if fi, err := os.Lstat(target); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("refusing to write through symlink %q", name)
+	}
+	return target, nil
 }

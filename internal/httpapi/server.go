@@ -386,14 +386,14 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 			http.Error(w, "bad request: need {assembly}", http.StatusBadRequest)
 			return
 		}
-		chroms, err := srv.reconstructGenome(req.Assembly)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusConflict)
-			return
-		}
 		path, err := srv.reconstructPath(req.Assembly, req.Output)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		chroms, err := srv.reconstructGenome(req.Assembly)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
 		if err := fasta.Write(path, chroms); err != nil {
