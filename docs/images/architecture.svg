@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420" role="img" aria-label="GenomeHub network and cryptographic trust architecture">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#070b11"/>
+      <stop offset="100%" stop-color="#0c1420"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#101824"/>
+      <stop offset="100%" stop-color="#0b111a"/>
+    </linearGradient>
+    <marker id="arrCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#3fc7e0"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1ed183"/>
+    </marker>
+    <marker id="arrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef9f1a"/>
+    </marker>
+  </defs>
+
+  <style>
+    .hdr   { font: 700 13px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #e6eef7; letter-spacing: 0.6px; }
+    .sub   { font: 500 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; fill: #7f9bb2; }
+    .mono  { font: 600 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #cdd6e0; }
+    .foot  { font: 600 10.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #9fb2c4; }
+    .edge  { font: 600 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #8eb2cb; }
+    .badge { font: 700 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .step  { font: 500 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; fill: #b8cadb; }
+  </style>
+
+  <!-- Outer frame -->
+  <rect x="1" y="1" width="958" height="418" rx="12" fill="url(#bg)" stroke="#1b2735" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="28" y="34" class="hdr">NETWORK &amp; TRUST ARCHITECTURE</text>
+  <text x="28" y="51" class="sub">Zero-egress static mirror backbone + optional P2P swarm · end-to-end cryptographic verification on every byte</text>
+
+  <!-- ══ COLUMN 1: Origin / Static Mirror ══ -->
+  <rect x="28" y="102" width="262" height="252" rx="10" fill="url(#panel)" stroke="#3fc7e0" stroke-width="1.3"/>
+  <rect x="42" y="116" width="122" height="22" rx="4" fill="#3fc7e0"/>
+  <text x="103" y="131" text-anchor="middle" class="badge" fill="#070b11">ORIGIN / R2 MIRROR</text>
+  <rect x="172" y="116" width="104" height="22" rx="4" fill="#231c0d" stroke="#ef9f1a" stroke-width="1"/>
+  <text x="224" y="131" text-anchor="middle" class="badge" fill="#ef9f1a">ed25519 SIGNED</text>
+
+  <text x="42" y="160" class="mono">Static Object Storage or serve</text>
+  <text x="42" y="177" class="sub">Immutable read API (~$0 egress on R2)</text>
+
+  <rect x="42" y="192" width="234" height="146" rx="6" fill="#070b11" stroke="#1b2735"/>
+  <text x="54" y="214" class="mono" fill="#3fc7e0">/registry.json</text>
+  <text x="54" y="230" class="sub">Catalog index (genomes + metadata)</text>
+  <text x="54" y="254" class="mono" fill="#ef9f1a">/genomes/{a}/manifest + .sig</text>
+  <text x="54" y="270" class="sub">Signed chromosome segment recipes</text>
+  <text x="54" y="294" class="mono" fill="#ef9f1a">/deltas/{a} + .sig</text>
+  <text x="54" y="310" class="sub">Signed GHD1 patches / recipes</text>
+  <text x="54" y="330" class="mono" fill="#1ed183">/segments/{blake3}</text>
+
+  <!-- ══ COLUMN 2: Tracker + Peers ══ -->
+  <rect x="352" y="102" width="256" height="106" rx="10" fill="url(#panel)" stroke="#2a3f57" stroke-width="1.2"/>
+  <rect x="366" y="116" width="126" height="22" rx="4" fill="#1b2c3d" stroke="#3fc7e0" stroke-width="1"/>
+  <text x="429" y="131" text-anchor="middle" class="badge" fill="#3fc7e0">STATELESS TRACKER</text>
+  <text x="366" y="158" class="mono">BLAKE3 hash  →  [peer URLs]</text>
+  <text x="366" y="176" class="sub">Signed ed25519 node heartbeats</text>
+  <text x="366" y="193" class="sub">Zero genome metadata stored</text>
+
+  <rect x="352" y="232" width="256" height="122" rx="10" fill="url(#panel)" stroke="#1ed183" stroke-width="1.2"/>
+  <rect x="366" y="246" width="132" height="22" rx="4" fill="#1ed183"/>
+  <text x="432" y="261" text-anchor="middle" class="badge" fill="#070b11">LAB SEEDERS / PEERS</text>
+  <text x="366" y="287" class="mono">genomehub seed / node</text>
+  <text x="366" y="305" class="sub">Serve /segments/{hash} in parallel</text>
+  <text x="366" y="322" class="sub">Relay signed manifests intact</text>
+  <text x="366" y="339" class="sub">Untrusted — client verifies every hash</text>
+
+  <!-- Peer -> Tracker heartbeat arrow -->
+  <line x1="480" y1="232" x2="480" y2="212" stroke="#1ed183" stroke-width="1.4" marker-end="url(#arrGreen)"/>
+  <text x="490" y="225" class="edge">announce</text>
+
+  <!-- ══ COLUMN 3: Researcher CLI / TUI ══ -->
+  <rect x="670" y="102" width="262" height="252" rx="10" fill="url(#panel)" stroke="#1ed183" stroke-width="1.3"/>
+  <rect x="684" y="116" width="154" height="22" rx="4" fill="#102921" stroke="#1ed183" stroke-width="1"/>
+  <text x="761" y="131" text-anchor="middle" class="badge" fill="#1ed183">RESEARCHER CLI / TUI</text>
+
+  <text x="684" y="160" class="mono">genomehub download TAIR10</text>
+  <text x="684" y="177" class="sub">Single binary · zero runtime deps</text>
+
+  <rect x="684" y="192" width="234" height="146" rx="6" fill="#070b11" stroke="#1b2735"/>
+  <text x="696" y="214" class="step">1. Verify <tspan fill="#ef9f1a" font-family="monospace">ed25519</tspan> manifest/delta sig</text>
+  <text x="696" y="240" class="step">2. Skip segments already in store</text>
+  <text x="696" y="266" class="step">3. Fetch missing (peers → mirror)</text>
+  <text x="696" y="292" class="step">4. Re-hash every block (<tspan fill="#1ed183" font-family="monospace">BLAKE3</tspan>)</text>
+  <text x="696" y="318" class="step">5. Write verified <tspan fill="#3fc7e0" font-family="monospace">.fa</tspan> / <tspan fill="#3fc7e0" font-family="monospace">.fa.gz</tspan></text>
+
+  <!-- ══ CONNECTOR ARROWS ══ -->
+  <!-- Origin -> Researcher (top arc with clear headroom below subtitle) -->
+  <path d="M 290 128 L 318 128 L 318 82 L 642 82 L 642 128 L 666 128" fill="none" stroke="#ef9f1a" stroke-width="1.5" marker-end="url(#arrAmber)"/>
+  <text x="480" y="75" text-anchor="middle" class="edge" fill="#ef9f1a">signed manifest / delta + fallback segments</text>
+
+  <!-- Researcher -> Tracker (lookup) -->
+  <line x1="670" y1="156" x2="612" y2="156" stroke="#3fc7e0" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrCyan)"/>
+  <text x="641" y="148" text-anchor="middle" class="edge">peers?</text>
+
+  <!-- Peers -> Researcher (parallel segments) -->
+  <line x1="608" y1="292" x2="666" y2="292" stroke="#1ed183" stroke-width="1.8" marker-end="url(#arrGreen)"/>
+  <text x="639" y="283" text-anchor="middle" class="edge" fill="#1ed183">segments</text>
+
+  <!-- Origin -> Peers (seed / cache) -->
+  <line x1="290" y1="292" x2="348" y2="292" stroke="#3fc7e0" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrCyan)"/>
+  <text x="319" y="283" text-anchor="middle" class="edge">cache</text>
+
+  <!-- Footer trust strip -->
+  <rect x="28" y="368" width="904" height="34" rx="6" fill="#0c1926" stroke="#1d364d" stroke-width="1"/>
+  <text x="480" y="389" text-anchor="middle" class="foot">
+    Trust model:  <tspan fill="#ef9f1a">ed25519</tspan> authenticates catalog &amp; deltas  ·  <tspan fill="#1ed183">BLAKE3</tspan> authenticates every segment  ·  <tspan fill="#3fc7e0">TLS + Bearer</tspan> protects control plane
+  </text>
+</svg>
