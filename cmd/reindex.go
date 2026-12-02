@@ -76,6 +76,7 @@ type matchPair struct {
 	jIdx         int
 	jChrom       string
 	jStart, jEnd int
+	rev          bool // true for '-' strand alignments (coordinates run opposite)
 }
 
 // region is a contiguous slice of a chromosome sequence.
@@ -140,6 +141,7 @@ func runReindex(_ *cobra.Command, _ []string) error {
 					allPairs = append(allPairs, matchPair{
 						iIdx: i, iChrom: b.TargetName, iStart: em.TargetStart, iEnd: em.TargetEnd,
 						jIdx: j, jChrom: b.QueryName, jStart: em.QueryStart, jEnd: em.QueryEnd,
+						rev: b.Strand == "-",
 					})
 					addCut(genomes[i].cuts, b.TargetName, em.TargetStart)
 					addCut(genomes[i].cuts, b.TargetName, em.TargetEnd)
@@ -382,20 +384,25 @@ func propagateCuts(genomes []genomeEntry, pairs []matchPair) {
 
 		for _, sr := range byKey[keyOf(c.idx, c.chrom)] {
 			p := sr.p
-			var srcStart, srcEnd, dstStart int
+			var srcStart, srcEnd, dstStart, dstEnd int
 			var dstIdx int
 			var dstChrom string
 			if sr.mineI {
-				srcStart, srcEnd, dstStart = p.iStart, p.iEnd, p.jStart
+				srcStart, srcEnd, dstStart, dstEnd = p.iStart, p.iEnd, p.jStart, p.jEnd
 				dstIdx, dstChrom = p.jIdx, p.jChrom
 			} else {
-				srcStart, srcEnd, dstStart = p.jStart, p.jEnd, p.iStart
+				srcStart, srcEnd, dstStart, dstEnd = p.jStart, p.jEnd, p.iStart, p.iEnd
 				dstIdx, dstChrom = p.iIdx, p.iChrom
 			}
 			if c.pos <= srcStart || c.pos >= srcEnd {
 				continue // not interior to this match
 			}
-			y := dstStart + (c.pos - srcStart)
+			var y int
+			if p.rev {
+				y = dstEnd - (c.pos - srcStart)
+			} else {
+				y = dstStart + (c.pos - srcStart)
+			}
 			dm := genomes[dstIdx].cuts[dstChrom]
 			if dm != nil && dm[y] {
 				continue // already present

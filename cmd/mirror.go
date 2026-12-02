@@ -123,18 +123,18 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		if err != nil {
 			return fmt.Errorf("parse manifest %s: %w", a, err)
 		}
-		segs := 0
+		uniqSegs := map[string]struct{}{}
 		for _, c := range m.Chromosomes {
 			for _, seg := range c.Segments {
 				if err := writeSeg(seg.Hash); err != nil {
 					return err
 				}
-				segs++
+				uniqSegs[strings.TrimPrefix(seg.Hash, "blake3:")] = struct{}{}
 			}
 		}
 		registry = append(registry, regEntry{
 			Assembly: m.Assembly, Organism: m.Organism, Version: m.Version,
-			Segments: segs, Bases: m.TotalBases, Kind: "manifest",
+			Segments: len(uniqSegs), Bases: m.TotalBases, Kind: "manifest",
 		})
 	}
 
@@ -155,6 +155,7 @@ func runMirror(_ *cobra.Command, _ []string) error {
 				return err
 			}
 		}
+		registry = append(registry, regEntry{Assembly: a, Kind: "delta", Segments: 1})
 	}
 
 	// Recipe-backed deltas: the recipe plus each of its chunk segments.
@@ -180,6 +181,7 @@ func runMirror(_ *cobra.Command, _ []string) error {
 				return err
 			}
 		}
+		registry = append(registry, regEntry{Assembly: a, Kind: "delta", Segments: len(r.Chunks)})
 	}
 
 	regBytes, err := json.MarshalIndent(registry, "", "  ")

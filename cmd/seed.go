@@ -117,9 +117,15 @@ func runSeed(cmd *cobra.Command, args []string) error {
 		authToken = hex.EncodeToString(b)
 	}
 
-	// Drive the existing node runner via its globals.
+	// Drive the existing node runner via its globals. Only announce to the
+	// tracker when we actually have a reachable public URL (--tunnel or --advertise),
+	// so unadvertised local runs don't pollute the public tracker with localhost.
 	storeDir = store
-	nodeTracker = seedTracker
+	if advertise != "" {
+		nodeTracker = seedTracker
+	} else {
+		nodeTracker = ""
+	}
 	nodeRegistry = seedRegistry
 	nodeAddr = seedAddr
 	nodeAdvertise = advertise

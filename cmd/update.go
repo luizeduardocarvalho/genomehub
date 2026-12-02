@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,12 +73,13 @@ func runUpdate(_ *cobra.Command, _ []string) error {
 	}
 	latest := strings.TrimPrefix(rel.TagName, "v")
 
-	cur := strings.TrimPrefix(version, "v")
-	if cur == latest {
-		fmt.Printf("already up to date (v%s)\n", cur)
+	curVer := resolvedVersion()
+	cur := strings.TrimPrefix(curVer, "v")
+	if cmp, ok := compareSemver(cur, latest); ok && cmp >= 0 {
+		fmt.Printf("already up to date (%s)\n", curVer)
 		return nil
 	}
-	fmt.Printf("updating %s → v%s ...\n", version, latest)
+	fmt.Printf("updating %s → v%s ...\n", curVer, latest)
 
 	// Build the asset + checksums URLs for this platform.
 	ext := "tar.gz"
@@ -135,6 +137,43 @@ func fetchBytes(client *http.Client, rawURL string) ([]byte, error) {
 		return nil, fmt.Errorf("download %s: status %d", rawURL, resp.StatusCode)
 	}
 	return io.ReadAll(resp.Body)
+}
+
+func compareSemver(a, b string) (int, bool) {
+	pa, oka := parseSemverCore(a)
+	pb, okb := parseSemverCore(b)
+	if !oka || !okb {
+		return 0, false
+	}
+	for i := 0; i < 3; i++ {
+		if pa[i] < pb[i] {
+			return -1, true
+		}
+		if pa[i] > pb[i] {
+			return 1, true
+		}
+	}
+	return 0, true
+}
+
+func parseSemverCore(v string) ([3]int, bool) {
+	var out [3]int
+	v = strings.TrimPrefix(v, "v")
+	if idx := strings.IndexAny(v, "-+"); idx >= 0 {
+		v = v[:idx]
+	}
+	parts := strings.Split(v, ".")
+	if len(parts) != 3 {
+		return out, false
+	}
+	for i := 0; i < 3; i++ {
+		n, err := strconv.Atoi(parts[i])
+		if err != nil || n < 0 {
+			return out, false
+		}
+		out[i] = n
+	}
+	return out, true
 }
 
 func lookupChecksum(checksums []byte, asset string) (string, error) {

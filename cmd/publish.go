@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/luizeduardocarvalho/genomehub/internal/events"
 	"github.com/luizeduardocarvalho/genomehub/internal/manifest"
@@ -97,7 +98,11 @@ func runPublish(_ *cobra.Command, _ []string) error {
 		errMu.Unlock()
 	}
 
-	sem := make(chan struct{}, publishParallel)
+	parallel := publishParallel
+	if parallel < 1 {
+		parallel = 1
+	}
+	sem := make(chan struct{}, parallel)
 	var wg sync.WaitGroup
 	for _, h := range hashes {
 		errMu.Lock()
@@ -175,8 +180,14 @@ func originHasSegment(base, hash string) (bool, error) {
 	}
 }
 
+func publishHTTPClient() *http.Client {
+	c := *cmdHTTP
+	c.Timeout = 5 * time.Minute
+	return &c
+}
+
 func uploadSegment(base, hash string, data []byte) error {
-	resp, err := cmdHTTP.Post(base+"/segments/"+hash, "application/octet-stream", bytes.NewReader(data))
+	resp, err := publishHTTPClient().Post(base+"/segments/"+hash, "application/octet-stream", bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
@@ -188,7 +199,7 @@ func uploadSegment(base, hash string, data []byte) error {
 }
 
 func uploadManifest(base, assembly string, raw []byte) error {
-	resp, err := cmdHTTP.Post(base+"/genomes/"+assembly+"/manifest", "application/json", bytes.NewReader(raw))
+	resp, err := publishHTTPClient().Post(base+"/genomes/"+assembly+"/manifest", "application/json", bytes.NewReader(raw))
 	if err != nil {
 		return err
 	}

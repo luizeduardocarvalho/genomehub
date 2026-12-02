@@ -227,6 +227,19 @@ func (d *downloader) handleDeltaSig(assembly string, deltaBody []byte) error {
 	return nil
 }
 
+// isJSONDelta reports whether a JSON payload from /deltas/{a} is a raw
+// delta.Delta (.delta.json) rather than a chunked delta.Recipe (.deltarecipe.json).
+func isJSONDelta(body []byte) bool {
+	var probe struct {
+		Chromosomes json.RawMessage `json:"chromosomes"`
+		Chunks      json.RawMessage `json:"chunks"`
+	}
+	if json.Unmarshal(body, &probe) != nil {
+		return false
+	}
+	return len(probe.Chromosomes) > 0 && len(probe.Chunks) == 0
+}
+
 // fetchGenome reconstructs a genome by assembly: a delta (recipe or raw) if the
 // node has one, otherwise a segment manifest. Shared by `download` and `work`.
 func (d *downloader) fetchGenome(assembly string) ([]fasta.Chromosome, error) {
@@ -239,7 +252,7 @@ func (d *downloader) fetchGenome(assembly string) ([]fasta.Chromosome, error) {
 		if err := d.handleDeltaSig(assembly, body); err != nil {
 			return nil, err
 		}
-		if isGHD1(body) {
+		if isGHD1(body) || isJSONDelta(body) {
 			return d.fromDelta(assembly, body)
 		}
 		return d.fromDeltaRecipe(assembly, body)
@@ -404,14 +417,22 @@ func (d *downloader) fetchAll(hashes []string) error {
 	var wg sync.WaitGroup
 	var once sync.Once
 	var firstErr error
+	var failed atomic.Bool
 
 	for _, h := range work {
+		if failed.Load() {
+			break
+		}
 		wg.Add(1)
 		sem <- struct{}{}
 		go func(h string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			if failed.Load() {
+				return
+			}
 			if _, err := d.ensureSegment(h); err != nil {
+				failed.Store(true)
 				once.Do(func() { firstErr = err })
 			}
 		}(h)

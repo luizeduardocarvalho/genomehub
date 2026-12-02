@@ -171,7 +171,7 @@ func sketchFASTA(assembly, path string, kmer, size int) (sketch.Sketch, error) {
 // sketchDir() (the fast path — routing becomes a lookup), otherwise computes it
 // from the FASTA at path.
 func loadOrComputeSketch(assembly, path string, kmer, size int) (sketch.Sketch, error) {
-	if s, err := sketch.Read(filepath.Join(sketchDir(), assembly+".sketch.json")); err == nil {
+	if s, err := sketch.Read(filepath.Join(sketchDir(), assembly+".sketch.json")); err == nil && s.Kmer == kmer && s.Size == size {
 		fmt.Fprintf(os.Stderr, "  using stored sketch for %s\n", assembly)
 		return s, nil
 	}
@@ -280,7 +280,8 @@ func runRoute(_ *cobra.Command, _ []string) error {
 			return nil
 		}
 		fmt.Fprintf(os.Stderr, "\nexecuting...\n")
-		c := exec.Command(os.Args[0], cmdArgs...)
+		execArgs := append([]string{"--store", storeDir}, cmdArgs...)
+		c := exec.Command(os.Args[0], execArgs...)
 		c.Stdout = os.Stdout
 		c.Stderr = os.Stderr
 		return c.Run()

@@ -125,6 +125,7 @@ type coverageMsg struct {
 	assembly string
 	have     int
 	total    int
+	err      error
 }
 
 // ── model ────────────────────────────────────────────────────────────────────
@@ -231,6 +232,9 @@ func (m dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.maybeCoverageCmd()
 
 	case coverageMsg:
+		if msg.err != nil {
+			return m, nil
+		}
 		if m.covCache == nil {
 			m.covCache = map[string][2]int{}
 		}
@@ -244,6 +248,7 @@ func (m dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.flash = "✓ " + msg.text
+		m.covCache = nil // invalidate cached coverage after downloads/deletes/unseeds
 		// reflect the new manifest immediately
 		return m, tea.Batch(m.fetchStatus(), m.fetchDiscover())
 
@@ -622,7 +627,10 @@ func (m dashModel) viewSeeding() string {
 				fmt.Fprintf(&b, "%s%-18s %-31s %-14s %s\n", m.caret(i), trunc(s.Assembly, 18), stDim.Render("delta (file-served)"), "", species)
 			} else {
 				// Recipe-backed delta: show real chunk coverage.
-				pct := s.Have * 100 / s.Total
+				pct := 0
+		if s.Total > 0 {
+			pct = s.Have * 100 / s.Total
+		}
 				st := stAmber
 				role := "delta partial"
 				switch {
@@ -638,7 +646,10 @@ func (m dashModel) viewSeeding() string {
 			}
 			continue
 		}
-		pct := s.Have * 100 / s.Total
+		pct := 0
+		if s.Total > 0 {
+			pct = s.Have * 100 / s.Total
+		}
 		st := stAmber
 		role := "partial cache"
 		switch {
@@ -856,8 +867,11 @@ func (m dashModel) viewActivity() string {
 	for i := len(m.st.Recent) - 1; i >= 0; i-- {
 		e := m.st.Recent[i]
 		icon, verb := "↓", "download"
-		if string(e.Op) == "import" {
+		switch string(e.Op) {
+		case "import":
 			icon, verb = "↑", "import"
+		case "publish":
+			icon, verb = "↑", "publish"
 		}
 		ago := fmtAge(int(time.Since(e.Time).Seconds()))
 		line := fmt.Sprintf("  %s %-9s %-16s %9s  %d seg  %s",
@@ -1132,7 +1146,7 @@ func (m dashModel) coverageCmd(assembly string) tea.Cmd {
 	return func() tea.Msg {
 		var e httpapi.DiscoverEntry
 		if err := getJSON(base+"/coverage/"+assembly, &e); err != nil {
-			return coverageMsg{assembly: assembly, have: 0, total: 0}
+			return coverageMsg{assembly: assembly, err: err}
 		}
 		return coverageMsg{assembly: assembly, have: e.Have, total: e.Total}
 	}

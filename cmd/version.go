@@ -23,14 +23,23 @@ var (
 	date    = "unknown"
 )
 
-// versionString renders the human-readable build line, backfilling from
-// debug.ReadBuildInfo when ldflags weren't supplied.
-func versionString() string {
-	v, c, d := version, commit, date
+// resolvedVersion returns the effective version string, backfilling from
+// debug.ReadBuildInfo when ldflags weren't supplied (e.g. `go install ...@vX.Y.Z`).
+func resolvedVersion() string {
+	v := version
 	if info, ok := debug.ReadBuildInfo(); ok {
 		if v == "dev" && info.Main.Version != "" && info.Main.Version != "(devel)" {
 			v = info.Main.Version
 		}
+	}
+	return v
+}
+
+// versionString renders the human-readable build line, backfilling from
+// debug.ReadBuildInfo when ldflags weren't supplied.
+func versionString() string {
+	v, c, d := resolvedVersion(), commit, date
+	if info, ok := debug.ReadBuildInfo(); ok {
 		for _, s := range info.Settings {
 			switch s.Key {
 			case "vcs.revision":
