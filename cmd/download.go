@@ -122,7 +122,8 @@ func runDownload(_ *cobra.Command, args []string) error {
 		return err
 	}
 
-	if err := fasta.Write(outPath, chroms); err != nil {
+	faiPath, err := writeFASTAOutput(outPath, chroms, downloadFAI)
+	if err != nil {
 		return err
 	}
 
@@ -139,6 +140,9 @@ func runDownload(_ *cobra.Command, args []string) error {
 	})
 
 	fmt.Printf("\ndownloaded %s → %s\n", assembly, outPath)
+	if faiPath != "" {
+		fmt.Printf("  index:    %s\n", faiPath)
+	}
 	fmt.Printf("  segments: %d fetched, %d already local\n", d.fetched.Load(), d.skipped.Load())
 	if d.tracker != "" {
 		fmt.Printf("  sources: %d from peers, %d from origin\n", d.fromPeer.Load(), d.fromOrigin.Load())
