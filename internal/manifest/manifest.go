@@ -28,16 +28,22 @@ type Chunking struct {
 }
 
 type Manifest struct {
-	Version      int          `json:"version"`
-	GraphVersion int          `json:"graph_version"`
-	Organism     string       `json:"organism"`
-	Assembly     string       `json:"assembly"`
-	TotalBases   int          `json:"total_bases"`
-	Encoding     string       `json:"encoding"`
-	Chunking     Chunking     `json:"chunking"`
-	CreatedAt    time.Time    `json:"created_at"`
-	SegmentsRoot string       `json:"segments_root"`
-	Chromosomes  []Chromosome `json:"chromosomes"`
+	Version       int          `json:"version"`
+	GraphVersion  int          `json:"graph_version"`
+	Organism      string       `json:"organism"`
+	Assembly      string       `json:"assembly"`
+	Accession     string       `json:"accession,omitempty"`
+	TaxonomyID    int          `json:"taxonomy_id,omitempty"`
+	Source        string       `json:"source,omitempty"`
+	License       string       `json:"license,omitempty"`
+	AnnotationURL string       `json:"annotation_url,omitempty"`
+	Notes         string       `json:"notes,omitempty"`
+	TotalBases    int          `json:"total_bases"`
+	Encoding      string       `json:"encoding"`
+	Chunking      Chunking     `json:"chunking"`
+	CreatedAt     time.Time    `json:"created_at"`
+	SegmentsRoot  string       `json:"segments_root"`
+	Chromosomes   []Chromosome `json:"chromosomes"`
 }
 
 func (m *Manifest) Write(path string) error {

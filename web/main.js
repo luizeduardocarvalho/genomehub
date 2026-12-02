@@ -64,16 +64,18 @@
     const card = document.createElement('div');
     card.className = 'genome-card';
     card.innerHTML =
-      `<div class="gc-top"><span class="gc-asm"></span><span class="gc-ver"></span></div>
+      `<div class="gc-top"><span class="gc-asm"></span><span class="gc-ver"></span><span class="gc-acc"></span></div>
        <div class="gc-org"></div>
-       <div class="gc-meta"><span class="gc-segs"></span><span class="gc-bases"></span><span class="gc-kind"></span></div>
+       <div class="gc-meta"><span class="gc-segs"></span><span class="gc-bases"></span><span class="gc-kind"></span><span class="gc-src"></span></div>
        <div class="gc-cmd"><code></code><button class="gc-copy" type="button">copy</button></div>`;
     card.querySelector('.gc-asm').textContent = String(g.assembly || '');
     card.querySelector('.gc-ver').textContent = `v${Number(g.version) || 1}`;
+    card.querySelector('.gc-acc').textContent = g.accession ? String(g.accession) : '';
     card.querySelector('.gc-org').textContent = String(g.organism || '');
     card.querySelector('.gc-segs').textContent = `${(Number(g.segments) || 0).toLocaleString()} segments`;
     card.querySelector('.gc-bases').textContent = humanBytes(Number(g.bases) || 0);
     card.querySelector('.gc-kind').textContent = String(g.kind || 'manifest');
+    card.querySelector('.gc-src').textContent = g.source ? String(g.source) : '';
     card.querySelector('.gc-cmd code').textContent = cmd;
     const btn = card.querySelector('.gc-copy');
     btn.addEventListener('click', () => {
@@ -100,7 +102,7 @@
     if (!host) return;
     const q = query.trim().toLowerCase();
     const matches = allGenomes.filter(g =>
-      !q || (g.assembly + ' ' + (g.organism || '')).toLowerCase().includes(q));
+      !q || [g.assembly, g.organism, g.accession, g.source].filter(Boolean).join(' ').toLowerCase().includes(q));
     if (countEl) countEl.textContent = q ? `${matches.length} of ${allGenomes.length}` : `${allGenomes.length} genomes`;
     if (more) more.innerHTML = '';
     if (!allGenomes.length) { host.innerHTML = '<div class="genomes-loading">No genomes published yet.</div>'; return; }

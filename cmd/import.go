@@ -24,18 +24,30 @@ var importCmd = &cobra.Command{
 }
 
 var (
-	importFasta    string
-	importOrganism string
-	importAssembly string
-	importOutput   string
-	importMinChunk int
-	importMaxChunk int
+	importFasta         string
+	importOrganism      string
+	importAssembly      string
+	importAccession     string
+	importTaxonomyID    int
+	importSource        string
+	importLicense       string
+	importAnnotationURL string
+	importNotes         string
+	importOutput        string
+	importMinChunk      int
+	importMaxChunk      int
 )
 
 func init() {
 	importCmd.Flags().StringVar(&importFasta, "fasta", "", "input FASTA file (required)")
 	importCmd.Flags().StringVar(&importOrganism, "organism", "", "organism name")
 	importCmd.Flags().StringVar(&importAssembly, "assembly", "", "assembly name (default: FASTA filename without extension)")
+	importCmd.Flags().StringVar(&importAccession, "accession", "", "external accession ID, e.g. GCF_000001735.4")
+	importCmd.Flags().IntVar(&importTaxonomyID, "taxonomy-id", 0, "NCBI taxonomy ID, e.g. 3702")
+	importCmd.Flags().StringVar(&importSource, "source", "", "source database or URL, e.g. 'NCBI RefSeq'")
+	importCmd.Flags().StringVar(&importLicense, "license", "", "data license, e.g. CC0-1.0")
+	importCmd.Flags().StringVar(&importAnnotationURL, "annotation-url", "", "optional paired GFF3/GTF annotation URL")
+	importCmd.Flags().StringVar(&importNotes, "notes", "", "optional release notes or assembly level")
 	importCmd.Flags().StringVar(&importOutput, "output", "", "output manifest path (default: <assembly>.manifest.json)")
 	importCmd.Flags().IntVar(&importMinChunk, "min-chunk", chunker.DefaultMinSize, "minimum chunk size in bytes")
 	importCmd.Flags().IntVar(&importMaxChunk, "max-chunk", chunker.DefaultMaxSize, "maximum chunk size in bytes")
@@ -98,12 +110,18 @@ func runImport(_ *cobra.Command, _ []string) error {
 	}
 
 	m := &manifest.Manifest{
-		Version:      1,
-		GraphVersion: 1,
-		Organism:     importOrganism,
-		Assembly:     assembly,
-		TotalBases:   totalBases,
-		Encoding:     "raw-ascii",
+		Version:       1,
+		GraphVersion:  1,
+		Organism:      importOrganism,
+		Assembly:      assembly,
+		Accession:     importAccession,
+		TaxonomyID:    importTaxonomyID,
+		Source:        importSource,
+		License:       importLicense,
+		AnnotationURL: importAnnotationURL,
+		Notes:         importNotes,
+		TotalBases:    totalBases,
+		Encoding:      "raw-ascii",
 		Chunking: manifest.Chunking{
 			Algorithm: "gear",
 			MinSize:   cfg.MinSize,
