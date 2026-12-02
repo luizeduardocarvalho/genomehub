@@ -273,7 +273,8 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 				held[strings.TrimPrefix(h, "blake3:")] = struct{}{}
 			}
 		}
-		_, local := srv.cur().Manifests[a]
+		cur := srv.cur()
+		local := cur.hasLocal(a)
 		have, total := srv.coverageOf(a, local, held, srv.registryBases())
 		writeJSON(w, DiscoverEntry{
 			RegistryEntry: RegistryEntry{Assembly: a, Segments: total},
@@ -288,7 +289,7 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		var req struct {
 			Assembly string `json:"assembly"`
 		}
-		if json.NewDecoder(r.Body).Decode(&req) != nil || req.Assembly == "" {
+		if err := decodeActionJSON(w, r, &req); err != nil || req.Assembly == "" {
 			http.Error(w, "bad request: need {assembly}", http.StatusBadRequest)
 			return
 		}
@@ -310,7 +311,7 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 				Assembly string   `json:"assembly"`
 				Chroms   []string `json:"chroms,omitempty"`
 			}
-			if json.NewDecoder(r.Body).Decode(&req) != nil || req.Assembly == "" {
+			if err := decodeActionJSON(w, r, &req); err != nil || req.Assembly == "" {
 				http.Error(w, "bad request: need {assembly}", http.StatusBadRequest)
 				return
 			}
@@ -351,7 +352,7 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		var req struct {
 			Assembly string `json:"assembly"`
 		}
-		if json.NewDecoder(r.Body).Decode(&req) != nil || req.Assembly == "" {
+		if err := decodeActionJSON(w, r, &req); err != nil || req.Assembly == "" {
 			http.Error(w, "bad request: need {assembly}", http.StatusBadRequest)
 			return
 		}
@@ -368,7 +369,7 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		var req struct {
 			Assembly string `json:"assembly"`
 		}
-		if json.NewDecoder(r.Body).Decode(&req) != nil || req.Assembly == "" {
+		if err := decodeActionJSON(w, r, &req); err != nil || req.Assembly == "" {
 			http.Error(w, "bad request: need {assembly}", http.StatusBadRequest)
 			return
 		}
@@ -386,7 +387,7 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 			Assembly string `json:"assembly"`
 			Output   string `json:"output,omitempty"`
 		}
-		if json.NewDecoder(r.Body).Decode(&req) != nil || req.Assembly == "" {
+		if err := decodeActionJSON(w, r, &req); err != nil || req.Assembly == "" {
 			http.Error(w, "bad request: need {assembly}", http.StatusBadRequest)
 			return
 		}
@@ -646,6 +647,31 @@ func (srv *server) cur() *Catalog { return srv.catalog.Load() }
 // and reports its coverage — all without touching the store lock (a manifest is
 // a file, not a store entry). Used by both "track" (first time) and "update"
 // (refresh to a newer version). Returns the manifest version.
+func (c *Catalog) hasLocal(assembly string) bool {
+	if _, ok := c.Manifests[assembly]; ok {
+		return true
+	}
+	if _, ok := c.Recipes[assembly]; ok {
+		return true
+	}
+	_, ok := c.Deltas[assembly]
+	return ok
+}
+
+const (
+	maxActionBody = 1 << 20  // 1 MiB cap for /actions/* JSON requests
+	maxRemoteBody = 64 << 20 // 64 MiB cap for remote manifest/delta/registry reads
+	maxDiscCache  = 2048     // cap unauthenticated /coverage/{assembly} cache
+)
+
+func decodeActionJSON(w http.ResponseWriter, r *http.Request, v any) error {
+	ct := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type")))
+	if ct != "" && !strings.HasPrefix(ct, "application/json") {
+		return fmt.Errorf("content-type must be application/json")
+	}
+	return json.NewDecoder(http.MaxBytesReader(w, r.Body, maxActionBody)).Decode(v)
+}
+
 func (srv *server) trackManifest(assembly string) (int, error) {
 	if srv.registryURL == "" {
 		return 0, fmt.Errorf("no upstream registry configured")
@@ -653,15 +679,29 @@ func (srv *server) trackManifest(assembly string) (int, error) {
 	if srv.manifestDir == "" {
 		return 0, fmt.Errorf("no manifest directory configured")
 	}
-	var m manifest.Manifest
-	if err := getRemoteJSON(srv.registryURL+"/genomes/"+assembly+"/manifest", &m); err != nil {
+	raw, err := getRemoteBytes(srv.registryURL + "/genomes/" + assembly + "/manifest")
+	if err != nil {
 		return 0, fmt.Errorf("fetch manifest: %w", err)
+	}
+	m, err := manifest.Parse(raw)
+	if err != nil {
+		return 0, fmt.Errorf("parse manifest: %w", err)
 	}
 	if m.Assembly == "" {
 		return 0, fmt.Errorf("registry returned an empty manifest for %q", assembly)
 	}
-	if _, err := srv.installManifest(&m); err != nil {
+	path, err := srv.installManifestRaw(m, raw)
+	if err != nil {
 		return 0, err
+	}
+	// Relay the upstream detached signature if this node is not signing itself,
+	// or clean up any stale .sig left from an earlier version.
+	if srv.signer == nil {
+		if sig, err := getRemoteBytes(srv.registryURL + "/genomes/" + assembly + "/manifest.sig"); err == nil && len(sig) > 0 {
+			_ = os.WriteFile(path+".sig", sig, 0o644)
+		} else {
+			_ = os.Remove(path + ".sig")
+		}
 	}
 	return m.Version, nil
 }
@@ -671,6 +711,10 @@ func (srv *server) trackManifest(assembly string) (int, error) {
 // from upstream) and receiveManifest (push from a publisher). Caller ensures
 // manifestDir is configured.
 func (srv *server) installManifest(m *manifest.Manifest) (string, error) {
+	return srv.installManifestRaw(m, nil)
+}
+
+func (srv *server) installManifestRaw(m *manifest.Manifest, raw []byte) (string, error) {
 	if !safeName(m.Assembly) {
 		return "", fmt.Errorf("invalid assembly name %q", m.Assembly)
 	}
@@ -678,8 +722,14 @@ func (srv *server) installManifest(m *manifest.Manifest) (string, error) {
 		return "", err
 	}
 	path := filepath.Join(srv.manifestDir, m.Assembly+".manifest.json")
-	if err := m.Write(path); err != nil {
-		return "", fmt.Errorf("persist manifest: %w", err)
+	if len(raw) > 0 {
+		if err := os.WriteFile(path, raw, 0o644); err != nil {
+			return "", fmt.Errorf("persist manifest: %w", err)
+		}
+	} else {
+		if err := m.Write(path); err != nil {
+			return "", fmt.Errorf("persist manifest: %w", err)
+		}
 	}
 	// Sign over the exact bytes that GET will serve (the file we just wrote).
 	if srv.signer != nil {
@@ -721,15 +771,19 @@ func signManifestFile(s *sign.Signer, path string) error {
 }
 
 // SignCatalogManifests ensures every manifest, delta recipe, and raw delta in
-// cat has a detached signature beside it, signing any that are missing. Called
-// at startup so an origin's static catalog is signed without a re-publish.
-// Returns the number newly signed.
+// cat has a valid detached signature beside it, signing any that are missing
+// or stale (e.g. after a manifest update or key rotation).
 func SignCatalogManifests(cat *Catalog, s *sign.Signer) (int, error) {
 	n := 0
+	pubHex := s.PublicHex()
 	signMap := func(m map[string]string) error {
 		for _, p := range m {
-			if _, err := os.Stat(p + ".sig"); err == nil {
-				continue
+			if existing, err := os.ReadFile(p + ".sig"); err == nil {
+				if raw, rerr := os.ReadFile(p); rerr == nil {
+					if ok, verr := sign.Verify(pubHex, raw, existing); verr == nil && ok {
+						continue
+					}
+				}
 			}
 			if err := signManifestFile(s, p); err != nil {
 				return err
@@ -782,7 +836,7 @@ func (srv *server) trackDelta(assembly string) (string, error) {
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("GET /deltas/%s: status %d", assembly, resp.StatusCode)
 	}
-	body, err := io.ReadAll(resp.Body)
+	body, err := readBounded(resp.Body, maxRemoteBody)
 	if err != nil {
 		return "", fmt.Errorf("read delta: %w", err)
 	}
@@ -966,8 +1020,9 @@ func (srv *server) discover() []DiscoverEntry {
 	}
 
 	out := make([]DiscoverEntry, 0, len(union))
+	cur := srv.cur()
 	for a, e := range union {
-		_, local := srv.cur().Manifests[a]
+		local := cur.hasLocal(a)
 		entry := DiscoverEntry{RegistryEntry: e, Local: local, Sources: sources[a]}
 		// Exact coverage for genomes we already hold (free) or small enough to
 		// fetch cheaply; defer the rest so a giant manifest never stalls a browse.
@@ -1067,7 +1122,7 @@ func (srv *server) discoverHashes(assembly string, local bool, bases []string) m
 			resp.Body.Close()
 			continue
 		}
-		body, err := io.ReadAll(resp.Body)
+		body, err := readBounded(resp.Body, maxRemoteBody)
 		resp.Body.Close()
 		if err != nil || isGHD1(body) {
 			continue // raw blob has no granular hashes
@@ -1080,9 +1135,16 @@ func (srv *server) discoverHashes(assembly string, local bool, bases []string) m
 			break
 		}
 	}
-	srv.mu.Lock()
-	srv.discCache[assembly] = ss
-	srv.mu.Unlock()
+	// Do not cache empty results (avoids poisoning on transient errors and
+	// prevents unauthenticated OOM via random unknown assembly names).
+	if len(ss.hashes) > 0 {
+		srv.mu.Lock()
+		if len(srv.discCache) >= maxDiscCache {
+			srv.discCache = map[string]segset{}
+		}
+		srv.discCache[assembly] = ss
+		srv.mu.Unlock()
+	}
 	return ss.hashes
 }
 
@@ -1219,18 +1281,37 @@ var httpClient = &http.Client{
 	},
 }
 
-// getRemoteJSON GETs url and decodes JSON into v. Used by discover to pull the
-// upstream registry and remote manifests.
-func getRemoteJSON(url string, v any) error {
-	resp, err := httpClient.Get(url)
+func readBounded(r io.Reader, limit int64) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil {
-		return err
+		return nil, err
+	}
+	if int64(len(b)) > limit {
+		return nil, fmt.Errorf("response exceeds %d-byte limit", limit)
+	}
+	return b, nil
+}
+
+func getRemoteBytes(rawURL string) ([]byte, error) {
+	resp, err := httpClient.Get(rawURL)
+	if err != nil {
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("GET %s: status %d", url, resp.StatusCode)
+		return nil, fmt.Errorf("GET %s: status %d", rawURL, resp.StatusCode)
 	}
-	return json.NewDecoder(resp.Body).Decode(v)
+	return readBounded(resp.Body, maxRemoteBody)
+}
+
+// getRemoteJSON GETs url and decodes JSON into v (bounded). Used by discover to
+// pull the upstream registry and remote manifests.
+func getRemoteJSON(url string, v any) error {
+	raw, err := getRemoteBytes(url)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, v)
 }
 
 // keys returns the sorted keys of a map.

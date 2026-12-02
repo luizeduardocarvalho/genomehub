@@ -56,7 +56,9 @@ func init() {
 }
 
 func runJobEnqueue(_ *cobra.Command, _ []string) error {
-	body, status, err := postJSON(strings.TrimRight(enqCoordinator, "/")+"/jobs/enqueue", map[string]any{
+	coord := strings.TrimRight(enqCoordinator, "/")
+	allowAuthFor(coord)
+	body, status, err := postJSON(coord+"/jobs/enqueue", map[string]any{
 		"Target": enqTarget, "Query": enqQuery, "Preset": enqPreset, "min_exact": enqMinExact, "tile": enqTile,
 	})
 	if err != nil {

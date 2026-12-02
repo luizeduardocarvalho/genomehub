@@ -40,14 +40,14 @@ func CanonicalMessage(op, nodeID, address string, ts int64, hashesDigest string)
 	return []byte(fmt.Sprintf("%s\n%s\n%s\n%d\n%s", op, nodeID, address, ts, hashesDigest))
 }
 
-// HashesDigest is a stable blake3 digest over a held-hash set (order-independent).
+// HashesDigest is a stable blake3 digest over a held-hash set (order-independent),
+// length-prefixed so newline characters cannot cause hash-set collisions.
 func HashesDigest(hashes []string) string {
 	cp := append([]string(nil), hashes...)
 	sort.Strings(cp)
 	h := blake3.New()
 	for _, x := range cp {
-		h.WriteString(x)
-		h.WriteString("\n")
+		fmt.Fprintf(h, "%d:%s\x00", len(x), x)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -362,9 +362,14 @@ func (r *Registry) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
 
+	const (
+		maxAnnounceBody  = 16 << 20 // 16 MiB (hundreds of thousands of hashes)
+		maxSmallPostBody = 64 << 10 // 64 KiB for heartbeat/leave
+	)
+
 	mux.HandleFunc("POST /announce", func(w http.ResponseWriter, req *http.Request) {
 		var a announceReq
-		if err := json.NewDecoder(req.Body).Decode(&a); err != nil || a.NodeID == "" || a.Address == "" {
+		if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, maxAnnounceBody)).Decode(&a); err != nil || a.NodeID == "" || a.Address == "" {
 			http.Error(w, "bad announce", http.StatusBadRequest)
 			return
 		}
@@ -388,8 +393,12 @@ func (r *Registry) Handler() http.Handler {
 
 	mux.HandleFunc("POST /heartbeat", func(w http.ResponseWriter, req *http.Request) {
 		var a announceReq
-		if err := json.NewDecoder(req.Body).Decode(&a); err != nil || a.NodeID == "" {
+		if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, maxSmallPostBody)).Decode(&a); err != nil || a.NodeID == "" {
 			http.Error(w, "bad heartbeat", http.StatusBadRequest)
+			return
+		}
+		if err := r.verify("heartbeat", a); err != nil {
+			http.Error(w, err.Error(), http.StatusUnauthorized)
 			return
 		}
 		if !r.heartbeat(a.NodeID) {
@@ -401,7 +410,7 @@ func (r *Registry) Handler() http.Handler {
 
 	mux.HandleFunc("POST /leave", func(w http.ResponseWriter, req *http.Request) {
 		var a announceReq
-		if err := json.NewDecoder(req.Body).Decode(&a); err != nil || a.NodeID == "" {
+		if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, maxSmallPostBody)).Decode(&a); err != nil || a.NodeID == "" {
 			http.Error(w, "bad leave", http.StatusBadRequest)
 			return
 		}

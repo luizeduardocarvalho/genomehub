@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/dustin/go-humanize"
 	"github.com/luizeduardocarvalho/genomehub/internal/httpapi"
@@ -136,9 +137,15 @@ func warnIfControlPlaneOpen() {
 	}
 }
 
-// listenAndServe starts srv with TLS when both cert and key are supplied, plain
-// HTTP otherwise. Supplying only one of the pair is a configuration error.
+// listenAndServe starts srv with defensive header/idle timeouts, using TLS when
+// both cert and key are supplied, plain HTTP otherwise.
 func listenAndServe(srv *http.Server, certFile, keyFile string) error {
+	if srv.ReadHeaderTimeout == 0 {
+		srv.ReadHeaderTimeout = 10 * time.Second
+	}
+	if srv.IdleTimeout == 0 {
+		srv.IdleTimeout = 120 * time.Second
+	}
 	switch {
 	case certFile != "" && keyFile != "":
 		fmt.Fprintf(os.Stderr, "  TLS:     enabled (%s)\n", certFile)

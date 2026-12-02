@@ -84,3 +84,11 @@ func TestEmptyNodeViewsEncodesAsJSONArray(t *testing.T) {
 		t.Fatalf("empty nodeViews marshaled as %s, want []", raw)
 	}
 }
+
+func TestHashesDigestNoNewlineCollision(t *testing.T) {
+	a := HashesDigest([]string{"a", "b"})
+	b := HashesDigest([]string{"a\nb"})
+	if a == b {
+		t.Fatalf("HashesDigest collided on newline-joined hashes: %s", a)
+	}
+}

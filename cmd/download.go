@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/luizeduardocarvalho/genomehub/internal/delta"
 	"github.com/luizeduardocarvalho/genomehub/internal/events"
@@ -489,9 +490,11 @@ func (d *downloader) get(path string) ([]byte, int, error) {
 	return d.getURL(d.server + path)
 }
 
+var downloadHTTP = &http.Client{Timeout: 5 * time.Minute}
+
 // getURL performs a GET against an absolute URL, accounting the bytes received.
 func (d *downloader) getURL(url string) ([]byte, int, error) {
-	resp, err := http.Get(url)
+	resp, err := downloadHTTP.Get(url)
 	if err != nil {
 		return nil, 0, fmt.Errorf("GET %s: %w", url, err)
 	}

@@ -18,19 +18,13 @@ type DeleteResult struct {
 // no other held genome needs (segments are shared, so blind deletion would
 // corrupt others), then stops seeding it. Returns how many were freed vs kept.
 func (srv *server) deleteGenome(assembly string) (DeleteResult, error) {
+	// Stop any in-flight download for this assembly before inspecting or deleting
+	// segments so workers cannot put segments back after deletion.
+	srv.cancelAndWaitDownload(assembly)
 	cur := srv.cur()
 
-	// Raw-blob delta: file-served, no store entries — just unseed.
-	if _, ok := cur.Deltas[assembly]; ok {
-		if !srv.unseed(assembly) {
-			return DeleteResult{}, fmt.Errorf("%s is not in this node's catalog", assembly)
-		}
-		return DeleteResult{Assembly: assembly}, nil
-	}
-
-	// Recipe-backed delta: refcount chunk hashes against other recipe deltas.
+	// Recipe-backed delta checked BEFORE raw-blob delta (matching unseed precedence).
 	if _, ok := cur.Recipes[assembly]; ok {
-		srv.cancelDownload(assembly)
 		mine := srv.recipeSegsFor(assembly).hashes
 
 		keep := map[string]struct{}{}
@@ -53,18 +47,25 @@ func (srv *server) deleteGenome(assembly string) (DeleteResult, error) {
 				if err := srv.store.Delete(h); err != nil {
 					return res, err
 				}
+				res.Deleted++
 			}
-			res.Deleted++
 		}
 		srv.unseed(assembly)
 		return res, nil
+	}
+
+	// Raw-blob delta: file-served, no store entries — just unseed.
+	if _, ok := cur.Deltas[assembly]; ok {
+		if !srv.unseed(assembly) {
+			return DeleteResult{}, fmt.Errorf("%s is not in this node's catalog", assembly)
+		}
+		return DeleteResult{Assembly: assembly}, nil
 	}
 
 	// Manifest genome.
 	if _, ok := cur.Manifests[assembly]; !ok {
 		return DeleteResult{}, fmt.Errorf("%s is not in this node's catalog", assembly)
 	}
-	srv.cancelDownload(assembly) // stop any in-flight fetch first
 
 	mine := srv.segsFor(assembly).hashes
 
@@ -89,8 +90,8 @@ func (srv *server) deleteGenome(assembly string) (DeleteResult, error) {
 			if err := srv.store.Delete(h); err != nil {
 				return res, err
 			}
+			res.Deleted++
 		}
-		res.Deleted++
 	}
 
 	srv.unseed(assembly) // remove the manifest from the catalog too
@@ -134,6 +135,7 @@ func (srv *server) unseed(assembly string) bool {
 		cleanPath := filepath.Clean(path)
 		if strings.HasPrefix(cleanPath, cleanDir+string(os.PathSeparator)) {
 			os.Remove(cleanPath)
+			os.Remove(cleanPath + ".sig")
 		}
 	}
 

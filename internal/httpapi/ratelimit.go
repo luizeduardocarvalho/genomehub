@@ -26,6 +26,8 @@ func newIPLimiter(rps, burst float64) *ipLimiter {
 	return &ipLimiter{rps: rps, burst: burst, buckets: make(map[string]*bucket)}
 }
 
+const maxLimiterBuckets = 10_000
+
 // allow consumes a token for ip at time now, refilling first. Returns false when
 // the bucket is empty (client over its rate).
 func (l *ipLimiter) allow(ip string, now time.Time) bool {
@@ -33,6 +35,25 @@ func (l *ipLimiter) allow(ip string, now time.Time) bool {
 	defer l.mu.Unlock()
 	b, ok := l.buckets[ip]
 	if !ok {
+		if len(l.buckets) >= maxLimiterBuckets {
+			// Evict stale entries first; if still at cap, drop the oldest bucket
+			// so a distributed/IPv6 flood cannot exhaust memory.
+			var oldestIP string
+			var oldestTime time.Time
+			for k, v := range l.buckets {
+				if now.Sub(v.last) > 10*time.Minute {
+					delete(l.buckets, k)
+					continue
+				}
+				if oldestIP == "" || v.last.Before(oldestTime) {
+					oldestIP = k
+					oldestTime = v.last
+				}
+			}
+			if len(l.buckets) >= maxLimiterBuckets && oldestIP != "" {
+				delete(l.buckets, oldestIP)
+			}
+		}
 		b = &bucket{tokens: l.burst, last: now}
 		l.buckets[ip] = b
 	}
