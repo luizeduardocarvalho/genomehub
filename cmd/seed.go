@@ -20,12 +20,14 @@ import (
 // Reference network defaults (defaultTracker, defaultRegistry) live in config.go.
 
 var (
-	seedTracker   string
-	seedRegistry  string
-	seedAddr      string
-	seedAdvertise string
-	seedDir       string
-	seedTunnel    bool
+	seedTracker      string
+	seedRegistry     string
+	seedAddr         string
+	seedAdvertise    string
+	seedDir          string
+	seedTunnel       bool
+	seedMaxBandwidth string
+	seedMaxCPU       string
 )
 
 var seedCmd = &cobra.Command{
@@ -56,6 +58,8 @@ func init() {
 	seedCmd.Flags().StringVar(&seedAdvertise, "advertise", "", "public URL peers use to reach you (omit when using --tunnel)")
 	seedCmd.Flags().StringVar(&seedDir, "dir", filepath.Join(home, ".genomehub"), "data directory (store + catalog + identity)")
 	seedCmd.Flags().BoolVar(&seedTunnel, "tunnel", false, "auto-create a Cloudflare quick tunnel for public reachability (needs cloudflared)")
+	seedCmd.Flags().StringVar(&seedMaxBandwidth, "max-bandwidth", "", "aggregate upload bandwidth cap, e.g. 10MB/s (empty = unlimited)")
+	seedCmd.Flags().StringVar(&seedMaxCPU, "max-cpu", "", "CPU cap as percent or core count, e.g. 50% or 2 (empty = unlimited)")
 	rootCmd.AddCommand(seedCmd)
 }
 
@@ -126,6 +130,8 @@ func runSeed(cmd *cobra.Command, args []string) error {
 	nodeAdvertise = advertise
 	nodeCatalog = catalog
 	nodeIdentity = idPath
+	nodeMaxBandwidth = seedMaxBandwidth
+	nodeMaxCPU = seedMaxCPU
 	return runNode(cmd, args)
 }
 

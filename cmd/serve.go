@@ -15,14 +15,16 @@ import (
 )
 
 var (
-	serveAddr     string
-	serveCatalog  string
-	serveRegistry string
-	serveTLSCert  string
-	serveTLSKey   string
-	serveSignKey  string
-	serveRate     float64
-	serveCacheMax string
+	serveAddr         string
+	serveCatalog      string
+	serveRegistry     string
+	serveTLSCert      string
+	serveTLSKey       string
+	serveSignKey      string
+	serveRate         float64
+	serveCacheMax     string
+	serveMaxBandwidth string
+	serveMaxCPU       string
 )
 
 var serveCmd = &cobra.Command{
@@ -50,6 +52,8 @@ func init() {
 	serveCmd.Flags().StringVar(&serveSignKey, "sign-key", "", "ed25519 private key file (from `keygen`); signs served manifests")
 	serveCmd.Flags().Float64Var(&serveRate, "rate", 0, "max requests/second per client IP (0 = unlimited)")
 	serveCmd.Flags().StringVar(&serveCacheMax, "cache-max", "", "bounded LRU cache size, e.g. 50GB (empty = unbounded; do not set on an origin)")
+	serveCmd.Flags().StringVar(&serveMaxBandwidth, "max-bandwidth", "", "aggregate upload bandwidth cap, e.g. 10MB/s (empty = unlimited)")
+	serveCmd.Flags().StringVar(&serveMaxCPU, "max-cpu", "", "CPU cap as percent or core count, e.g. 50% or 2 (empty = unlimited)")
 	rootCmd.AddCommand(serveCmd)
 }
 
@@ -80,11 +84,22 @@ func runServe(_ *cobra.Command, _ []string) error {
 		fmt.Fprintf(os.Stderr, "    delta:    %s\n", a)
 	}
 
+	if _, err := applyCPULimit(serveMaxCPU); err != nil {
+		return err
+	}
+	bwLimit, err := parseBandwidth(serveMaxBandwidth)
+	if err != nil {
+		return err
+	}
+	if bwLimit > 0 {
+		fmt.Fprintf(os.Stderr, "  upload:  capped to %s/s\n", fmtBytes(bwLimit))
+	}
+
 	opts, err := signerOpts(cat, serveSignKey)
 	if err != nil {
 		return err
 	}
-	h := httpapi.RateLimit(serveRate, httpapi.CORS(httpapi.ControlAuth(authToken, httpapi.NewHandler(s, cat, eventsPath(), serveRegistry, manifestCacheDir(), "", opts...))))
+	h := httpapi.RateLimit(serveRate, httpapi.CORS(httpapi.ControlAuth(authToken, httpapi.BandwidthLimit(bwLimit, httpapi.NewHandler(s, cat, eventsPath(), serveRegistry, manifestCacheDir(), "", opts...)))))
 	warnIfControlPlaneOpen()
 	return listenAndServe(&http.Server{Addr: serveAddr, Handler: h}, serveTLSCert, serveTLSKey)
 }
