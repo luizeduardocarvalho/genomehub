@@ -1,0 +1,77 @@
+# Curated seed catalog: 60 lab model organisms (10 each across 6 kingdoms).
+# Tuned for the R2 free tier (~10 GB): stored footprint ~= genome size x 0.95
+# (within-genome dedup measured at only ~5%). Total ~7 GB. No multi-GB mammals,
+# no wheat/maize. Plants = mosses/bryophytes (all small).
+# assembly  organism  url      (tab-separated; # lines ignored)
+
+# --- VIRUS (10) --- ~0.5 MB total; fetched by RefSeq accession via efetch
+phiX174	Escherichia phage phiX174	https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NC_001422.1&rettype=fasta&retmode=text
+lambda	Escherichia phage lambda	https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NC_001416.1&rettype=fasta&retmode=text
+T7	Escherichia phage T7	https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NC_001604.1&rettype=fasta&retmode=text
+T4	Escherichia phage T4	https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NC_000866.4&rettype=fasta&retmode=text
+MS2	Escherichia phage MS2	https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NC_001417.2&rettype=fasta&retmode=text
+TMV	Tobacco mosaic virus	https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NC_001367.1&rettype=fasta&retmode=text
+SARS-CoV-2	Severe acute respiratory syndrome coronavirus 2	https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NC_045512.2&rettype=fasta&retmode=text
+HIV-1	Human immunodeficiency virus 1	https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NC_001802.1&rettype=fasta&retmode=text
+AdV-C	Human adenovirus C	https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NC_001405.1&rettype=fasta&retmode=text
+HSV-1	Human herpesvirus 1	https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NC_001806.2&rettype=fasta&retmode=text
+
+# --- BACTERIA (10) --- ~39 MB total
+ASM584v2	Escherichia coli K-12 MG1655	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/005/845/GCF_000005845.2_ASM584v2/GCF_000005845.2_ASM584v2_genomic.fna.gz
+ASM904v1	Bacillus subtilis 168	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/009/045/GCF_000009045.1_ASM904v1/GCF_000009045.1_ASM904v1_genomic.fna.gz
+ASM676v1	Pseudomonas aeruginosa PAO1	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/006/765/GCF_000006765.1_ASM676v1/GCF_000006765.1_ASM676v1_genomic.fna.gz
+ASM694v2	Salmonella enterica Typhimurium LT2	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/006/945/GCF_000006945.2_ASM694v2/GCF_000006945.2_ASM694v2_genomic.fna.gz
+ASM1342v1	Staphylococcus aureus NCTC 8325	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/013/425/GCF_000013425.1_ASM1342v1/GCF_000013425.1_ASM1342v1_genomic.fna.gz
+ASM2200v1	Caulobacter vibrioides NA1000	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/022/005/GCF_000022005.1_ASM2200v1/GCF_000022005.1_ASM2200v1_genomic.fna.gz
+ASM836960v1	Vibrio cholerae	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/008/369/605/GCF_008369605.1_ASM836960v1/GCF_008369605.1_ASM836960v1_genomic.fna.gz
+NCTC7465	Streptococcus pneumoniae	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/001/457/635/GCF_001457635.1_NCTC7465/GCF_001457635.1_NCTC7465_genomic.fna.gz
+ASM2599845v1	Helicobacter pylori	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/025/998/455/GCF_025998455.1_ASM2599845v1/GCF_025998455.1_ASM2599845v1_genomic.fna.gz
+ASM19595v2	Mycobacterium tuberculosis H37Rv	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/195/955/GCF_000195955.2_ASM19595v2/GCF_000195955.2_ASM19595v2_genomic.fna.gz
+
+# --- FUNGI (10) --- ~250 MB total
+R64-1-1	Saccharomyces cerevisiae	https://ftp.ensembl.org/pub/release-111/fasta/saccharomyces_cerevisiae/dna/Saccharomyces_cerevisiae.R64-1-1.dna.toplevel.fa.gz
+ASM294v2	Schizosaccharomyces pombe	http://ftp.ensemblgenomes.org/pub/fungi/release-58/fasta/schizosaccharomyces_pombe/dna/Schizosaccharomyces_pombe.ASM294v2.dna.toplevel.fa.gz
+ASM1142v1	Aspergillus nidulans FGSC A4	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/011/425/GCF_000011425.1_ASM1142v1/GCF_000011425.1_ASM1142v1_genomic.fna.gz
+ASM265v1	Aspergillus fumigatus Af293	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/002/655/GCF_000002655.1_ASM265v1/GCF_000002655.1_ASM265v1_genomic.fna.gz
+ASM980591v1	Neurospora crassa OR74A	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/009/805/915/GCA_009805915.1_ASM980591v1/GCA_009805915.1_ASM980591v1_genomic.fna.gz
+ASM18296v3	Candida albicans SC5314	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/182/965/GCF_000182965.3_ASM18296v3/GCF_000182965.3_ASM18296v3_genomic.fna.gz
+CNA3	Cryptococcus neoformans H99	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/149/245/GCF_000149245.1_CNA3/GCF_000149245.1_CNA3_genomic.fna.gz
+Umaydis521_2.0	Ustilago maydis 521	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/328/475/GCF_000328475.2_Umaydis521_2.0/GCF_000328475.2_Umaydis521_2.0_genomic.fna.gz
+CC3	Coprinopsis cinerea okayama7#130	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/182/895/GCF_000182895.1_CC3/GCF_000182895.1_CC3_genomic.fna.gz
+ASM5686996v1	Schizophyllum commune	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/056/869/965/GCA_056869965.1_ASM5686996v1/GCA_056869965.1_ASM5686996v1_genomic.fna.gz
+
+# --- PROTIST (10) --- ~0.67 GB total
+Pfalciparum3D7	Plasmodium falciparum 3D7	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/002/765/GCF_000002765.6_GCA_000002765/GCF_000002765.6_GCA_000002765_genomic.fna.gz
+TGA4	Toxoplasma gondii ME49	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/006/565/GCF_000006565.2_TGA4/GCF_000006565.2_TGA4_genomic.fna.gz
+dicty_2.7	Dictyostelium discoideum AX4	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/004/695/GCF_000004695.1_dicty_2.7/GCF_000004695.1_dicty_2.7_genomic.fna.gz
+JCVI-TTA1-2.2	Tetrahymena thermophila SB210	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/189/635/GCF_000189635.1_JCVI-TTA1-2.2/GCF_000189635.1_JCVI-TTA1-2.2_genomic.fna.gz
+ASM244v1	Trypanosoma brucei TREU927	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/002/445/GCF_000002445.2_ASM244v1/GCF_000002445.2_ASM244v1_genomic.fna.gz
+ASM272v2	Leishmania major Friedlin	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/002/725/GCF_000002725.2_ASM272v2/GCF_000002725.2_ASM272v2_genomic.fna.gz
+ASM14294v1	Phytophthora infestans T30-4	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/142/945/GCF_000142945.1_ASM14294v1/GCF_000142945.1_ASM14294v1_genomic.fna.gz
+ASM16542v1	Paramecium tetraurelia	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/165/425/GCF_000165425.1_ASM16542v1/GCF_000165425.1_ASM16542v1_genomic.fna.gz
+UU_WB_2.1	Giardia duodenalis WB	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/002/435/GCF_000002435.2_UU_WB_2.1/GCF_000002435.2_UU_WB_2.1_genomic.fna.gz
+Chlamydomonas_v5.5	Chlamydomonas reinhardtii	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/002/595/GCF_000002595.2_Chlamydomonas_reinhardtii_v5.5/GCF_000002595.2_Chlamydomonas_reinhardtii_v5.5_genomic.fna.gz
+
+# --- SMALL INVERTEBRATES (10) --- ~2.75 GB total
+BDGP6	Drosophila melanogaster	https://ftp.ensembl.org/pub/release-111/fasta/drosophila_melanogaster/dna/Drosophila_melanogaster.BDGP6.46.dna.toplevel.fa.gz
+WBcel235	Caenorhabditis elegans	https://ftp.ensembl.org/pub/release-111/fasta/caenorhabditis_elegans/dna/Caenorhabditis_elegans.WBcel235.dna.toplevel.fa.gz
+Amel_HAv3.1	Apis mellifera	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/003/254/395/GCF_003254395.2_Amel_HAv3.1/GCF_003254395.2_Amel_HAv3.1_genomic.fna.gz
+AgamP3	Anopheles gambiae	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/005/575/GCF_000005575.2_AgamP3/GCF_000005575.2_AgamP3_genomic.fna.gz
+ASM3026992v2	Bombyx mori	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/030/269/925/GCF_030269925.1_ASM3026992v2/GCF_030269925.1_ASM3026992v2_genomic.fna.gz
+icTriCast1.1	Tribolium castaneum	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/031/307/605/GCF_031307605.1_icTriCast1.1/GCF_031307605.1_icTriCast1.1_genomic.fna.gz
+jaNemVect1.1	Nematostella vectensis	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/932/526/225/GCF_932526225.1_jaNemVect1.1/GCF_932526225.1_jaNemVect1.1_genomic.fna.gz
+Spur_5.0	Strongylocentrotus purpuratus	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/002/235/GCF_000002235.5_Spur_5.0/GCF_000002235.5_Spur_5.0_genomic.fna.gz
+ASM1832782v2	Ciona intestinalis	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/018/327/825/GCF_018327825.1_ASM1832782v2/GCF_018327825.1_ASM1832782v2_genomic.fna.gz
+ASM2113471v1	Daphnia pulex	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/021/134/715/GCF_021134715.1_ASM2113471v1/GCF_021134715.1_ASM2113471v1_genomic.fna.gz
+
+# --- PLANTS: mosses / bryophytes (10) --- ~3.26 GB total
+Phypa_V5	Physcomitrium patens	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/002/425/GCF_000002425.5_Phypa_V5/GCF_000002425.5_Phypa_V5_genomic.fna.gz
+S.magellanicum_v1.1	Sphagnum magellanicum	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/021/904/315/GCA_021904315.1_S.magellanicum_v1.1/GCA_021904315.1_S.magellanicum_v1.1_genomic.fna.gz
+cbPolComm4.2	Polytrichum commune	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/950/295/325/GCA_950295325.2_cbPolComm4.2/GCA_950295325.2_cbPolComm4.2_genomic.fna.gz
+CpurpureusR40_1_0	Ceratodon purpureus	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/014/871/385/GCA_014871385.1_CpurpureusR40_1_0/GCA_014871385.1_CpurpureusR40_1_0_genomic.fna.gz
+cbThuDeli2.1	Thuidium delicatulum	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/965/278/265/GCA_965278265.1_cbThuDeli2.1/GCA_965278265.1_cbThuDeli2.1_genomic.fna.gz
+cbFunHygr2.1	Funaria hygrometrica	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/976/987/255/GCA_976987255.1_cbFunHygr2.1/GCA_976987255.1_cbFunHygr2.1_genomic.fna.gz
+CNU_Tlep_v3.1	Takakia lepidozioides	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/030/704/615/GCA_030704615.1_CNU_Tlep_v3.1/GCA_030704615.1_CNU_Tlep_v3.1_genomic.fna.gz
+EGI_Barg_1.0	Bryum argenteum	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/037/043/015/GCA_037043015.1_EGI_Barg_1.0/GCA_037043015.1_EGI_Barg_1.0_genomic.fna.gz
+cbLewAcum8.1	Orthotrichum diaphanum	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/965/153/465/GCA_965153465.1_cbLewAcum8.1/GCA_965153465.1_cbLewAcum8.1_genomic.fna.gz
+cbZygViri2.1	Zygodon viridissimus	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/974/117/415/GCA_974117415.1_cbZygViri2.1/GCA_974117415.1_cbZygViri2.1_genomic.fna.gz

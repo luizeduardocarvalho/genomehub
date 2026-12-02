@@ -906,7 +906,8 @@ func (srv *server) discover() []DiscoverEntry {
 	got := false
 	for _, b := range bases {
 		var reg []RegistryEntry
-		if getRemoteJSON(b+"/registry", &reg) == nil {
+		// Live nodes serve /registry; static object-storage mirrors serve /registry.json.
+		if getRemoteJSON(b+"/registry", &reg) == nil || getRemoteJSON(b+"/registry.json", &reg) == nil {
 			add(reg)
 			got = true
 		}

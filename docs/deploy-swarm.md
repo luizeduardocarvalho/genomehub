@@ -1,15 +1,20 @@
 # Deploy a GenomeHub swarm (one free VM)
 
+> **Note:** The reference deployment retired its always-on `:8443` origin in favor
+> of a static Cloudflare R2 mirror — see [deploy-mirror.md](deploy-mirror.md) for
+> the recommended read backbone. Use this guide if you want to self-host a live
+> origin node + tracker on your own VM.
+
 A complete swarm needs two always-on processes — a **tracker** (hash → peers
 index) and at least one **seeder node** holding the full catalog (nodes are
 caches; something must always have the data). Both fit on a single free VM.
 
-This runbook targets **Oracle Cloud Always-Free** (Ampere ARM, Ubuntu) with the
-free **DuckDNS** hostname `genomehub.duckdns.org`. One hostname serves both
-services on different ports:
+This runbook targets **Oracle Cloud Always-Free** (Ampere ARM, Ubuntu) with a
+hostname like `origin.example.org`. One hostname serves both services on
+different ports:
 
-- tracker → `https://genomehub.duckdns.org:9000`
-- origin node → `https://genomehub.duckdns.org:8443`
+- tracker → `https://origin.example.org:9000`
+- origin node → `https://origin.example.org:8443`
 
 TLS is terminated by **Caddy** (automatic Let's Encrypt); the GenomeHub
 processes run plaintext on localhost behind it.
@@ -19,7 +24,7 @@ processes run plaintext on localhost behind it.
 ## 0. Accounts / DNS (done once)
 
 - Oracle Cloud Always-Free VM (Ampere A1, Ubuntu 22.04): https://www.oracle.com/cloud/free/
-- DuckDNS hostname `genomehub.duckdns.org`: https://www.duckdns.org/
+- DuckDNS hostname `origin.example.org`: https://www.duckdns.org/
   → set it to the VM's **public IP** (DuckDNS dashboard, or its update URL).
 
 Open ingress for **80** (ACME/TLS issuance), **8443** (node), **9000**
@@ -40,11 +45,7 @@ sudo netfilter-persistent save
 ## 1. Install the binary
 
 ```bash
-# ARM64 release (Ampere). Swap arch if on x86.
-curl -L -o genomehub.tar.gz \
-  https://github.com/luizeduardocarvalho/genomehub/releases/latest/download/genomehub_*_linux_arm64.tar.gz
-tar xzf genomehub.tar.gz
-sudo mv genomehub /usr/local/bin/
+curl -fsSL https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/install.sh | sh
 genomehub version
 ```
 
@@ -71,10 +72,10 @@ genomehub import --fasta soybean.fa --organism "Glycine max" --assembly MySoy \
 Install Caddy (https://caddyserver.com/docs/install), then `/etc/caddy/Caddyfile`:
 
 ```
-genomehub.duckdns.org:8443 {
+origin.example.org:8443 {
 	reverse_proxy localhost:8080
 }
-genomehub.duckdns.org:9000 {
+origin.example.org:9000 {
 	reverse_proxy localhost:9001
 }
 ```
@@ -111,9 +112,9 @@ After=network.target genomehub-tracker.service
 [Service]
 EnvironmentFile=/etc/genomehub/node.env
 ExecStart=/usr/local/bin/genomehub node \
-  --tracker https://genomehub.duckdns.org:9000 \
+  --tracker https://origin.example.org:9000 \
   --addr 127.0.0.1:8080 \
-  --advertise https://genomehub.duckdns.org:8443 \
+  --advertise https://origin.example.org:8443 \
   --catalog /var/lib/genomehub/catalog \
   --store /var/lib/genomehub/store \
   --identity /etc/genomehub/node.key \
@@ -145,14 +146,14 @@ sudo systemctl status genomehub-node --no-pager
 
 ```bash
 # tracker reachable
-curl https://genomehub.duckdns.org:9000/healthz          # -> ok
+curl https://origin.example.org:9000/healthz          # -> ok
 # node serving + signed
-curl https://genomehub.duckdns.org:8443/genomes/MySoy/manifest.sig -o /dev/null -w '%{http_code}\n'  # 200
+curl https://origin.example.org:8443/genomes/MySoy/manifest.sig -o /dev/null -w '%{http_code}\n'  # 200
 
 # full download, peer-first, signature-verified (origin.pub = contents of /etc/genomehub/origin.pub)
 genomehub download \
-  --tracker https://genomehub.duckdns.org:9000 \
-  --server  https://genomehub.duckdns.org:8443 \
+  --tracker https://origin.example.org:9000 \
+  --server  https://origin.example.org:8443 \
   --assembly MySoy --output MySoy.fa \
   --verify-key <paste origin.pub hex>
 genomehub verify --original soybean.fa --reconstructed MySoy.fa
@@ -174,11 +175,11 @@ On any other public, reachable host (partner lab, second VM):
 ```bash
 genomehub keygen --out thisnode
 # pull the genomes once (caches manifests + segments locally)
-genomehub download --tracker https://genomehub.duckdns.org:9000 \
-  --server https://genomehub.duckdns.org:8443 --assembly MySoy --output /dev/null \
+genomehub download --tracker https://origin.example.org:9000 \
+  --server https://origin.example.org:8443 --assembly MySoy --output /dev/null \
   --store /var/lib/genomehub/store --verify-key <origin.pub>
 # then reseed
-genomehub node --tracker https://genomehub.duckdns.org:9000 \
+genomehub node --tracker https://origin.example.org:9000 \
   --advertise https://that-host:8443 --catalog /var/lib/genomehub/catalog \
   --store /var/lib/genomehub/store --identity thisnode.key
 ```
