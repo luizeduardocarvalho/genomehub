@@ -57,9 +57,13 @@ func reconstructFromManifest(manifestPath string, verbose bool) ([]fasta.Chromos
 	}
 	defer s.Close()
 
+	const maxPreallocBytes = 16 << 20
 	var chroms []fasta.Chromosome
 	for _, c := range m.Chromosomes {
-		seq := make([]byte, 0, c.Length)
+		if c.Length < 0 {
+			return nil, fmt.Errorf("chromosome %s: invalid negative length %d", c.Name, c.Length)
+		}
+		seq := make([]byte, 0, min(c.Length, maxPreallocBytes))
 		for _, seg := range c.Segments {
 			hash := strings.TrimPrefix(seg.Hash, "blake3:")
 			data, err := s.Get(hash)

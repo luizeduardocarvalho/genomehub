@@ -46,9 +46,13 @@ func reconstructManifest(s *store.Store, manifestPath string) ([]fasta.Chromosom
 	if err != nil {
 		return nil, fmt.Errorf("read manifest: %w", err)
 	}
+	const maxPreallocBytes = 16 << 20
 	var chroms []fasta.Chromosome
 	for _, c := range m.Chromosomes {
-		seq := make([]byte, 0, c.Length)
+		if c.Length < 0 {
+			return nil, fmt.Errorf("chromosome %s: invalid negative length %d", c.Name, c.Length)
+		}
+		seq := make([]byte, 0, min(c.Length, maxPreallocBytes))
 		for _, seg := range c.Segments {
 			data, err := s.Get(strings.TrimPrefix(seg.Hash, "blake3:"))
 			if err != nil {
@@ -77,7 +81,11 @@ func (srv *server) reconstructDelta(assembly string) ([]fasta.Chromosome, error)
 		if err != nil {
 			return nil, fmt.Errorf("read delta recipe: %w", err)
 		}
-		blob := make([]byte, 0, r.TotalSize)
+		if r.TotalSize < 0 {
+			return nil, fmt.Errorf("invalid negative delta recipe total_size %d", r.TotalSize)
+		}
+		const maxPreallocBytes = 16 << 20
+		blob := make([]byte, 0, min(r.TotalSize, maxPreallocBytes))
 		for _, c := range r.Chunks {
 			data, err := srv.store.Get(strings.TrimPrefix(c.Hash, "blake3:"))
 			if err != nil {

@@ -190,9 +190,13 @@ func Apply(d *Delta, refChroms []fasta.Chromosome) ([]fasta.Chromosome, error) {
 		return nil, fmt.Errorf("reference mismatch: delta built against %s, got %s", d.ReferenceHash, got)
 	}
 
+	const maxPreallocBytes = 16 << 20
 	out := make([]fasta.Chromosome, 0, len(d.Chromosomes))
 	for _, cd := range d.Chromosomes {
-		seq := make([]byte, 0, cd.Length)
+		if cd.Length < 0 {
+			return nil, fmt.Errorf("chrom %s: invalid negative length %d", cd.Name, cd.Length)
+		}
+		seq := make([]byte, 0, min(cd.Length, maxPreallocBytes))
 		for _, op := range cd.Ops {
 			switch op.Type {
 			case OpCopy:

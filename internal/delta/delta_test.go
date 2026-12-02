@@ -2,6 +2,10 @@ package delta
 
 import (
 	"bytes"
+	"encoding/binary"
+	"math"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/luizeduardocarvalho/genomehub/internal/aligner"
@@ -168,5 +172,138 @@ func TestCopyMerge(t *testing.T) {
 	}})
 	if n := len(d.Chromosomes[0].Ops); n != 1 {
 		t.Errorf("expected 1 merged copy op, got %d", n)
+	}
+}
+
+func appendUvarint(b []byte, v uint64) []byte {
+	var tmp [binary.MaxVarintLen64]byte
+	n := binary.PutUvarint(tmp[:], v)
+	return append(b, tmp[:n]...)
+}
+
+func buildCraftedGHD1(meta string, body []byte) []byte {
+	var b []byte
+	b = append(b, "GHD1"...)
+	b = append(b, formatVersion)
+	b = appendUvarint(b, uint64(len(meta)))
+	b = append(b, meta...)
+	b = append(b, body...)
+	return b
+}
+
+func TestReadBinary_RejectsUntrustedAllocationsAndOverflows(t *testing.T) {
+	dir := t.TempDir()
+	meta := `{"version":1,"assembly":"Q","reference":"R"}`
+
+	cases := []struct {
+		name string
+		data []byte
+	}{
+		{
+			name: "huge_meta_len",
+			data: append(append([]byte("GHD1"), formatVersion), appendUvarint(nil, 1<<50)...),
+		},
+		{
+			name: "huge_nRef",
+			data: buildCraftedGHD1(meta, appendUvarint(nil, 1<<50)),
+		},
+		{
+			name: "truncated_nRef_within_cap",
+			data: buildCraftedGHD1(meta, appendUvarint(nil, 500_000)),
+		},
+		{
+			name: "huge_nChrom",
+			data: func() []byte {
+				var body []byte
+				body = appendUvarint(body, 0)     // nRef = 0
+				body = appendUvarint(body, 1<<50) // nChrom
+				return buildCraftedGHD1(meta, body)
+			}(),
+		},
+		{
+			name: "huge_nOps",
+			data: func() []byte {
+				var body []byte
+				body = appendUvarint(body, 0) // nRef
+				body = appendUvarint(body, 1) // nChrom
+				body = appendUvarint(body, 4)
+				body = append(body, "chr1"...)
+				body = appendUvarint(body, 10) // length
+				body = appendUvarint(body, 0)  // hash
+				body = appendUvarint(body, 1<<50)
+				return buildCraftedGHD1(meta, body)
+			}(),
+		},
+		{
+			name: "2bit_uint64_overflow",
+			data: func() []byte {
+				var body []byte
+				body = appendUvarint(body, 0) // nRef
+				body = appendUvarint(body, 1) // nChrom
+				body = appendUvarint(body, 4)
+				body = append(body, "chr1"...)
+				body = appendUvarint(body, 10) // length
+				body = appendUvarint(body, 0)  // hash
+				body = appendUvarint(body, 1)  // nOps = 1
+				body = append(body, 1)         // tag = literal
+				body = appendUvarint(body, math.MaxUint64)
+				body = append(body, 1) // enc = 2-bit packed
+				return buildCraftedGHD1(meta, body)
+			}(),
+		},
+		{
+			name: "truncated_raw_literal",
+			data: func() []byte {
+				var body []byte
+				body = appendUvarint(body, 0) // nRef
+				body = appendUvarint(body, 1) // nChrom
+				body = appendUvarint(body, 4)
+				body = append(body, "chr1"...)
+				body = appendUvarint(body, 10)
+				body = appendUvarint(body, 0)
+				body = appendUvarint(body, 1) // nOps = 1
+				body = append(body, 1)        // tag = literal
+				body = appendUvarint(body, 100<<20)
+				body = append(body, 0) // enc = raw (truncated at EOF)
+				return buildCraftedGHD1(meta, body)
+			}(),
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(dir, tc.name+".ghd")
+			if err := os.WriteFile(p, tc.data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := ReadBinary(p); err == nil {
+				t.Fatalf("%s: expected error, got nil", tc.name)
+			}
+		})
+	}
+}
+
+func TestApply_RejectsInvalidChromLength(t *testing.T) {
+	ref := []fasta.Chromosome{{Name: "chr1", Sequence: []byte("ACGT")}}
+	refHash := ReferenceHash(ref)
+
+	neg := &Delta{
+		Assembly:      "Q",
+		Reference:     "R",
+		ReferenceHash: refHash,
+		Chromosomes:   []ChromDelta{{Name: "chr1", Length: -1, Hash: "blake3:bad"}},
+	}
+	if _, err := Apply(neg, ref); err == nil {
+		t.Fatal("expected error for negative chromosome length")
+	}
+
+	huge := &Delta{
+		Assembly:      "Q",
+		Reference:     "R",
+		ReferenceHash: refHash,
+		Chromosomes:   []ChromDelta{{Name: "chr1", Length: 1 << 50, Hash: "blake3:bad"}},
+	}
+	if _, err := Apply(huge, ref); err == nil {
+		t.Fatal("expected hash mismatch error without OOM for huge declared length")
 	}
 }
