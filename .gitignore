@@ -31,3 +31,8 @@ result.txt
 /sim/*.fa
 /genomehub
 /sim/host/
+
+# Web / Netlify
+node_modules/
+.netlify/
+*.bak

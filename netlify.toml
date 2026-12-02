@@ -1,5 +1,6 @@
 [build]
-  publish = "."
+  publish = "web"
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- web/ netlify.toml"
 
 # Proxy R2 through Netlify so browser fetches are same-origin (r2.dev sends no
 # CORS headers and its managed subdomain can't take a CORS policy).
