@@ -571,3 +571,33 @@ func TestDeltaDelete(t *testing.T) {
 		t.Fatalf("TAIR10 gone after Ler0 delete")
 	}
 }
+
+// TestDiscoverStaticMirrorRegistryJSON verifies that a node pointed at a static
+// object-storage mirror (which serves /registry.json instead of /registry) still
+// discovers its genomes cleanly.
+func TestDiscoverStaticMirrorRegistryJSON(t *testing.T) {
+	mirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/registry.json":
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`[{"assembly":"Phypa_V3","organism":"Physcomitrium patens","version":1,"segments":1,"bases":4,"kind":"manifest"}]`))
+		case "/genomes/Phypa_V3/manifest":
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"version":1,"assembly":"Phypa_V3","chromosomes":[{"name":"chr1","length":4,"hash":"blake3:abcd","segments":[{"hash":"blake3:1234","length":4}]}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer mirror.Close()
+
+	peerStore := openStore(t)
+	empty, _ := httpapi.ScanCatalog(t.TempDir())
+	peer := httptest.NewServer(httpapi.NewHandler(peerStore, empty, "", mirror.URL, t.TempDir(), ""))
+	defer peer.Close()
+
+	var disc []httpapi.DiscoverEntry
+	getJSON(t, peer.URL+"/discover", &disc)
+	if len(disc) != 1 || disc[0].Assembly != "Phypa_V3" {
+		t.Fatalf("discover = %+v, want [Phypa_V3]", disc)
+	}
+}

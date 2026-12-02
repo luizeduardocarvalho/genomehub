@@ -67,9 +67,14 @@ func init() {
 func runSeed(cmd *cobra.Command, args []string) error {
 	// Use the standard layout (segments/ + sibling manifests/, per the global
 	// --store default) so seed reuses anything already imported/downloaded on
-	// this machine instead of spinning up an empty parallel store.
+	// this machine instead of spinning up an empty parallel store. Respect an
+	// explicit --store flag if the caller passed one.
 	store := filepath.Join(seedDir, "segments")
 	catalog := filepath.Join(seedDir, "manifests")
+	if cmd.Flags().Changed("store") {
+		store = storeDir
+		catalog = manifestCacheDir()
+	}
 	for _, d := range []string{store, catalog} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return fmt.Errorf("create %s: %w", d, err)

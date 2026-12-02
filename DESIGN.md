@@ -40,7 +40,7 @@ Other install options below (prebuilt archives, `go install`, from source).
 unpack, and put `genomehub` on your `PATH`:
 
 ```bash
-tar xzf genomehub_*_$(uname -s)_$(uname -m).tar.gz
+tar xzf genomehub_*_<os>_<arch>.tar.gz
 sudo mv genomehub /usr/local/bin/
 genomehub version
 ```

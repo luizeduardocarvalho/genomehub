@@ -33,30 +33,24 @@ your PATH. Then `genomehub version` confirms it.
 
 <details><summary>Manual install (if you prefer)</summary>
 
-**macOS (Apple Silicon):**
+Download the archive for your OS/arch (`darwin_arm64`, `darwin_amd64`,
+`linux_amd64`, `linux_arm64`, `windows_amd64`, `windows_arm64`) from the
+[releases page](https://github.com/luizeduardocarvalho/genomehub/releases/latest):
+
+**macOS / Linux:**
 ```bash
-curl -L https://github.com/luizeduardocarvalho/genomehub/releases/latest/download/genomehub_0.1.1_darwin_arm64.tar.gz | tar xz
+tar xzf genomehub_*_<os>_<arch>.tar.gz
 sudo mv genomehub /usr/local/bin/
 genomehub version
 ```
-Intel Mac → `darwin_amd64`.
 
-**Linux (x86-64):**
-```bash
-curl -L https://github.com/luizeduardocarvalho/genomehub/releases/latest/download/genomehub_0.1.1_linux_amd64.tar.gz | tar xz
-sudo mv genomehub /usr/local/bin/
-genomehub version
-```
-ARM → `linux_arm64`.
-
-**Windows (PowerShell, x86-64):**
+**Windows (PowerShell):**
 ```powershell
-Invoke-WebRequest -Uri https://github.com/luizeduardocarvalho/genomehub/releases/latest/download/genomehub_0.1.1_windows_amd64.zip -OutFile genomehub.zip
-Expand-Archive genomehub.zip -DestinationPath $env:USERPROFILE\genomehub
+Expand-Archive genomehub_*_windows_<arch>.zip -DestinationPath $env:USERPROFILE\genomehub
 cd $env:USERPROFILE\genomehub
 .\genomehub.exe version
 ```
-ARM → `windows_arm64`. Use **Windows Terminal / PowerShell 7** for the TUI.
+Use **Windows Terminal / PowerShell 7** for the TUI.
 
 **With the Go toolchain (any OS):**
 ```bash
@@ -72,11 +66,11 @@ contributor commands like `reindex`/`align`, not for downloading.)
 ## 2. Browse what's available
 
 ```bash
-# quick list
+# quick list from the R2 mirror
 curl -s https://pub-0d606518eb99438ea971b92f0721f593.r2.dev/registry.json   # JSON of genomes
 
-# interactive TUI (browse, coverage, swarm view)
-genomehub dash --server https://pub-0d606518eb99438ea971b92f0721f593.r2.dev \
+# interactive TUI (requires a running local node, e.g. from `genomehub seed`)
+genomehub dash --server http://localhost:8080 \
   --tracker https://genomehub.duckdns.org:9000
 ```
 

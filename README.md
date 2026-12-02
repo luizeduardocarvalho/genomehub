@@ -55,7 +55,7 @@ irm https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/install
 **Prebuilt archive** — from the [releases page](https://github.com/luizeduardocarvalho/genomehub/releases):
 
 ```bash
-tar xzf genomehub_*_$(uname -s)_$(uname -m).tar.gz
+tar xzf genomehub_*_<os>_<arch>.tar.gz
 sudo mv genomehub /usr/local/bin/
 ```
 
