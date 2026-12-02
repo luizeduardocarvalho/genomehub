@@ -128,12 +128,17 @@ type Status struct {
 // RegistryEntry is a genome summary for browsing — no segment hashes, so it is
 // cheap to list even for huge genomes. Served by /registry.
 type RegistryEntry struct {
-	Assembly string `json:"assembly"`
-	Organism string `json:"organism,omitempty"`
-	Version  int    `json:"version"`
-	Segments int    `json:"segments"`
-	Bases    int    `json:"bases"`
-	Kind     string `json:"kind"` // "manifest" | "delta"
+	Assembly      string `json:"assembly"`
+	Organism      string `json:"organism,omitempty"`
+	Accession     string `json:"accession,omitempty"`
+	TaxonomyID    int    `json:"taxonomy_id,omitempty"`
+	Source        string `json:"source,omitempty"`
+	License       string `json:"license,omitempty"`
+	AnnotationURL string `json:"annotation_url,omitempty"`
+	Version       int    `json:"version"`
+	Segments      int    `json:"segments"`
+	Bases         int    `json:"bases"`
+	Kind          string `json:"kind"` // "manifest" | "delta"
 }
 
 // DiscoverEntry is a registry genome plus this node's coverage of it — the basis
@@ -198,11 +203,16 @@ type server struct {
 // segset is a manifest's segment-hash set plus its total, cached so coverage is
 // recomputed each poll without re-parsing the manifest.
 type segset struct {
-	hashes   map[string]struct{}
-	total    int
-	organism string
-	version  int
-	bases    int
+	hashes        map[string]struct{}
+	total         int
+	organism      string
+	accession     string
+	taxonomyID    int
+	source        string
+	license       string
+	annotationURL string
+	version       int
+	bases         int
 }
 
 // NewHandler builds the HTTP handler for a node. eventsPath is the local activity
@@ -975,7 +985,9 @@ func (srv *server) registry() []RegistryEntry {
 	for _, a := range keys(cur.Manifests) {
 		ss := srv.segsFor(a)
 		out = append(out, RegistryEntry{
-			Assembly: a, Organism: ss.organism, Version: ss.version,
+			Assembly: a, Organism: ss.organism, Accession: ss.accession,
+			TaxonomyID: ss.taxonomyID, Source: ss.source, License: ss.license,
+			AnnotationURL: ss.annotationURL, Version: ss.version,
 			Segments: ss.total, Bases: ss.bases, Kind: "manifest",
 		})
 	}
@@ -1187,6 +1199,11 @@ func (srv *server) segsFor(assembly string) segset {
 			}
 			ss.total = len(ss.hashes)
 			ss.organism = m.Organism
+			ss.accession = m.Accession
+			ss.taxonomyID = m.TaxonomyID
+			ss.source = m.Source
+			ss.license = m.License
+			ss.annotationURL = m.AnnotationURL
 			ss.version = m.Version
 			ss.bases = m.TotalBases
 		}

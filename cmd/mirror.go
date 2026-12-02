@@ -95,15 +95,7 @@ func runMirror(_ *cobra.Command, _ []string) error {
 
 	// registry.json: a browsable catalog summary (same shape as GET /registry),
 	// so a static front-end can list genomes straight from the mirror.
-	type regEntry struct {
-		Assembly string `json:"assembly"`
-		Organism string `json:"organism,omitempty"`
-		Version  int    `json:"version"`
-		Segments int    `json:"segments"`
-		Bases    int    `json:"bases"`
-		Kind     string `json:"kind"`
-	}
-	registry := make([]regEntry, 0, len(cat.Manifests))
+	registry := make([]httpapi.RegistryEntry, 0, len(cat.Manifests))
 
 	// Manifests + their segments + (optional) signatures.
 	for a, path := range cat.Manifests {
@@ -132,8 +124,10 @@ func runMirror(_ *cobra.Command, _ []string) error {
 				uniqSegs[strings.TrimPrefix(seg.Hash, "blake3:")] = struct{}{}
 			}
 		}
-		registry = append(registry, regEntry{
-			Assembly: m.Assembly, Organism: m.Organism, Version: m.Version,
+		registry = append(registry, httpapi.RegistryEntry{
+			Assembly: m.Assembly, Organism: m.Organism, Accession: m.Accession,
+			TaxonomyID: m.TaxonomyID, Source: m.Source, License: m.License,
+			AnnotationURL: m.AnnotationURL, Version: m.Version,
 			Segments: len(uniqSegs), Bases: m.TotalBases, Kind: "manifest",
 		})
 	}
@@ -155,7 +149,7 @@ func runMirror(_ *cobra.Command, _ []string) error {
 				return err
 			}
 		}
-		registry = append(registry, regEntry{Assembly: a, Kind: "delta", Segments: 1})
+		registry = append(registry, httpapi.RegistryEntry{Assembly: a, Kind: "delta", Segments: 1})
 	}
 
 	// Recipe-backed deltas: the recipe plus each of its chunk segments.
@@ -181,7 +175,7 @@ func runMirror(_ *cobra.Command, _ []string) error {
 				return err
 			}
 		}
-		registry = append(registry, regEntry{Assembly: a, Kind: "delta", Segments: len(r.Chunks)})
+		registry = append(registry, httpapi.RegistryEntry{Assembly: a, Kind: "delta", Segments: len(r.Chunks)})
 	}
 
 	regBytes, err := json.MarshalIndent(registry, "", "  ")

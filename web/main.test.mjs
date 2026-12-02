@@ -323,6 +323,49 @@ test('supports search filtering, pagination (Show more), and clipboard copy', as
   assert.equal(h.byId.get('genomes-list').children[0].textContent, 'No matches.');
 });
 
+test('renders and searches biological metadata (accession and source) safely', async () => {
+  const registry = [
+    {
+      assembly: 'TAIR10',
+      organism: 'Arabidopsis thaliana',
+      accession: 'GCF_000001735.4',
+      source: 'NCBI RefSeq',
+      version: 1,
+      segments: 100,
+      bases: 119000000,
+      kind: 'manifest',
+    },
+    {
+      assembly: 'ECOLI',
+      organism: 'Escherichia coli',
+      accession: '<b>GCA_000005845.2</b>',
+      source: '<script>x</script>',
+      version: 1,
+      segments: 12,
+      bases: 4600000,
+      kind: 'manifest',
+    },
+  ];
+  const h = createHarness({
+    fetchImpl: url => url === '/r2/registry.json' ? jsonResponse(registry) : jsonResponse([]),
+  });
+  await h.flush();
+
+  const cards = h.byId.get('genomes-list').children;
+  assert.equal(cards[0].querySelector('.gc-acc').textContent, 'GCF_000001735.4');
+  assert.equal(cards[0].querySelector('.gc-src').textContent, 'NCBI RefSeq');
+  assert.equal(cards[1].querySelector('.gc-acc').textContent, '<b>GCA_000005845.2</b>');
+  assert.equal(cards[1].querySelector('b'), null, 'accession must not inject HTML');
+  assert.equal(cards[1].querySelector('script'), null, 'source must not inject HTML');
+
+  // Searching by NCBI accession filters to TAIR10.
+  const search = h.byId.get('genomes-search');
+  search.value = 'gcf_000001735';
+  search.dispatch('input');
+  assert.equal(h.byId.get('genomes-list').children.length, 1);
+  assert.equal(h.byId.get('genomes-list').children[0].querySelector('.gc-asm').textContent, 'TAIR10');
+});
+
 test('polling preserves DOM nodes when registry payload is unchanged', async () => {
   let payload = [{ assembly: 'TAIR10', organism: 'Arabidopsis', version: 1, segments: 5, bases: 100 }];
   const h = createHarness({
