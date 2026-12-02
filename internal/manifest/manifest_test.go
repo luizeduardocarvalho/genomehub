@@ -51,6 +51,27 @@ func TestComputeSegmentsRootChangesWithContent(t *testing.T) {
 	}
 }
 
+func TestComputeSegmentsRootChangesWithChromBoundaries(t *testing.T) {
+	a := []manifest.Chromosome{
+		{Name: "chr1", Segments: []manifest.Segment{{Hash: "blake3:111"}, {Hash: "blake3:222"}}},
+		{Name: "chr2", Segments: []manifest.Segment{{Hash: "blake3:333"}}},
+	}
+	b := []manifest.Chromosome{
+		{Name: "chr1", Segments: []manifest.Segment{{Hash: "blake3:111"}}},
+		{Name: "chr2", Segments: []manifest.Segment{{Hash: "blake3:222"}, {Hash: "blake3:333"}}},
+	}
+	if manifest.ComputeSegmentsRoot(a) == manifest.ComputeSegmentsRoot(b) {
+		t.Error("root should differ when a segment moves between chromosomes")
+	}
+	c := []manifest.Chromosome{
+		{Name: "chrX", Segments: []manifest.Segment{{Hash: "blake3:111"}, {Hash: "blake3:222"}}},
+		{Name: "chr2", Segments: []manifest.Segment{{Hash: "blake3:333"}}},
+	}
+	if manifest.ComputeSegmentsRoot(a) == manifest.ComputeSegmentsRoot(c) {
+		t.Error("root should differ when a chromosome is renamed")
+	}
+}
+
 func TestComputeSegmentsRootEmpty(t *testing.T) {
 	r := manifest.ComputeSegmentsRoot(nil)
 	if r == "" {

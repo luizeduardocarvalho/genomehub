@@ -468,15 +468,35 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 
 	mux.HandleFunc("GET /deltas/{assembly}", func(w http.ResponseWriter, r *http.Request) {
 		a := r.PathValue("assembly")
+		cur := srv.cur()
+		if strings.HasSuffix(a, ".sig") {
+			base := strings.TrimSuffix(a, ".sig")
+			p, ok := cur.Recipes[base]
+			if !ok {
+				p, ok = cur.Deltas[base]
+			}
+			if !ok {
+				http.Error(w, "no delta for assembly", http.StatusNotFound)
+				return
+			}
+			sigPath := p + ".sig"
+			if _, err := os.Stat(sigPath); err != nil {
+				http.Error(w, "delta not signed", http.StatusNotFound)
+				return
+			}
+			w.Header().Set("Content-Type", "application/octet-stream")
+			http.ServeFile(w, r, sigPath)
+			return
+		}
 		// Prefer the chunked recipe (swarms across peers); fall back to the raw
 		// blob. The client distinguishes by content: a recipe is JSON, a raw
 		// delta starts with the "GHD1" magic.
-		if p, ok := srv.cur().Recipes[a]; ok {
+		if p, ok := cur.Recipes[a]; ok {
 			w.Header().Set("Content-Type", "application/json")
 			http.ServeFile(w, r, p)
 			return
 		}
-		if p, ok := srv.cur().Deltas[a]; ok {
+		if p, ok := cur.Deltas[a]; ok {
 			w.Header().Set("Content-Type", "application/octet-stream")
 			http.ServeFile(w, r, p)
 			return
@@ -690,19 +710,28 @@ func signManifestFile(s *sign.Signer, path string) error {
 	return os.WriteFile(path+".sig", s.Sign(data), 0o644)
 }
 
-// SignCatalogManifests ensures every manifest in cat has a signature beside it,
-// signing any that are missing. Called at startup so an origin's static catalog
-// is signed without a re-publish. Returns the number newly signed.
+// SignCatalogManifests ensures every manifest, delta recipe, and raw delta in
+// cat has a detached signature beside it, signing any that are missing. Called
+// at startup so an origin's static catalog is signed without a re-publish.
+// Returns the number newly signed.
 func SignCatalogManifests(cat *Catalog, s *sign.Signer) (int, error) {
 	n := 0
-	for _, p := range cat.Manifests {
-		if _, err := os.Stat(p + ".sig"); err == nil {
-			continue
+	signMap := func(m map[string]string) error {
+		for _, p := range m {
+			if _, err := os.Stat(p + ".sig"); err == nil {
+				continue
+			}
+			if err := signManifestFile(s, p); err != nil {
+				return err
+			}
+			n++
 		}
-		if err := signManifestFile(s, p); err != nil {
+		return nil
+	}
+	for _, m := range []map[string]string{cat.Manifests, cat.Recipes, cat.Deltas} {
+		if err := signMap(m); err != nil {
 			return n, err
 		}
-		n++
 	}
 	return n, nil
 }

@@ -138,14 +138,22 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		})
 	}
 
-	// Raw delta blobs.
+	// Raw delta blobs (skipped if superseded by a chunked recipe for the same assembly).
 	for a, path := range cat.Deltas {
+		if _, hasRecipe := cat.Recipes[a]; hasRecipe {
+			continue
+		}
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			return fmt.Errorf("read delta %s: %w", a, err)
 		}
 		if err := writeMirror(mirrorOut, "deltas/"+a, raw); err != nil {
 			return err
+		}
+		if sig, ok := mirrorSig(signer, path, raw); ok {
+			if err := writeMirror(mirrorOut, "deltas/"+a+".sig", sig); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -157,6 +165,11 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		}
 		if err := writeMirror(mirrorOut, "deltas/"+a, raw); err != nil {
 			return err
+		}
+		if sig, ok := mirrorSig(signer, path, raw); ok {
+			if err := writeMirror(mirrorOut, "deltas/"+a+".sig", sig); err != nil {
+				return err
+			}
 		}
 		r, err := delta.ParseRecipe(raw)
 		if err != nil {

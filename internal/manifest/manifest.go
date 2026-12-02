@@ -68,8 +68,9 @@ func Parse(data []byte) (*Manifest, error) {
 func ComputeSegmentsRoot(chroms []Chromosome) string {
 	h := blake3.New()
 	for _, c := range chroms {
+		fmt.Fprintf(h, "%d:%s\x00%d:", len(c.Name), c.Name, len(c.Segments))
 		for _, s := range c.Segments {
-			fmt.Fprint(h, s.Hash)
+			fmt.Fprintf(h, "%d:%s\x00", len(s.Hash), s.Hash)
 		}
 	}
 	return fmt.Sprintf("blake3:%x", h.Sum(nil))
