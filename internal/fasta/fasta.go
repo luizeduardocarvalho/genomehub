@@ -20,10 +20,13 @@ func Read(path string) ([]Chromosome, error) {
 		return nil, err
 	}
 	defer f.Close()
+	return readReader(f)
+}
 
+func readReader(src io.Reader) ([]Chromosome, error) {
 	var chroms []Chromosome
 	var current *Chromosome
-	r := bufio.NewReaderSize(f, 1024*1024)
+	r := bufio.NewReaderSize(src, 1024*1024)
 
 	for {
 		line, rerr := r.ReadBytes('\n')
