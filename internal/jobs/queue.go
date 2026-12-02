@@ -10,7 +10,10 @@
 package jobs
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -50,13 +53,20 @@ type MEM struct {
 	Strand      string `json:"strand"` // "+" or "-"
 }
 
-// Queue is the in-memory job store on the coordinator.
+// Queue is the job store on the coordinator, optionally persisted to a JSON
+// state file via atomic temp-file renames so restarts preserve job history.
 type Queue struct {
-	mu      sync.Mutex
-	jobs    map[string]*Job
-	order   []string // FIFO of job ids
-	timeout time.Duration
-	seq     int
+	mu        sync.Mutex
+	jobs      map[string]*Job
+	order     []string // FIFO of job ids
+	timeout   time.Duration
+	seq       int
+	statePath string // empty = in-memory only
+}
+
+type queueSnapshot struct {
+	Seq  int   `json:"seq"`
+	Jobs []Job `json:"jobs"`
 }
 
 func NewQueue(timeout time.Duration) *Queue {
@@ -64,6 +74,76 @@ func NewQueue(timeout time.Duration) *Queue {
 		timeout = 2 * time.Minute
 	}
 	return &Queue{jobs: map[string]*Job{}, timeout: timeout}
+}
+
+// OpenQueue loads a persisted queue from statePath if it exists (or creates an
+// empty persistent queue if not). Passing statePath == "" behaves like NewQueue.
+func OpenQueue(statePath string, timeout time.Duration) (*Queue, error) {
+	q := NewQueue(timeout)
+	q.statePath = statePath
+	if statePath == "" {
+		return q, nil
+	}
+	raw, err := os.ReadFile(statePath)
+	if os.IsNotExist(err) {
+		return q, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read queue state %s: %w", statePath, err)
+	}
+	var snap queueSnapshot
+	if err := json.Unmarshal(raw, &snap); err != nil {
+		return nil, fmt.Errorf("parse queue state %s: %w", statePath, err)
+	}
+	q.seq = snap.Seq
+	for _, j := range snap.Jobs {
+		cp := j
+		q.jobs[cp.ID] = &cp
+		q.order = append(q.order, cp.ID)
+	}
+	if q.reclaimLocked() > 0 {
+		q.saveLocked()
+	}
+	return q, nil
+}
+
+// saveLocked atomically persists the queue snapshot to q.statePath. Caller holds mu.
+func (q *Queue) saveLocked() {
+	if q.statePath == "" {
+		return
+	}
+	snap := queueSnapshot{
+		Seq:  q.seq,
+		Jobs: make([]Job, 0, len(q.order)),
+	}
+	for _, id := range q.order {
+		snap.Jobs = append(snap.Jobs, *q.jobs[id])
+	}
+	data, err := json.MarshalIndent(snap, "", "  ")
+	if err != nil {
+		return
+	}
+	dir := filepath.Dir(q.statePath)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return
+	}
+	f, err := os.CreateTemp(dir, ".queue-*.tmp")
+	if err != nil {
+		return
+	}
+	tmp := f.Name()
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmp)
+		return
+	}
+	if err := os.Rename(tmp, q.statePath); err != nil {
+		os.Remove(tmp)
+	}
 }
 
 // Enqueue adds a pending job and returns a snapshot copy (safe to use outside
@@ -76,6 +156,7 @@ func (q *Queue) Enqueue(target, query, queryChrom, preset string, minExact int) 
 	j := &Job{ID: id, Target: target, Query: query, QueryChrom: queryChrom, Preset: preset, MinExact: minExact, State: Pending}
 	q.jobs[id] = j
 	q.order = append(q.order, id)
+	q.saveLocked()
 	return *j
 }
 
@@ -96,15 +177,19 @@ func (q *Queue) IsClaimedBy(id, worker string) (Job, bool) {
 func (q *Queue) Claim(worker string) (Job, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.reclaimLocked()
+	reclaimed := q.reclaimLocked()
 	for _, id := range q.order {
 		j := q.jobs[id]
 		if j.State == Pending {
 			j.State = Claimed
 			j.Worker = worker
 			j.ClaimedAt = time.Now()
+			q.saveLocked()
 			return *j, true
 		}
+	}
+	if reclaimed > 0 {
+		q.saveLocked()
 	}
 	return Job{}, false
 }
@@ -118,6 +203,7 @@ func (q *Queue) Heartbeat(id, worker string) bool {
 		return false
 	}
 	j.ClaimedAt = time.Now()
+	q.saveLocked()
 	return true
 }
 
@@ -132,24 +218,31 @@ func (q *Queue) Complete(id, worker string, found, valid int) bool {
 	j.State = Done
 	j.Found = found
 	j.Valid = valid
+	q.saveLocked()
 	return true
 }
 
-// reclaimLocked returns timed-out claimed jobs to pending. Caller holds mu.
-func (q *Queue) reclaimLocked() {
+// reclaimLocked returns timed-out claimed jobs to pending and returns the count
+// reclaimed. Caller holds mu.
+func (q *Queue) reclaimLocked() int {
+	n := 0
 	for _, j := range q.jobs {
 		if j.State == Claimed && time.Since(j.ClaimedAt) > q.timeout {
 			j.State = Pending
 			j.Worker = ""
+			n++
 		}
 	}
+	return n
 }
 
 // GC reclaims abandoned jobs; run periodically.
 func (q *Queue) GC() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.reclaimLocked()
+	if q.reclaimLocked() > 0 {
+		q.saveLocked()
+	}
 }
 
 // Get returns a copy of a job by id.
