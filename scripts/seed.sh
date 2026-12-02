@@ -19,7 +19,7 @@ echo "building binary..."
 go build -o genomehub .
 
 rm -rf sim/origin-store sim/catalog
-mkdir -p sim/origin-store sim/catalog
+mkdir -p sim/origin-store sim/catalog sim/empty-catalog
 
 echo "importing TAIR10 (reference) into origin store..."
 ./genomehub --store sim/origin-store import \

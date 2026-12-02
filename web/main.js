@@ -113,12 +113,29 @@
     }
   }
 
+  const fetchWithTimeout = (url, ms = 10000) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
+    return fetch(url, { cache: 'no-store', signal: ctrl.signal }).finally(() => clearTimeout(timer));
+  };
+
+  let lastRegistryRaw = null;
+  let loadingGenomes = false;
+
   async function loadGenomes() {
+    if (loadingGenomes) return;
+    loadingGenomes = true;
     const host = document.getElementById('genomes-list');
     try {
-      const res = await fetch(REGISTRY_URL, { cache: 'no-store' });
+      const res = await fetchWithTimeout(REGISTRY_URL);
       if (!res.ok) throw new Error('status ' + res.status);
-      const raw = await res.json();
+      const text = await res.text();
+      if (text === lastRegistryRaw) {
+        set('netStatus', 'online');
+        return; // unchanged: preserve DOM focus, selection, and "copied" state
+      }
+      const raw = JSON.parse(text);
+      lastRegistryRaw = text;
       allGenomes = Array.isArray(raw) ? raw : [];
       allGenomes.sort((a, b) => String(a.organism || a.assembly || '').localeCompare(String(b.organism || b.assembly || '')));
       set('assemblyCount', allGenomes.length);
@@ -127,6 +144,7 @@
       renderGenomes();
       renderTicker();
     } catch (e) {
+      lastRegistryRaw = null;
       set('netStatus', 'offline');
       const ticker = document.getElementById('ticker');
       if (ticker) ticker.querySelectorAll('span').forEach(s => { s.textContent = 'Registry offline · '; });
@@ -134,6 +152,8 @@
         host.innerHTML =
           `<div class="genomes-error">Couldn't reach the registry. The origin may be offline — try again shortly.</div>`;
       }
+    } finally {
+      loadingGenomes = false;
     }
   }
 
@@ -160,9 +180,13 @@
   }
 
   // ── live: node count from the tracker ────────────────────────────────
+  let loadingNodes = false;
+
   async function loadNodes() {
+    if (loadingNodes) return;
+    loadingNodes = true;
     try {
-      const res = await fetch(NODES_URL, { cache: 'no-store' });
+      const res = await fetchWithTimeout(NODES_URL);
       if (!res.ok) throw new Error();
       const raw = await res.json();
       const nodes = Array.isArray(raw) ? raw : [];
@@ -178,6 +202,8 @@
       set('swOffline', '0');
       set('swFull', '0');
       buildNetwork([]);
+    } finally {
+      loadingNodes = false;
     }
   }
 
@@ -194,25 +220,28 @@
     svg.style.display = 'block';
     svg.style.background = '#0b0f16';
 
-    const count = Math.max(1, (nodes || []).filter(n => n.online).length);
+    const count = (nodes || []).filter(n => n.online).length;
     const pts = [];
     for (let i = 0; i < count; i++) {
       const ang = (i / count) * Math.PI * 2;
       pts.push([450 + Math.cos(ang) * 230, 150 + Math.sin(ang) * 110]);
     }
-    // edges: ring + spokes to center
+    // edges: ring (when >= 2 peers) + spokes to center
     const center = [450, 150];
+    const drawEdge = (p, q) => {
+      const line = document.createElementNS(NS, 'line');
+      line.setAttribute('x1', p[0]); line.setAttribute('y1', p[1]);
+      line.setAttribute('x2', q[0]); line.setAttribute('y2', q[1]);
+      line.setAttribute('stroke', '#1e3448');
+      line.setAttribute('stroke-width', '0.7');
+      line.setAttribute('opacity', '0.6');
+      svg.appendChild(line);
+    };
     for (let i = 0; i < pts.length; i++) {
-      const a = pts[i], b = pts[(i + 1) % pts.length];
-      [[a, b], [a, center]].forEach(([p, q]) => {
-        const line = document.createElementNS(NS, 'line');
-        line.setAttribute('x1', p[0]); line.setAttribute('y1', p[1]);
-        line.setAttribute('x2', q[0]); line.setAttribute('y2', q[1]);
-        line.setAttribute('stroke', '#1e3448');
-        line.setAttribute('stroke-width', '0.7');
-        line.setAttribute('opacity', '0.6');
-        svg.appendChild(line);
-      });
+      drawEdge(pts[i], center);
+      if (pts.length > 1) {
+        drawEdge(pts[i], pts[(i + 1) % pts.length]);
+      }
     }
     const drawDot = (x, y, r, c) => {
       const dot = document.createElementNS(NS, 'circle');

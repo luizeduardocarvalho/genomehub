@@ -1,7 +1,9 @@
 # TUI Roadmap — from monitor to control center
 
-The `dash` TUI today is **read-only**: it polls a node's `/status` (+ the tracker)
-and renders. The goal is to make it the participant's full control center —
+> **Status:** Items 1–8 below are implemented; `dash` is now an interactive control center.
+
+Originally, the `dash` TUI was **read-only**: it polled a node's `/status` (+ the tracker)
+and rendered. The goal was to make it the participant's full control center —
 discover genomes, see what you partially hold, download the rest, update
 manifests, delete from cache, stop seeding — all from the keyboard.
 
