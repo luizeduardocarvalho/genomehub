@@ -812,6 +812,17 @@ func isGHD1(b []byte) bool {
 	return len(b) >= 4 && string(b[:4]) == "GHD1"
 }
 
+func isJSONDelta(b []byte) bool {
+	var probe struct {
+		Chromosomes json.RawMessage `json:"chromosomes"`
+		Chunks      json.RawMessage `json:"chunks"`
+	}
+	if json.Unmarshal(b, &probe) != nil {
+		return false
+	}
+	return len(probe.Chromosomes) > 0 && len(probe.Chunks) == 0
+}
+
 // trackDelta fetches assembly's delta (recipe or raw blob) from the upstream
 // registry, persists it to manifestDir, splices it into the catalog, and
 // returns the reference assembly name. Idempotent — safe to call on re-download.
@@ -846,9 +857,13 @@ func (srv *server) trackDelta(assembly string) (string, error) {
 
 	var refAssembly, path string
 	var isRaw bool
-	if isGHD1(body) {
+	if isGHD1(body) || isJSONDelta(body) {
 		isRaw = true
-		path = filepath.Join(srv.manifestDir, assembly+".delta.ghd")
+		ext := ".delta.ghd"
+		if !isGHD1(body) {
+			ext = ".delta.json"
+		}
+		path = filepath.Join(srv.manifestDir, assembly+ext)
 		if err := os.WriteFile(path, body, 0o644); err != nil {
 			return "", fmt.Errorf("persist delta: %w", err)
 		}

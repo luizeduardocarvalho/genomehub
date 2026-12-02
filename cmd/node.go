@@ -80,7 +80,11 @@ func runNode(_ *cobra.Command, _ []string) error {
 		if tlsOn {
 			scheme = "https"
 		}
-		advertise = scheme + "://localhost" + nodeAddr
+		if strings.HasPrefix(nodeAddr, ":") {
+			advertise = scheme + "://localhost" + nodeAddr
+		} else {
+			advertise = scheme + "://" + nodeAddr
+		}
 	}
 	id := nodeID
 	if id == "" {
@@ -153,21 +157,29 @@ func runNode(_ *cobra.Command, _ []string) error {
 			prevHeld = len(hashes)
 		}
 	}
-	announce()
+	if tracker != "" {
+		announce()
+	}
 
 	// heartbeat loop + signal handling
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	ticker := time.NewTicker(nodeHeartbeat)
+	hb := nodeHeartbeat
+	if hb <= 0 {
+		hb = 30 * time.Second
+	}
+	ticker := time.NewTicker(hb)
 	defer ticker.Stop()
 
 	for {
 		select {
 		case <-ctx.Done():
-			fmt.Fprintln(os.Stderr, "\nleaving network...")
-			lb := announceBody{NodeID: id, Address: advertise}
-			signBody("leave", &lb, idSigner)
-			_ = trackerPost(tracker, "/leave", lb)
+			if tracker != "" {
+				fmt.Fprintln(os.Stderr, "\nleaving network...")
+				lb := announceBody{NodeID: id, Address: advertise}
+				signBody("leave", &lb, idSigner)
+				_ = trackerPost(tracker, "/leave", lb)
+			}
 			shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			srv.Shutdown(shutCtx)
 			cancel()
@@ -176,7 +188,9 @@ func runNode(_ *cobra.Command, _ []string) error {
 			// re-announce content each tick so the tracker reflects segments
 			// gained since startup (a node that downloaded data becomes a seeder
 			// for it); announce also refreshes liveness.
-			announce()
+			if tracker != "" {
+				announce()
+			}
 		}
 	}
 }

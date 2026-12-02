@@ -139,7 +139,10 @@ func printBarChart(idx *index.Index, manifestPaths []string) error {
 		bar := ""
 		for _, seg := range g.segments {
 			total += seg.Length
-			w := max(1, barWidth*seg.Length/maxBases)
+			w := 1
+			if maxBases > 0 {
+				w = max(1, barWidth*seg.Length/maxBases)
+			}
 			rc := refCount[seg.Hash]
 			var color, lbl string
 			switch {
@@ -179,11 +182,12 @@ func printSummary(s index.Stats) {
 		return
 	}
 
+	const summaryBarW = 20
 	printTier := func(label string, bytes int64) {
 		pct := float64(bytes) / float64(total)
-		filled := int(pct * barWidth)
-		bar := strings.Repeat("█", filled) + strings.Repeat("░", barWidth-filled)
-		fmt.Printf("  %-36s %9s  [%s]  %4.1f%%\n", label, fmtBytes(bytes), bar[:barWidth/3], pct*100)
+		filled := min(summaryBarW, max(0, int(pct*summaryBarW)))
+		bar := strings.Repeat("█", filled) + strings.Repeat("░", summaryBarW-filled)
+		fmt.Printf("  %-36s %9s  [%s]  %4.1f%%\n", label, fmtBytes(bytes), bar, pct*100)
 	}
 
 	printTier(fmt.Sprintf("core genome  (shared by all %d):", n), s.CoreBytes)

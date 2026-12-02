@@ -3,8 +3,10 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -17,13 +19,20 @@ type cliConfig struct {
 }
 
 func configPath() string {
-	home, _ := os.UserHomeDir()
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
 	return filepath.Join(home, ".genomehub", "config.json")
 }
 
 func loadCLIConfig() cliConfig {
 	var c cliConfig
-	data, err := os.ReadFile(configPath())
+	p := configPath()
+	if p == "" {
+		return c
+	}
+	data, err := os.ReadFile(p)
 	if err != nil {
 		return c // missing/unreadable config is just empty
 	}
@@ -33,14 +42,20 @@ func loadCLIConfig() cliConfig {
 
 func saveCLIConfig(c cliConfig) error {
 	p := configPath()
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	if p == "" {
+		return fmt.Errorf("cannot determine home directory for config file")
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(p, data, 0o600) // contains a secret → owner-only
+	if err := os.WriteFile(p, data, 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(p, 0o600) // tighten mode even if the file previously existed with looser perms
 }
 
 var configCmd = &cobra.Command{
@@ -57,14 +72,22 @@ then this config file.`,
 }
 
 var configSetCmd = &cobra.Command{
-	Use:   "set <key> <value>",
-	Short: "Set a config value (keys: auth-token)",
+	Use:   "set <key> <value|->",
+	Short: "Set a config value (keys: auth-token; pass '-' to read secret from stdin)",
 	Args:  cobra.ExactArgs(2),
 	RunE: func(_ *cobra.Command, args []string) error {
+		val := args[1]
+		if val == "-" {
+			b, err := io.ReadAll(io.LimitReader(os.Stdin, 4096))
+			if err != nil {
+				return fmt.Errorf("read stdin: %w", err)
+			}
+			val = strings.TrimSpace(string(b))
+		}
 		c := loadCLIConfig()
 		switch args[0] {
 		case "auth-token":
-			c.AuthToken = args[1]
+			c.AuthToken = val
 		default:
 			return fmt.Errorf("unknown key %q (supported: auth-token)", args[0])
 		}
@@ -84,7 +107,11 @@ var configGetCmd = &cobra.Command{
 		c := loadCLIConfig()
 		masked := c.AuthToken
 		if masked != "" {
-			masked = masked[:min(6, len(masked))] + "…" // don't echo the full secret
+			if len(masked) <= 8 {
+				masked = "****"
+			} else {
+				masked = masked[:4] + "…"
+			}
 		}
 		if len(args) == 0 {
 			fmt.Printf("auth-token: %s\n", masked)

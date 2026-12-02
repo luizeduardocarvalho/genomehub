@@ -77,6 +77,9 @@ func init() {
 // liveLoop renders frame() on an interval until the user interrupts, restoring
 // the cursor on exit.
 func liveLoop(interval time.Duration, frame func() string) error {
+	if interval <= 0 {
+		interval = 2 * time.Second
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	fmt.Print(ansiHide)
@@ -225,8 +228,11 @@ func recentPanel(evs []events.Event) string {
 	for i := len(evs) - 1; i >= 0; i-- {
 		e := evs[i]
 		icon, verb := "↓", "download"
-		if e.Op == events.Import {
+		switch e.Op {
+		case events.Import:
 			icon, verb = "↑", "import"
+		case events.Publish:
+			icon, verb = "↑", "publish"
 		}
 		ago := fmtAge(int(time.Since(e.Time).Seconds()))
 		line := fmt.Sprintf("  %s %-8s %-14s %9s  %d seg  %s%s ago%s",
@@ -309,10 +315,14 @@ func fmtAge(sec int) string {
 }
 
 func trunc(s string, n int) string {
-	if len(s) <= n {
+	r := []rune(s)
+	if len(r) <= n {
 		return s
 	}
-	return s[:n-1] + "…"
+	if n <= 1 {
+		return "…"
+	}
+	return string(r[:n-1]) + "…"
 }
 
 func orNone(xs []string) string {

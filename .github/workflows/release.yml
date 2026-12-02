@@ -19,6 +19,8 @@ jobs:
         with:
           go-version: stable
           cache: true
+      - run: go vet ./...
+      - run: go test ./...
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"
