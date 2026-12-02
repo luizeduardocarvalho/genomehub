@@ -280,6 +280,7 @@ distributed MEM-finding, and the empirical findings behind these choices — is 
 | [docs/SIMULATION.md](docs/SIMULATION.md) | Local docker simulation (origin + peers) |
 | [DESIGN.md](DESIGN.md) | Full design document — concepts, architecture, internals |
 | [docs/adr/](docs/adr/) | Architecture Decision Records (the *why* behind the design) |
+| [web/](web/) | Static landing page & live catalog UI (deployed via [netlify.toml](netlify.toml)) |
 
 ---
 
