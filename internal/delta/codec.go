@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"time"
 )
@@ -30,7 +31,19 @@ func parseTime(s string) (time.Time, error) {
 
 var magic = []byte("GHD1")
 
-const formatVersion = 1
+const (
+	formatVersion = 1
+
+	// Defensive bounds when decoding untrusted GHD1 streams so a small crafted
+	// payload cannot trigger panics or multi-gigabyte allocations before EOF.
+	maxMetaBytes     = 1 << 20     // 1 MiB JSON metadata header
+	maxNameBytes     = 64 << 10    // 64 KiB chromosome name or hash string
+	maxRefNames      = 1 << 20     // 1M reference contigs
+	maxChroms        = 1 << 20     // 1M query chromosomes
+	maxOpsPerChrom   = 100_000_000 // 100M ops per chromosome
+	maxLiteralBytes  = 256 << 20   // 256 MiB per single literal op
+	maxPreallocElems = 4096        // cap eager slice pre-allocation on untrusted counts
+)
 
 // metaHeader is the per-file metadata, stored as a small JSON blob in the binary
 // container (it is tiny and benefits from staying human-readable).
@@ -148,7 +161,7 @@ func ReadBinary(path string) (*Delta, error) {
 		return nil, fmt.Errorf("unsupported delta format version %d", ver)
 	}
 
-	metaJSON, err := readBytes(r)
+	metaJSON, err := readBytes(r, maxMetaBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -161,13 +174,16 @@ func ReadBinary(path string) (*Delta, error) {
 	if err != nil {
 		return nil, err
 	}
-	refNames := make([]string, nRef)
-	for i := range refNames {
-		b, err := readBytes(r)
+	if nRef > maxRefNames {
+		return nil, fmt.Errorf("too many reference names: %d", nRef)
+	}
+	refNames := make([]string, 0, min(nRef, maxPreallocElems))
+	for i := uint64(0); i < nRef; i++ {
+		b, err := readBytes(r, maxNameBytes)
 		if err != nil {
 			return nil, err
 		}
-		refNames[i] = string(b)
+		refNames = append(refNames, string(b))
 	}
 
 	d := &Delta{
@@ -183,8 +199,11 @@ func ReadBinary(path string) (*Delta, error) {
 	if err != nil {
 		return nil, err
 	}
+	if nChrom > maxChroms {
+		return nil, fmt.Errorf("too many chromosomes: %d", nChrom)
+	}
 	for i := uint64(0); i < nChrom; i++ {
-		nameB, err := readBytes(r)
+		nameB, err := readBytes(r, maxNameBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -192,7 +211,10 @@ func ReadBinary(path string) (*Delta, error) {
 		if err != nil {
 			return nil, err
 		}
-		hashB, err := readBytes(r)
+		if length > uint64(math.MaxInt) {
+			return nil, fmt.Errorf("chrom %s: length %d overflows int", string(nameB), length)
+		}
+		hashB, err := readBytes(r, maxNameBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -200,10 +222,13 @@ func ReadBinary(path string) (*Delta, error) {
 		if err != nil {
 			return nil, err
 		}
+		if nOps > maxOpsPerChrom {
+			return nil, fmt.Errorf("chrom %s: too many ops: %d", string(nameB), nOps)
+		}
 
 		cd := ChromDelta{Name: string(nameB), Length: int(length), Hash: string(hashB)}
-		cd.Ops = make([]Op, 0, nOps)
-		var prevRefEnd int
+		cd.Ops = make([]Op, 0, min(nOps, maxPreallocElems))
+		var prevRefEnd int64
 		for j := uint64(0); j < nOps; j++ {
 			tag, err := r.ReadByte()
 			if err != nil {
@@ -218,22 +243,36 @@ func ReadBinary(path string) (*Delta, error) {
 				if idx >= uint64(len(refNames)) {
 					return nil, fmt.Errorf("chrom %s: ref index %d out of range", cd.Name, idx)
 				}
-				delta, err := readSvarint(r)
+				deltaOff, err := readSvarint(r)
 				if err != nil {
 					return nil, err
 				}
-				length, err := readUvarint(r)
+				opLen, err := readUvarint(r)
 				if err != nil {
 					return nil, err
 				}
-				start := prevRefEnd + int(delta)
-				end := start + int(length)
-				cd.Ops = append(cd.Ops, Op{Type: OpCopy, RefChrom: refNames[idx], RefStart: start, RefEnd: end})
+				if opLen > uint64(math.MaxInt) {
+					return nil, fmt.Errorf("chrom %s: copy length %d overflows int", cd.Name, opLen)
+				}
+				// Check signed overflow for start = prevRefEnd + deltaOff and end = start + opLen.
+				if (deltaOff > 0 && prevRefEnd > math.MaxInt64-deltaOff) ||
+					(deltaOff < 0 && prevRefEnd < math.MinInt64-deltaOff) {
+					return nil, fmt.Errorf("chrom %s: copy start overflows int64", cd.Name)
+				}
+				start := prevRefEnd + deltaOff
+				if start < 0 || int64(opLen) > int64(math.MaxInt)-start {
+					return nil, fmt.Errorf("chrom %s: copy range out of int bounds", cd.Name)
+				}
+				end := start + int64(opLen)
+				cd.Ops = append(cd.Ops, Op{Type: OpCopy, RefChrom: refNames[idx], RefStart: int(start), RefEnd: int(end)})
 				prevRefEnd = end
 			case 1: // literal
-				length, err := readUvarint(r)
+				litLen, err := readUvarint(r)
 				if err != nil {
 					return nil, err
+				}
+				if litLen > maxLiteralBytes {
+					return nil, fmt.Errorf("chrom %s: literal length %d exceeds limit %d", cd.Name, litLen, maxLiteralBytes)
 				}
 				enc, err := r.ReadByte()
 				if err != nil {
@@ -242,16 +281,17 @@ func ReadBinary(path string) (*Delta, error) {
 				var bs []byte
 				switch enc {
 				case 0:
-					bs = make([]byte, length)
-					if _, err := io.ReadFull(r, bs); err != nil {
+					bs, err = readExact(r, litLen)
+					if err != nil {
 						return nil, err
 					}
 				case 1:
-					packed := make([]byte, (length+3)/4)
-					if _, err := io.ReadFull(r, packed); err != nil {
+					packedLen := (litLen + 3) / 4
+					packed, err := readExact(r, packedLen)
+					if err != nil {
 						return nil, err
 					}
-					bs = unpack2bit(packed, int(length))
+					bs = unpack2bit(packed, int(litLen))
 				default:
 					return nil, fmt.Errorf("chrom %s: unknown literal encoding %d", cd.Name, enc)
 				}
@@ -297,6 +337,9 @@ func pack2bit(seq []byte) ([]byte, bool) {
 }
 
 func unpack2bit(packed []byte, n int) []byte {
+	if n <= 0 || len(packed) < (n+3)/4 {
+		return nil
+	}
 	out := make([]byte, n)
 	for i := 0; i < n; i++ {
 		code := (packed[i/4] >> uint((i%4)*2)) & 0x3
@@ -327,14 +370,30 @@ func writeBytes(w *bufio.Writer, b []byte) {
 	w.Write(b)
 }
 
-func readBytes(r *bufio.Reader) ([]byte, error) {
+func readBytes(r *bufio.Reader, maxLen uint64) ([]byte, error) {
 	n, err := readUvarint(r)
 	if err != nil {
 		return nil, err
 	}
-	b := make([]byte, n)
-	if _, err := io.ReadFull(r, b); err != nil {
+	if n > maxLen {
+		return nil, fmt.Errorf("field length %d exceeds limit %d", n, maxLen)
+	}
+	return readExact(r, n)
+}
+
+// readExact reads exactly n bytes without eagerly allocating n bytes upfront,
+// so a truncated stream with a huge declared length fails with ErrUnexpectedEOF
+// instead of exhausting memory.
+func readExact(r io.Reader, n uint64) ([]byte, error) {
+	if n == 0 {
+		return nil, nil
+	}
+	b, err := io.ReadAll(io.LimitReader(r, int64(n)))
+	if err != nil {
 		return nil, err
+	}
+	if uint64(len(b)) != n {
+		return nil, io.ErrUnexpectedEOF
 	}
 	return b, nil
 }

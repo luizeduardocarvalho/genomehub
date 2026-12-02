@@ -257,7 +257,11 @@ func (d *downloader) fromDeltaRecipe(assembly string, recipeJSON []byte) ([]fast
 		return nil, err
 	}
 
-	blob := make([]byte, 0, r.TotalSize)
+	if r.TotalSize < 0 {
+		return nil, fmt.Errorf("invalid negative delta recipe total_size %d", r.TotalSize)
+	}
+	const maxPreallocBytes = 16 << 20
+	blob := make([]byte, 0, min(r.TotalSize, maxPreallocBytes))
 	for _, c := range r.Chunks {
 		data, err := d.store.Get(strings.TrimPrefix(c.Hash, "blake3:"))
 		if err != nil {
@@ -338,9 +342,13 @@ func (d *downloader) fromManifest(assembly string) ([]fasta.Chromosome, error) {
 	// the genome it now holds segments for (seeding coverage + attribution).
 	saveManifestCache(assembly, body)
 
+	const maxPreallocBytes = 16 << 20
 	var chroms []fasta.Chromosome
 	for _, c := range m.Chromosomes {
-		seq := make([]byte, 0, c.Length)
+		if c.Length < 0 {
+			return nil, fmt.Errorf("chromosome %s: invalid negative length %d", c.Name, c.Length)
+		}
+		seq := make([]byte, 0, min(c.Length, maxPreallocBytes))
 		for _, seg := range c.Segments {
 			hash := strings.TrimPrefix(seg.Hash, "blake3:")
 			data, err := d.store.Get(hash)
