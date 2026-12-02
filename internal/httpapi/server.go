@@ -235,6 +235,7 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte("ok\n"))
 	})
+	mux.HandleFunc("GET /metrics", srv.handleMetrics)
 
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, _ *http.Request) {
 		heldSet := map[string]struct{}{}

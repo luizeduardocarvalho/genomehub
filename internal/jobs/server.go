@@ -114,6 +114,7 @@ func (c *Coordinator) Handler() http.Handler {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /metrics", c.handleMetrics)
 
 	const (
 		maxJobControlBody = 1 << 20  // 1 MiB for enqueue/claim/heartbeat
