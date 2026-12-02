@@ -63,8 +63,7 @@ func runImport(_ *cobra.Command, _ []string) error {
 
 	assembly := importAssembly
 	if assembly == "" {
-		base := filepath.Base(importFasta)
-		assembly = strings.TrimSuffix(base, filepath.Ext(base))
+		assembly = defaultAssemblyFromPath(importFasta)
 	}
 
 	var manifestChroms []manifest.Chromosome
@@ -148,6 +147,22 @@ func runImport(_ *cobra.Command, _ []string) error {
 	fmt.Printf("imported %d chromosomes, %d bp, %d segments\n", len(manifestChroms), totalBases, totalSegments)
 	fmt.Printf("manifest: %s\n", outPath)
 	return nil
+}
+
+// defaultAssemblyFromPath derives an assembly name from a FASTA filename,
+// stripping an optional compression suffix (.gz / .bgz) before the FASTA extension.
+func defaultAssemblyFromPath(path string) string {
+	base := filepath.Base(path)
+	low := strings.ToLower(base)
+	if strings.HasSuffix(low, ".gz") {
+		base = base[:len(base)-3]
+	} else if strings.HasSuffix(low, ".bgz") {
+		base = base[:len(base)-4]
+	}
+	if ext := filepath.Ext(base); ext != "" {
+		base = strings.TrimSuffix(base, ext)
+	}
+	return base
 }
 
 // persistSketch computes and stores a genome's MinHash sketch under sketchDir().
