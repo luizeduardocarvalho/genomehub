@@ -59,7 +59,7 @@ func init() {
 	downloadCmd.Flags().StringVar(&downloadAssembly, "assembly", "", "assembly to download (or pass as positional argument)")
 	downloadCmd.Flags().StringVar(&downloadOutput, "output", "", "output FASTA path (default: <assembly>.fa)")
 	downloadCmd.Flags().IntVar(&downloadParallel, "parallel", 8, "number of segments to fetch concurrently (across peers)")
-	downloadCmd.Flags().StringVar(&downloadVerifyKey, "verify-key", "", "origin's ed25519 public key (hex or file; default: public GenomeHub key for default server)")
+	downloadCmd.Flags().StringVar(&downloadVerifyKey, "verify-key", "", "trusted ed25519 public key(s): hex, comma-separated list, or trust-bundle file")
 	downloadCmd.Flags().BoolVar(&downloadNoVerify, "no-verify", false, "skip ed25519 signature verification even when a verify-key is configured")
 	downloadCmd.Flags().StringSliceVar(&downloadChroms, "chrom", nil, "download only specific chromosome(s), comma-separated or repeated (e.g. --chrom chr1,chr2)")
 	rootCmd.AddCommand(downloadCmd)
@@ -73,8 +73,9 @@ type downloader struct {
 	store    *store.Store
 	parallel int
 
-	verifyPub string              // origin pubkey hex; when set, the manifest signature is required + verified
-	chroms    map[string]struct{} // optional chromosome subset filter (empty = all)
+	verifyPub  string              // legacy single pubkey hex (kept for callers/tests)
+	verifyPubs []string            // trusted pubkey hexes (supports key rotation & multi-institution trust)
+	chroms     map[string]struct{} // optional chromosome subset filter (empty = all)
 
 	wire       atomic.Int64 // bytes received over the network
 	fetched    atomic.Int64 // segments fetched
@@ -115,11 +116,11 @@ func runDownload(_ *cobra.Command, args []string) error {
 		chroms:   parseChromFilter(downloadChroms),
 	}
 	if verifyKey != "" {
-		pub, err := sign.ResolvePublic(verifyKey)
+		pubs, err := sign.ResolvePublicKeys(verifyKey)
 		if err != nil {
 			return fmt.Errorf("verify key: %w", err)
 		}
-		d.verifyPub = pub
+		d.verifyPubs = pubs
 	}
 
 	chroms, err := d.fetchGenome(assembly)
@@ -161,33 +162,48 @@ func isGHD1(body []byte) bool {
 	return len(body) >= 4 && string(body[:4]) == "GHD1"
 }
 
+func (d *downloader) verifyKeys() []string {
+	if len(d.verifyPubs) > 0 {
+		return d.verifyPubs
+	}
+	if d.verifyPub != "" {
+		return []string{d.verifyPub}
+	}
+	return nil
+}
+
 // handleManifestSig fetches the manifest's detached signature, verifies it
-// against the pinned origin key when --verify-key is set, and caches it beside
-// the manifest so this node can relay it. A missing signature is fatal only
-// when verification was requested.
+// against the pinned trusted key(s) when --verify-key is set, and caches it
+// beside the manifest so this node can relay it. A missing signature is fatal
+// only when verification was requested.
 func (d *downloader) handleManifestSig(assembly string, manifestBody []byte) error {
+	keys := d.verifyKeys()
 	sig, status, err := d.get("/genomes/" + assembly + "/manifest.sig")
 	if err != nil {
-		if d.verifyPub != "" {
+		if len(keys) > 0 {
 			return fmt.Errorf("fetch signature for %s: %w", assembly, err)
 		}
 		return nil
 	}
 	if status != http.StatusOK {
-		if d.verifyPub != "" {
+		if len(keys) > 0 {
 			return fmt.Errorf("manifest %s is not signed (status %d) but --verify-key was given", assembly, status)
 		}
 		return nil
 	}
-	if d.verifyPub != "" {
-		ok, err := sign.Verify(d.verifyPub, manifestBody, sig)
+	if len(keys) > 0 {
+		matched, ok, err := sign.VerifyAny(keys, manifestBody, sig)
 		if err != nil {
 			return fmt.Errorf("verify %s: %w", assembly, err)
 		}
 		if !ok {
 			return fmt.Errorf("manifest %s signature does not match --verify-key (tampered or wrong origin)", assembly)
 		}
-		fmt.Fprintf(os.Stderr, "manifest %s signature verified\n", assembly)
+		if len(keys) > 1 {
+			fmt.Fprintf(os.Stderr, "manifest %s signature verified (key %s…)\n", assembly, matched[:12])
+		} else {
+			fmt.Fprintf(os.Stderr, "manifest %s signature verified\n", assembly)
+		}
 	}
 	saveManifestSig(assembly, sig)
 	return nil
@@ -250,7 +266,8 @@ func saveManifestCache(assembly string, body []byte) {
 // unsigned forged delta referencing a validly signed genome and bypass
 // --verify-key entirely.
 func (d *downloader) handleDeltaSig(assembly string, deltaBody []byte) error {
-	if d.verifyPub == "" {
+	keys := d.verifyKeys()
+	if len(keys) == 0 {
 		return nil
 	}
 	sig, status, err := d.get("/deltas/" + assembly + ".sig")
@@ -260,14 +277,18 @@ func (d *downloader) handleDeltaSig(assembly string, deltaBody []byte) error {
 	if status != http.StatusOK {
 		return fmt.Errorf("delta %s is not signed (status %d) but --verify-key was given", assembly, status)
 	}
-	ok, err := sign.Verify(d.verifyPub, deltaBody, sig)
+	matched, ok, err := sign.VerifyAny(keys, deltaBody, sig)
 	if err != nil {
 		return fmt.Errorf("verify delta %s: %w", assembly, err)
 	}
 	if !ok {
 		return fmt.Errorf("delta %s signature does not match --verify-key (tampered or wrong origin)", assembly)
 	}
-	fmt.Fprintf(os.Stderr, "delta %s signature verified\n", assembly)
+	if len(keys) > 1 {
+		fmt.Fprintf(os.Stderr, "delta %s signature verified (key %s…)\n", assembly, matched[:12])
+	} else {
+		fmt.Fprintf(os.Stderr, "delta %s signature verified\n", assembly)
+	}
 	return nil
 }
 

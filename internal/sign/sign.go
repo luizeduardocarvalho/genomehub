@@ -83,3 +83,83 @@ func ResolvePublic(hexOrPath string) (string, error) {
 	}
 	return v, nil
 }
+
+// ResolvePublicKeys resolves a trust specification into one or more validated
+// lowercase ed25519 public key hex strings. spec may be:
+//   - a single 64-char hex public key,
+//   - comma-separated hex keys and/or file paths, or
+//   - a path to a multi-line trust-bundle file (blank lines and '#' comments
+//     ignored; optional trailing label/comment after whitespace allowed).
+func ResolvePublicKeys(spec string) ([]string, error) {
+	s := strings.TrimSpace(spec)
+	if s == "" {
+		return nil, fmt.Errorf("empty key specification")
+	}
+
+	seen := map[string]struct{}{}
+	var keys []string
+	addKey := func(raw string) error {
+		k := strings.ToLower(strings.TrimSpace(raw))
+		pub, err := hex.DecodeString(k)
+		if err != nil {
+			return fmt.Errorf("decode public key %q: %w", raw, err)
+		}
+		if len(pub) != ed25519.PublicKeySize {
+			return fmt.Errorf("public key %q is %d bytes, want %d", raw, len(pub), ed25519.PublicKeySize)
+		}
+		if _, dup := seen[k]; !dup {
+			seen[k] = struct{}{}
+			keys = append(keys, k)
+		}
+		return nil
+	}
+
+	for _, item := range strings.Split(s, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if info, err := os.Stat(item); err == nil && !info.IsDir() {
+			b, err := os.ReadFile(item)
+			if err != nil {
+				return nil, fmt.Errorf("read key file %s: %w", item, err)
+			}
+			for _, line := range strings.Split(string(b), "\n") {
+				if idx := strings.IndexByte(line, '#'); idx >= 0 {
+					line = line[:idx]
+				}
+				fields := strings.Fields(line)
+				if len(fields) == 0 {
+					continue
+				}
+				if err := addKey(fields[0]); err != nil {
+					return nil, fmt.Errorf("%s: %w", item, err)
+				}
+			}
+			continue
+		}
+		if err := addKey(item); err != nil {
+			return nil, err
+		}
+	}
+
+	if len(keys) == 0 {
+		return nil, fmt.Errorf("no public keys found in %q", spec)
+	}
+	return keys, nil
+}
+
+// VerifyAny checks whether sig is a valid ed25519 signature over data under
+// any key in pubKeys. Returns the matching key hex and true on match.
+func VerifyAny(pubKeys []string, data, sig []byte) (matchedKey string, ok bool, err error) {
+	for _, k := range pubKeys {
+		valid, verr := Verify(k, data, sig)
+		if verr != nil {
+			return "", false, verr
+		}
+		if valid {
+			return k, true, nil
+		}
+	}
+	return "", false, nil
+}
