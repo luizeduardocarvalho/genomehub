@@ -97,7 +97,16 @@ func runWork(_ *cobra.Command, _ []string) error {
 		}
 		job, ok, err := claimJob(coord, id)
 		if err != nil {
-			return fmt.Errorf("claim: %w", err)
+			if workOnce {
+				return fmt.Errorf("claim: %w", err)
+			}
+			fmt.Fprintf(os.Stderr, "claim failed: %v (retrying)\n", err)
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(workPoll):
+			}
+			continue
 		}
 		if !ok {
 			if workOnce {
@@ -114,17 +123,42 @@ func runWork(_ *cobra.Command, _ []string) error {
 		fmt.Fprintf(os.Stderr, "claimed %s: align %s × %s (%s, min-exact %d)\n",
 			job.ID, job.Target, job.Query, job.Preset, job.MinExact)
 
+		// Refresh the job lease periodically while minimap2 runs so long
+		// alignments are never reclaimed mid-flight.
+		hbCtx, stopHB := context.WithCancel(ctx)
+		go func(jobID string) {
+			t := time.NewTicker(30 * time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-hbCtx.Done():
+					return
+				case <-t.C:
+					_ = heartbeatJob(coord, jobID, id)
+				}
+			}
+		}(job.ID)
+
 		mems, err := d.runJob(ctx, job, tmp)
+		stopHB()
 		if err != nil {
 			if ctx.Err() != nil {
 				fmt.Fprintln(os.Stderr, "\ninterrupted; minimap2 stopped")
 				return nil
 			}
-			return fmt.Errorf("job %s: %w", job.ID, err)
+			if workOnce {
+				return fmt.Errorf("job %s: %w", job.ID, err)
+			}
+			fmt.Fprintf(os.Stderr, "job %s failed: %v (continuing)\n", job.ID, err)
+			continue
 		}
 		res, err := submitMEMs(coord, job.ID, id, mems)
 		if err != nil {
-			return fmt.Errorf("submit: %w", err)
+			if workOnce {
+				return fmt.Errorf("submit: %w", err)
+			}
+			fmt.Fprintf(os.Stderr, "submit %s failed: %v (continuing)\n", job.ID, err)
+			continue
 		}
 		fmt.Printf("job %s done: %d MEMs found, %d verified by coordinator\n", job.ID, res.Found, res.Valid)
 
@@ -222,11 +256,22 @@ type submitResult struct {
 	Valid int `json:"valid"`
 }
 
+func heartbeatJob(coord, jobID, worker string) error {
+	_, status, err := postJSON(coord+"/jobs/heartbeat", map[string]string{"job_id": jobID, "worker": worker})
+	if err != nil {
+		return err
+	}
+	if status != http.StatusNoContent {
+		return fmt.Errorf("status %d", status)
+	}
+	return nil
+}
+
 func submitMEMs(coord, jobID, worker string, mems []jobs.MEM) (submitResult, error) {
 	var res submitResult
-	body, status, err := postJSON(coord+"/jobs/submit", map[string]any{
+	body, status, err := postJSONWithTimeout(coord+"/jobs/submit", map[string]any{
 		"job_id": jobID, "worker": worker, "mems": mems,
-	})
+	}, 10*time.Minute)
 	if err != nil {
 		return res, err
 	}
@@ -241,11 +286,21 @@ func submitMEMs(coord, jobID, worker string, mems []jobs.MEM) (submitResult, err
 var cmdHTTP = &http.Client{Timeout: 20 * time.Second}
 
 func postJSON(url string, v any) ([]byte, int, error) {
+	return postJSONWithTimeout(url, v, 0)
+}
+
+func postJSONWithTimeout(url string, v any, timeout time.Duration) ([]byte, int, error) {
 	data, err := json.Marshal(v)
 	if err != nil {
 		return nil, 0, err
 	}
-	resp, err := cmdHTTP.Post(url, "application/json", bytes.NewReader(data))
+	client := cmdHTTP
+	if timeout > 0 {
+		c := *cmdHTTP
+		c.Timeout = timeout
+		client = &c
+	}
+	resp, err := client.Post(url, "application/json", bytes.NewReader(data))
 	if err != nil {
 		return nil, 0, err
 	}

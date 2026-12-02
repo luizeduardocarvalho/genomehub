@@ -1063,7 +1063,7 @@ func (m dashModel) downloadChromsCmd(assembly string, chroms []string) tea.Cmd {
 func (m dashModel) reconstructCmd(assembly string) tea.Cmd {
 	base := m.base
 	return func() tea.Msg {
-		body, status, err := postJSON(base+"/actions/reconstruct", map[string]any{"assembly": assembly})
+		body, status, err := postJSONWithTimeout(base+"/actions/reconstruct", map[string]any{"assembly": assembly}, 10*time.Minute)
 		if err != nil {
 			return actionMsg{text: assembly, err: err}
 		}

@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"fmt"
-	"io"
 	"math/rand"
 	"net/http"
 	"strings"
@@ -98,17 +97,19 @@ type DownloadStatus struct {
 type dlTask struct {
 	assembly string
 	chroms   []string // empty = whole genome
-	total    int
 	have     atomic.Int64
 	bytes    atomic.Int64
 	paused   atomic.Bool
 	cancel   context.CancelFunc
+	done     chan struct{} // closed when runDownload exits
 
 	mu     sync.Mutex
+	total  int
 	state  string
 	errMsg string
 }
 
+func (t *dlTask) setTotal(n int)    { t.mu.Lock(); t.total = n; t.mu.Unlock() }
 func (t *dlTask) setState(s string) { t.mu.Lock(); t.state = s; t.mu.Unlock() }
 func (t *dlTask) setErr(e string)   { t.mu.Lock(); t.state, t.errMsg = "error", e; t.mu.Unlock() }
 
@@ -155,11 +156,14 @@ func (srv *server) startDownload(assembly string, chroms []string) error {
 		return nil // already downloading
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	t := &dlTask{assembly: assembly, chroms: chroms, cancel: cancel, state: "running"}
+	t := &dlTask{assembly: assembly, chroms: chroms, cancel: cancel, done: make(chan struct{}), state: "running"}
 	srv.dlTasks[assembly] = t
 	srv.dlMu.Unlock()
 
-	go srv.runDownload(ctx, t)
+	go func() {
+		defer close(t.done)
+		srv.runDownload(ctx, t)
+	}()
 	return nil
 }
 
@@ -168,6 +172,21 @@ func (srv *server) pauseDownload(assembly string)  { srv.flipDownload(assembly, 
 func (srv *server) resumeDownload(assembly string) { srv.flipDownload(assembly, "resume") }
 func (srv *server) cancelDownload(assembly string) { srv.flipDownload(assembly, "cancel") }
 
+// cancelAndWaitDownload cancels any active download for assembly and waits for
+// its worker goroutines to exit so callers (like deleteGenome) don't race.
+func (srv *server) cancelAndWaitDownload(assembly string) {
+	srv.dlMu.Lock()
+	t := srv.dlTasks[assembly]
+	srv.dlMu.Unlock()
+	if t == nil {
+		return
+	}
+	srv.flipDownload(assembly, "cancel")
+	if t.done != nil {
+		<-t.done
+	}
+}
+
 func (srv *server) flipDownload(assembly, op string) {
 	srv.dlMu.Lock()
 	t := srv.dlTasks[assembly]
@@ -175,18 +194,21 @@ func (srv *server) flipDownload(assembly, op string) {
 	if t == nil {
 		return
 	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	switch op {
 	case "pause":
-		if t.active() {
+		if t.state == "running" {
 			t.paused.Store(true)
-			t.setState("paused")
+			t.state = "paused"
 		}
 	case "resume":
-		if t.paused.Load() {
+		if t.state == "paused" {
 			t.paused.Store(false)
-			t.setState("running")
+			t.state = "running"
 		}
 	case "cancel":
+		t.paused.Store(false)
 		t.cancel()
 	}
 }
@@ -204,7 +226,7 @@ func (srv *server) probeDelta(assembly string) bool {
 	if srv.registryURL == "" {
 		return false
 	}
-	resp, err := httpClient.Get(srv.registryURL + "/deltas/" + assembly)
+	resp, err := httpClient.Head(srv.registryURL + "/deltas/" + assembly)
 	if err != nil {
 		return false
 	}
@@ -236,7 +258,7 @@ func (srv *server) runDeltaDownload(ctx context.Context, t *dlTask) {
 	// Raw delta blob (not recipe-backed): the file is served directly from disk;
 	// there are no individual chunks to fetch into the store.
 	if _, ok := srv.cur().Recipes[t.assembly]; !ok {
-		t.total = 1
+		t.setTotal(1)
 		t.have.Add(1)
 		if refAssembly != "" {
 			srv.startDownload(refAssembly, nil) // background; ignore error
@@ -250,7 +272,7 @@ func (srv *server) runDeltaDownload(ctx context.Context, t *dlTask) {
 		t.setErr(err.Error())
 		return
 	}
-	t.total = len(hashes)
+	t.setTotal(len(hashes))
 
 	var missing []string
 	for h := range hashes {
@@ -333,7 +355,7 @@ func (srv *server) runDownload(ctx context.Context, t *dlTask) {
 		t.setErr(err.Error())
 		return
 	}
-	t.total = len(hashes)
+	t.setTotal(len(hashes))
 
 	// Partition: count what we already hold, queue the rest.
 	var missing []string
@@ -425,7 +447,7 @@ func (srv *server) tryFetch(url, hash string) (int, bool) {
 	if resp.StatusCode != http.StatusOK {
 		return 0, false
 	}
-	body, err := io.ReadAll(resp.Body)
+	body, err := readBounded(resp.Body, maxUpload)
 	if err != nil || store.HashBytes(body) != hash {
 		return 0, false
 	}

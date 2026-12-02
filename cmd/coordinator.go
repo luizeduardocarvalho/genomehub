@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/luizeduardocarvalho/genomehub/internal/httpapi"
@@ -16,6 +17,9 @@ var (
 	coordCatalog string
 	coordMemDir  string
 	coordTimeout time.Duration
+	coordTLSCert string
+	coordTLSKey  string
+	coordRate    float64
 )
 
 var coordinatorCmd = &cobra.Command{
@@ -40,6 +44,9 @@ func init() {
 	coordinatorCmd.Flags().StringVar(&coordCatalog, "catalog", ".", "catalog of manifests (genomes available for verification)")
 	coordinatorCmd.Flags().StringVar(&coordMemDir, "mem-dir", "mems", "directory for validated MEMs")
 	coordinatorCmd.Flags().DurationVar(&coordTimeout, "timeout", 10*time.Minute, "claimed-job lease before reclaim")
+	coordinatorCmd.Flags().StringVar(&coordTLSCert, "tls-cert", "", "PEM certificate file; enables HTTPS when set with --tls-key")
+	coordinatorCmd.Flags().StringVar(&coordTLSKey, "tls-key", "", "PEM private key file; enables HTTPS when set with --tls-cert")
+	coordinatorCmd.Flags().Float64Var(&coordRate, "rate", 0, "max requests/second per client IP (0 = unlimited)")
 	rootCmd.AddCommand(coordinatorCmd)
 }
 
@@ -50,8 +57,12 @@ func runCoordinator(_ *cobra.Command, _ []string) error {
 	}
 
 	// Resolver reconstructs a genome from its manifest + the local store, for
-	// MEM verification. Results are cached by the coordinator.
+	// MEM verification. Serialized by resolveMu so concurrent HTTP requests do
+	// not collide on BadgerDB's exclusive LOCK file.
+	var resolveMu sync.Mutex
 	resolve := func(assembly string) (map[string][]byte, error) {
+		resolveMu.Lock()
+		defer resolveMu.Unlock()
 		path, ok := cat.Manifests[assembly]
 		if !ok {
 			return nil, fmt.Errorf("no manifest for assembly %q", assembly)
@@ -72,5 +83,6 @@ func runCoordinator(_ *cobra.Command, _ []string) error {
 
 	fmt.Fprintf(os.Stderr, "coordinator on %s (catalog %s, mems → %s)\n", coordAddr, coordCatalog, coordMemDir)
 	fmt.Fprintf(os.Stderr, "  genomes available: %d manifests\n", len(cat.Manifests))
-	return http.ListenAndServe(coordAddr, coord.Handler())
+	h := httpapi.RateLimit(coordRate, httpapi.ControlAuth(authToken, coord.Handler()))
+	return listenAndServe(&http.Server{Addr: coordAddr, Handler: h}, coordTLSCert, coordTLSKey)
 }

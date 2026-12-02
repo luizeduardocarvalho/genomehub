@@ -66,8 +66,9 @@ func NewQueue(timeout time.Duration) *Queue {
 	return &Queue{jobs: map[string]*Job{}, timeout: timeout}
 }
 
-// Enqueue adds a pending job. queryChrom is the tile (empty = whole genome).
-func (q *Queue) Enqueue(target, query, queryChrom, preset string, minExact int) *Job {
+// Enqueue adds a pending job and returns a snapshot copy (safe to use outside
+// q.mu without racing concurrent Claim mutations).
+func (q *Queue) Enqueue(target, query, queryChrom, preset string, minExact int) Job {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.seq++
@@ -75,7 +76,20 @@ func (q *Queue) Enqueue(target, query, queryChrom, preset string, minExact int) 
 	j := &Job{ID: id, Target: target, Query: query, QueryChrom: queryChrom, Preset: preset, MinExact: minExact, State: Pending}
 	q.jobs[id] = j
 	q.order = append(q.order, id)
-	return j
+	return *j
+}
+
+// IsClaimedBy reports whether job id is currently claimed by worker (returning
+// a copy of the job), so submit handlers can reject unauthorized callers before
+// running expensive verification work.
+func (q *Queue) IsClaimedBy(id, worker string) (Job, bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	j, ok := q.jobs[id]
+	if !ok || j.State != Claimed || j.Worker != worker {
+		return Job{}, false
+	}
+	return *j, true
 }
 
 // Claim hands the oldest pending job to worker, marking it claimed.

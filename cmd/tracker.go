@@ -54,5 +54,5 @@ func runTracker(_ *cobra.Command, _ []string) error {
 	if trackerVerifyAnn {
 		fmt.Fprintln(os.Stderr, "  verify:   announced segments are spot-checked")
 	}
-	return http.ListenAndServe(trackerAddr, httpapi.CORS(reg.Handler()))
+	return listenAndServe(&http.Server{Addr: trackerAddr, Handler: httpapi.CORS(reg.Handler())}, "", "")
 }

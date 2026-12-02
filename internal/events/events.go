@@ -8,7 +8,9 @@ package events
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"time"
 )
@@ -51,6 +53,10 @@ func Append(path string, ev Event) {
 	}
 }
 
+// maxTailWindow bounds how much of events.jsonl Tail reads from the end of the
+// file so GET /status stays O(1) even if events.jsonl grows to gigabytes.
+const maxTailWindow = 256 << 10 // 256 KiB
+
 // Tail returns the last n events in chronological order (oldest first). A missing
 // or unreadable log yields nil, no error — the caller treats "no history" the
 // same as "log not there yet".
@@ -64,25 +70,35 @@ func Tail(path string, n int) []Event {
 	}
 	defer f.Close()
 
-	// Ring buffer of the last n decoded events; cheap for a small log and bounded
-	// memory for a large one.
+	var seeked bool
+	if fi, err := f.Stat(); err == nil && fi.Size() > maxTailWindow {
+		if _, err := f.Seek(fi.Size()-maxTailWindow, io.SeekStart); err == nil {
+			seeked = true
+		}
+	}
+
 	buf := make([]Event, 0, n)
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for sc.Scan() {
-		line := sc.Bytes()
-		if len(line) == 0 {
-			continue
+	r := bufio.NewReaderSize(f, 64*1024)
+	if seeked {
+		// Discard the likely-partial first line when starting mid-file.
+		_, _ = r.ReadBytes('\n')
+	}
+	for {
+		line, rerr := r.ReadBytes('\n')
+		line = bytes.TrimSpace(line)
+		if len(line) > 0 {
+			var ev Event
+			if json.Unmarshal(line, &ev) == nil {
+				if len(buf) < n {
+					buf = append(buf, ev)
+				} else {
+					copy(buf, buf[1:])
+					buf[n-1] = ev
+				}
+			}
 		}
-		var ev Event
-		if json.Unmarshal(line, &ev) != nil {
-			continue
-		}
-		if len(buf) < n {
-			buf = append(buf, ev)
-		} else {
-			copy(buf, buf[1:])
-			buf[n-1] = ev
+		if rerr != nil {
+			break
 		}
 	}
 	return buf

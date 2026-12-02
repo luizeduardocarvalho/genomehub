@@ -50,9 +50,19 @@ func (c *Coordinator) seqs(assembly string) (map[string][]byte, error) {
 	return s, nil
 }
 
-// verify re-checks one MEM by exact byte comparison at the claimed coordinates.
-// This is what makes workers untrusted: a false claim fails here and is dropped.
-func verify(tseq, qseq map[string][]byte, m MEM) bool {
+// verify re-checks one MEM by exact byte comparison at the claimed coordinates,
+// enforcing job MinExact, QueryChrom (for tiled jobs), valid strand, and
+// overflow-safe bounds checks.
+func verify(tseq, qseq map[string][]byte, job Job, m MEM) bool {
+	if m.Strand != "+" && m.Strand != "-" {
+		return false
+	}
+	if job.QueryChrom != "" && m.QueryChrom != job.QueryChrom {
+		return false
+	}
+	if m.Length <= 0 || (job.MinExact > 0 && m.Length < job.MinExact) {
+		return false
+	}
 	t, ok := tseq[m.TargetChrom]
 	if !ok {
 		return false
@@ -61,9 +71,8 @@ func verify(tseq, qseq map[string][]byte, m MEM) bool {
 	if !ok {
 		return false
 	}
-	if m.Length <= 0 ||
-		m.TargetStart < 0 || m.TargetStart+m.Length > len(t) ||
-		m.QueryStart < 0 || m.QueryStart+m.Length > len(q) {
+	if m.TargetStart < 0 || m.TargetStart > len(t) || m.Length > len(t)-m.TargetStart ||
+		m.QueryStart < 0 || m.QueryStart > len(q) || m.Length > len(q)-m.QueryStart {
 		return false
 	}
 	tg := t[m.TargetStart : m.TargetStart+m.Length]
@@ -106,13 +115,18 @@ func (c *Coordinator) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
 
+	const (
+		maxJobControlBody = 1 << 20  // 1 MiB for enqueue/claim/heartbeat
+		maxJobSubmitBody  = 32 << 20 // 32 MiB for MEM submissions
+	)
+
 	mux.HandleFunc("POST /jobs/enqueue", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Target, Query, Preset string
 			MinExact              int  `json:"min_exact"`
 			Tile                  bool `json:"tile"`
 		}
-		if json.NewDecoder(r.Body).Decode(&req) != nil || req.Target == "" || req.Query == "" {
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJobControlBody)).Decode(&req) != nil || req.Target == "" || req.Query == "" {
 			http.Error(w, "bad enqueue", http.StatusBadRequest)
 			return
 		}
@@ -137,17 +151,19 @@ func (c *Coordinator) Handler() http.Handler {
 			sort.Strings(chroms)
 			created := make([]Job, 0, len(chroms))
 			for _, ch := range chroms {
-				created = append(created, *c.q.Enqueue(req.Target, req.Query, ch, req.Preset, req.MinExact))
+				created = append(created, c.q.Enqueue(req.Target, req.Query, ch, req.Preset, req.MinExact))
 			}
 			writeJSON(w, created)
 			return
 		}
-		writeJSON(w, []Job{*c.q.Enqueue(req.Target, req.Query, "", req.Preset, req.MinExact)})
+		writeJSON(w, []Job{c.q.Enqueue(req.Target, req.Query, "", req.Preset, req.MinExact)})
 	})
 
 	mux.HandleFunc("POST /jobs/claim", func(w http.ResponseWriter, r *http.Request) {
-		var req struct{ Worker string }
-		if json.NewDecoder(r.Body).Decode(&req) != nil || req.Worker == "" {
+		var req struct {
+			Worker string `json:"worker"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJobControlBody)).Decode(&req) != nil || req.Worker == "" {
 			http.Error(w, "bad claim", http.StatusBadRequest)
 			return
 		}
@@ -160,8 +176,11 @@ func (c *Coordinator) Handler() http.Handler {
 	})
 
 	mux.HandleFunc("POST /jobs/heartbeat", func(w http.ResponseWriter, r *http.Request) {
-		var req struct{ JobID, Worker string }
-		if json.NewDecoder(r.Body).Decode(&req) != nil {
+		var req struct {
+			JobID  string `json:"job_id"`
+			Worker string `json:"worker"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJobControlBody)).Decode(&req) != nil {
 			http.Error(w, "bad heartbeat", http.StatusBadRequest)
 			return
 		}
@@ -178,13 +197,18 @@ func (c *Coordinator) Handler() http.Handler {
 			Worker string `json:"worker"`
 			MEMs   []MEM  `json:"mems"`
 		}
-		if json.NewDecoder(r.Body).Decode(&req) != nil {
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJobSubmitBody)).Decode(&req) != nil {
 			http.Error(w, "bad submit", http.StatusBadRequest)
 			return
 		}
-		job, ok := c.q.Get(req.JobID)
-		if !ok {
+		if _, ok := c.q.Get(req.JobID); !ok {
 			http.Error(w, "unknown job", http.StatusNotFound)
+			return
+		}
+		// Verify job ownership BEFORE reconstructing genomes or checking MEMs.
+		job, ok := c.q.IsClaimedBy(req.JobID, req.Worker)
+		if !ok {
+			http.Error(w, "not your job", http.StatusConflict)
 			return
 		}
 		tseq, err := c.seqs(job.Target)
@@ -198,9 +222,14 @@ func (c *Coordinator) Handler() http.Handler {
 			return
 		}
 
+		seen := make(map[MEM]struct{}, len(req.MEMs))
 		valid := make([]MEM, 0, len(req.MEMs))
 		for _, m := range req.MEMs {
-			if verify(tseq, qseq, m) {
+			if _, dup := seen[m]; dup {
+				continue
+			}
+			if verify(tseq, qseq, job, m) {
+				seen[m] = struct{}{}
 				valid = append(valid, m)
 			}
 		}

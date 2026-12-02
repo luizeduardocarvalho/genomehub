@@ -202,13 +202,15 @@ func signBody(op string, b *announceBody, sg *sign.Signer) {
 	b.Signature = hex.EncodeToString(sg.Sign(msg))
 }
 
+var trackerHTTP = &http.Client{Timeout: 10 * time.Second}
+
 // trackerPost POSTs a JSON body and treats any non-2xx as an error.
 func trackerPost(base, path string, body announceBody) error {
 	data, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
-	resp, err := http.Post(base+path, "application/json", bytes.NewReader(data))
+	resp, err := trackerHTTP.Post(base+path, "application/json", bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
