@@ -18,12 +18,10 @@ pause/resume/progress fall out for free).
 
 ## Backlog (ordered)
 
-### 0. Quick fix — interrupted downloads should show as partial
-- `download` writes the manifest cache only *after* `fetchAll` completes, so an
-  interrupted download leaves partial segments but **no manifest** → shows as
-  nothing instead of partial.
-- Move `saveManifestCache` to right after the manifest is fetched (before
-  `fetchAll`). One-line move; makes the most common real partial render.
+### 0. Quick fix — interrupted downloads should show as partial — DONE
+- `saveManifestCache` (and `saveDeltaRecipeCache`) now run immediately after
+  manifest/recipe verification and *before* `fetchAll`, so an interrupted CLI
+  download is immediately visible as partial in `info` and `dash`.
 
 ### 1. Discovery / Search tab (read-only) — DONE
 - `GET /registry` (httpapi): cheap genome summaries (assembly, organism, version,

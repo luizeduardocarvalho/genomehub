@@ -208,6 +208,19 @@ func saveManifestSig(assembly string, sig []byte) {
 	_ = os.WriteFile(filepath.Join(dir, assembly+".manifest.json.sig"), sig, 0o644)
 }
 
+// saveDeltaRecipeCache writes a fetched delta recipe to the manifest cache dir
+// so an interrupted download is immediately visible as partial in info/dash.
+func saveDeltaRecipeCache(assembly string, body []byte) {
+	if !isSafeCacheName(assembly) {
+		return
+	}
+	dir := manifestCacheDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return
+	}
+	_ = os.WriteFile(filepath.Join(dir, assembly+".deltarecipe.json"), body, 0o644)
+}
+
 // saveManifestCache writes a fetched manifest to the manifest cache dir so a
 // co-located node can serve it and report seeding coverage. Best-effort: a
 // failure here never fails the download.
@@ -300,12 +313,14 @@ func (d *downloader) fromDeltaRecipe(assembly string, recipeJSON []byte) ([]fast
 		return nil, fmt.Errorf("delta recipe assembly %q does not match requested %q", r.Assembly, assembly)
 	}
 	fmt.Fprintf(os.Stderr, "%s delta: %d chunks (%d bytes)\n", r.Assembly, len(r.Chunks), r.TotalSize)
+	// Persist the recipe before fetching chunks so interrupted downloads show as partial.
+	saveDeltaRecipeCache(assembly, recipeJSON)
 
 	hashes := make([]string, len(r.Chunks))
 	for i, c := range r.Chunks {
 		hashes[i] = c.Hash
 	}
-	if err := d.fetchAll(hashes); err != nil {
+	if err := d.fetchAll(assembly+" delta", hashes); err != nil {
 		return nil, err
 	}
 
@@ -378,6 +393,11 @@ func (d *downloader) fromManifest(assembly string) ([]fasta.Chromosome, error) {
 		return nil, fmt.Errorf("manifest assembly %q does not match requested %q", m.Assembly, assembly)
 	}
 
+	// Persist the manifest right after verification (before fetchAll) so an
+	// interrupted download already shows up as partial in `info` and `dash`,
+	// and a co-located node can attribute segments immediately.
+	saveManifestCache(assembly, body)
+
 	// Fetch every needed segment concurrently (across peers), then assemble in
 	// order from the local store.
 	var allHashes []string
@@ -386,13 +406,9 @@ func (d *downloader) fromManifest(assembly string) ([]fasta.Chromosome, error) {
 			allHashes = append(allHashes, seg.Hash)
 		}
 	}
-	if err := d.fetchAll(allHashes); err != nil {
+	if err := d.fetchAll(assembly, allHashes); err != nil {
 		return nil, err
 	}
-
-	// Persist the manifest beside the store so a node serving this box can name
-	// the genome it now holds segments for (seeding coverage + attribution).
-	saveManifestCache(assembly, body)
 
 	const maxPreallocBytes = 16 << 20
 	var chroms []fasta.Chromosome
@@ -417,10 +433,63 @@ func (d *downloader) fromManifest(assembly string) ([]fasta.Chromosome, error) {
 	return chroms, nil
 }
 
+func isStderrTTY() bool {
+	fi, err := os.Stderr.Stat()
+	return err == nil && (fi.Mode()&os.ModeCharDevice) != 0
+}
+
+func formatETA(d time.Duration) string {
+	if d <= 0 {
+		return "0s"
+	}
+	if d < time.Minute {
+		return fmt.Sprintf("%ds", max(1, int(d.Seconds())))
+	}
+	m := int(d.Minutes())
+	s := int(d.Seconds()) % 60
+	if m < 60 {
+		return fmt.Sprintf("%dm%02ds", m, s)
+	}
+	return fmt.Sprintf("%dh%02dm", m/60, m%60)
+}
+
+func formatProgressLine(label string, done, total int64, wireBytes, peers, origin int64, elapsed time.Duration) string {
+	const width = 20
+	pct := 0
+	filled := 0
+	if total > 0 {
+		pct = int(done * 100 / total)
+		if pct > 100 {
+			pct = 100
+		}
+		filled = int(done * width / total)
+		if filled > width {
+			filled = width
+		}
+	}
+	bar := strings.Repeat("█", filled) + strings.Repeat("░", width-filled)
+
+	var parts []string
+	parts = append(parts, fmt.Sprintf("%s [%s] %d/%d (%d%%)", label, bar, done, total, pct))
+	if elapsed > 100*time.Millisecond && wireBytes > 0 {
+		bps := float64(wireBytes) / elapsed.Seconds()
+		parts = append(parts, fmtBytes(int64(bps))+"/s")
+	}
+	if done > 0 && done < total && elapsed > 200*time.Millisecond {
+		rem := time.Duration(float64(elapsed) * float64(total-done) / float64(done))
+		parts = append(parts, "ETA "+formatETA(rem))
+	}
+	if peers+origin > 0 && peers > 0 {
+		peerPct := int(peers * 100 / (peers + origin))
+		parts = append(parts, fmt.Sprintf("peers %d%%", peerPct))
+	}
+	return strings.Join(parts, " · ")
+}
+
 // fetchAll ensures every (deduplicated) hash is present locally, fetching missing
 // ones through a bounded worker pool so different segments stream from different
 // peers at once. Returns the first error encountered.
-func (d *downloader) fetchAll(hashes []string) error {
+func (d *downloader) fetchAll(label string, hashes []string) error {
 	seen := map[string]struct{}{}
 	var work []string
 	for _, h := range hashes {
@@ -429,6 +498,9 @@ func (d *downloader) fetchAll(hashes []string) error {
 		}
 		seen[h] = struct{}{}
 		work = append(work, h)
+	}
+	if len(work) == 0 {
+		return nil
 	}
 
 	n := d.parallel
@@ -440,6 +512,50 @@ func (d *downloader) fetchAll(hashes []string) error {
 	var once sync.Once
 	var firstErr error
 	var failed atomic.Bool
+	var done atomic.Int64
+
+	total := int64(len(work))
+	start := time.Now()
+	startWire := d.wire.Load()
+	startPeers := d.fromPeer.Load()
+	startOrig := d.fromOrigin.Load()
+
+	// Live single-line progress bar when stderr is an interactive terminal.
+	var progStop chan struct{}
+	var progDone chan struct{}
+	if isStderrTTY() {
+		progStop = make(chan struct{})
+		progDone = make(chan struct{})
+		render := func(final bool) {
+			line := formatProgressLine(
+				label,
+				done.Load(), total,
+				d.wire.Load()-startWire,
+				d.fromPeer.Load()-startPeers,
+				d.fromOrigin.Load()-startOrig,
+				time.Since(start),
+			)
+			if final {
+				fmt.Fprintf(os.Stderr, "\r%-80s\n", line)
+			} else {
+				fmt.Fprintf(os.Stderr, "\r%-80s", line)
+			}
+		}
+		go func() {
+			defer close(progDone)
+			t := time.NewTicker(120 * time.Millisecond)
+			defer t.Stop()
+			for {
+				select {
+				case <-progStop:
+					render(true)
+					return
+				case <-t.C:
+					render(false)
+				}
+			}
+		}()
+	}
 
 	for _, h := range work {
 		if failed.Load() {
@@ -456,10 +572,16 @@ func (d *downloader) fetchAll(hashes []string) error {
 			if _, err := d.ensureSegment(h); err != nil {
 				failed.Store(true)
 				once.Do(func() { firstErr = err })
+				return
 			}
+			done.Add(1)
 		}(h)
 	}
 	wg.Wait()
+	if progStop != nil {
+		close(progStop)
+		<-progDone
+	}
 	return firstErr
 }
 
