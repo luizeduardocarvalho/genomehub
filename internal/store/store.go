@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/dgraph-io/badger/v4"
@@ -83,6 +84,12 @@ func (s *Store) Get(hash string) ([]byte, error) {
 	return val, err
 }
 
+// isSegmentKey filters out prefixed metadata keys (e.g. seg:/ref: from internal/index)
+// when Store and Index share a BadgerDB instance.
+func isSegmentKey(k string) bool {
+	return !strings.Contains(k, ":")
+}
+
 // ListHashes returns the hex hash of every segment held in the store. It iterates
 // keys only (values not fetched), so it is cheap relative to the data size.
 func (s *Store) ListHashes() ([]string, error) {
@@ -93,7 +100,10 @@ func (s *Store) ListHashes() ([]string, error) {
 		it := txn.NewIterator(opts)
 		defer it.Close()
 		for it.Rewind(); it.Valid(); it.Next() {
-			hashes = append(hashes, string(it.Item().KeyCopy(nil)))
+			k := string(it.Item().KeyCopy(nil))
+			if isSegmentKey(k) {
+				hashes = append(hashes, k)
+			}
 		}
 		return nil
 	})
@@ -149,7 +159,10 @@ func (s *Store) SetCacheLimit(maxBytes int64) error {
 		defer it.Close()
 		for it.Rewind(); it.Valid(); it.Next() {
 			item := it.Item()
-			toEvict = append(toEvict, c.add(string(item.KeyCopy(nil)), item.ValueSize())...)
+			k := string(item.KeyCopy(nil))
+			if isSegmentKey(k) {
+				toEvict = append(toEvict, c.add(k, item.ValueSize())...)
+			}
 		}
 		return nil
 	})

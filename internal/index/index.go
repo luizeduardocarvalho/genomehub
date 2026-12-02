@@ -13,9 +13,11 @@ package index
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/luizeduardocarvalho/genomehub/internal/manifest"
@@ -29,6 +31,7 @@ const (
 
 // Index wraps a BadgerDB instance and provides reference-counted segment tracking.
 type Index struct {
+	mu    sync.Mutex // serializes Put/Delete/Rebuild to avoid BadgerDB SSI phantom-write races
 	db    *badger.DB
 	owned bool // true = we opened db, we must close it
 }
@@ -56,28 +59,51 @@ func (idx *Index) Close() error {
 	return nil
 }
 
+func normHash(h string) string { return strings.TrimPrefix(h, "blake3:") }
+
 // Put records that genomeID references the segment identified by hash.
 // Idempotent: calling with the same (hash, genomeID) pair has no effect.
 func (idx *Index) Put(hash string, length int, genomeID string) error {
+	hash = normHash(hash)
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	return idx.putLocked(hash, length, genomeID)
+}
+
+func (idx *Index) putLocked(hash string, length int, genomeID string) error {
 	segKey := []byte(segPrefix + hash)
 	refKey := []byte(refPrefix + hash + ":" + genomeID)
-	return idx.db.Update(func(txn *badger.Txn) error {
-		if _, err := txn.Get(segKey); err == badger.ErrKeyNotFound {
-			val := make([]byte, 8)
-			binary.LittleEndian.PutUint64(val, uint64(length))
-			if err := txn.Set(segKey, val); err != nil {
-				return err
+	var err error
+	for attempt := 0; attempt < 8; attempt++ {
+		err = idx.db.Update(func(txn *badger.Txn) error {
+			if _, gerr := txn.Get(segKey); gerr == badger.ErrKeyNotFound {
+				val := make([]byte, 8)
+				binary.LittleEndian.PutUint64(val, uint64(length))
+				if serr := txn.Set(segKey, val); serr != nil {
+					return serr
+				}
+			} else if gerr != nil {
+				return gerr
 			}
-		} else if err != nil {
-			return err
+			return txn.Set(refKey, []byte{})
+		})
+		if !errors.Is(err, badger.ErrConflict) {
+			break
 		}
-		return txn.Set(refKey, []byte{})
-	})
+	}
+	return err
 }
 
 // Delete removes the reference from genomeID to hash.
 // If no references remain after deletion, the seg: entry is also removed.
 func (idx *Index) Delete(hash, genomeID string) error {
+	hash = normHash(hash)
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	return idx.deleteLocked(hash, genomeID)
+}
+
+func (idx *Index) deleteLocked(hash, genomeID string) error {
 	refKey := []byte(refPrefix + hash + ":" + genomeID)
 	return idx.db.Update(func(txn *badger.Txn) error {
 		if err := txn.Delete(refKey); err != nil && err != badger.ErrKeyNotFound {
@@ -99,6 +125,7 @@ func (idx *Index) Delete(hash, genomeID string) error {
 
 // RefCount returns how many genomes reference hash.
 func (idx *Index) RefCount(hash string) (int, error) {
+	hash = normHash(hash)
 	prefix := []byte(refPrefix + hash + ":")
 	count := 0
 	err := idx.db.View(func(txn *badger.Txn) error {
@@ -116,6 +143,7 @@ func (idx *Index) RefCount(hash string) (int, error) {
 
 // ReferencedBy returns the genome IDs that reference hash, sorted.
 func (idx *Index) ReferencedBy(hash string) ([]string, error) {
+	hash = normHash(hash)
 	prefixStr := refPrefix + hash + ":"
 	prefix := []byte(prefixStr)
 	var genomes []string
@@ -177,61 +205,56 @@ type Stats struct {
 
 // Summary computes aggregate deduplication stats across all indexed genomes.
 // It performs two passes over the index: one over ref: keys (in memory),
-// one over seg: keys.
+// Summary scans both ref: and seg: inside a single read snapshot so concurrent
+// updates cannot produce inconsistent reference counts.
 func (idx *Index) Summary() (Stats, error) {
-	// Pass 1: build hash → []genomeID map from all ref: entries.
-	hashRefs := map[string][]string{}
+	var stats Stats
 	err := idx.db.View(func(txn *badger.Txn) error {
-		prefix := []byte(refPrefix)
-		opts := badger.DefaultIteratorOptions
-		opts.PrefetchValues = false
-		it := txn.NewIterator(opts)
-		defer it.Close()
-		for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
+		// Pass 1: build hash → []genomeID map from all ref: entries.
+		hashRefs := map[string][]string{}
+		refPref := []byte(refPrefix)
+		refOpts := badger.DefaultIteratorOptions
+		refOpts.PrefetchValues = false
+		it := txn.NewIterator(refOpts)
+		for it.Seek(refPref); it.ValidForPrefix(refPref); it.Next() {
 			rest := string(it.Item().Key())[len(refPrefix):]
-			if len(rest) <= hashLen+1 {
+			if len(rest) <= hashLen+1 || rest[hashLen] != ':' {
 				continue
 			}
 			hash := rest[:hashLen]
 			genome := rest[hashLen+1:]
 			hashRefs[hash] = append(hashRefs[hash], genome)
 		}
-		return nil
-	})
-	if err != nil {
-		return Stats{}, err
-	}
+		it.Close()
 
-	// Derive genome list from ref data.
-	genomeSet := map[string]struct{}{}
-	for _, gs := range hashRefs {
-		for _, g := range gs {
-			genomeSet[g] = struct{}{}
+		// Derive genome list from ref data.
+		genomeSet := map[string]struct{}{}
+		for _, gs := range hashRefs {
+			for _, g := range gs {
+				genomeSet[g] = struct{}{}
+			}
 		}
-	}
-	genomes := make([]string, 0, len(genomeSet))
-	for g := range genomeSet {
-		genomes = append(genomes, g)
-	}
-	sort.Strings(genomes)
-	n := len(genomes)
+		genomes := make([]string, 0, len(genomeSet))
+		for g := range genomeSet {
+			genomes = append(genomes, g)
+		}
+		sort.Strings(genomes)
+		n := len(genomes)
 
-	stats := Stats{
-		Genomes:         genomes,
-		UniquePerGenome: make(map[string]int64, n),
-	}
-	for _, g := range genomes {
-		stats.UniquePerGenome[g] = 0
-	}
+		stats = Stats{
+			Genomes:         genomes,
+			UniquePerGenome: make(map[string]int64, n),
+		}
+		for _, g := range genomes {
+			stats.UniquePerGenome[g] = 0
+		}
 
-	// Pass 2: scan seg: entries, categorise by ref count.
-	err = idx.db.View(func(txn *badger.Txn) error {
-		prefix := []byte(segPrefix)
-		opts := badger.DefaultIteratorOptions
-		it := txn.NewIterator(opts)
-		defer it.Close()
-		for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
-			item := it.Item()
+		// Pass 2: scan seg: entries in the same snapshot, categorise by ref count.
+		segPref := []byte(segPrefix)
+		segIt := txn.NewIterator(badger.DefaultIteratorOptions)
+		defer segIt.Close()
+		for segIt.Seek(segPref); segIt.ValidForPrefix(segPref); segIt.Next() {
+			item := segIt.Item()
 			hash := string(item.Key())[len(segPrefix):]
 			var length int64
 			if err := item.Value(func(val []byte) error {
@@ -242,10 +265,13 @@ func (idx *Index) Summary() (Stats, error) {
 			}); err != nil {
 				return err
 			}
-			stats.TotalSegments++
-			stats.StoredBytes += length
 			refs := hashRefs[hash]
 			rc := len(refs)
+			if rc == 0 {
+				continue
+			}
+			stats.TotalSegments++
+			stats.StoredBytes += length
 			stats.NaiveBytes += length * int64(rc)
 			switch {
 			case n > 0 && rc == n:
@@ -266,9 +292,9 @@ func (idx *Index) Summary() (Stats, error) {
 // Segments with no remaining references also have their seg: entry removed.
 // O(total ref: entries) — fine for hundreds of genomes.
 func (idx *Index) RemoveGenome(genomeID string) error {
-	suffix := ":" + genomeID
-	// Collect all ref: keys that end in ":{genomeID}".
-	var refKeys [][]byte
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	var hashes []string
 	err := idx.db.View(func(txn *badger.Txn) error {
 		prefix := []byte(refPrefix)
 		opts := badger.DefaultIteratorOptions
@@ -276,9 +302,12 @@ func (idx *Index) RemoveGenome(genomeID string) error {
 		it := txn.NewIterator(opts)
 		defer it.Close()
 		for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
-			key := string(it.Item().Key())
-			if strings.HasSuffix(key, suffix) {
-				refKeys = append(refKeys, append([]byte{}, it.Item().Key()...))
+			rest := string(it.Item().Key())[len(refPrefix):]
+			if len(rest) <= hashLen+1 || rest[hashLen] != ':' {
+				continue
+			}
+			if rest[hashLen+1:] == genomeID {
+				hashes = append(hashes, rest[:hashLen])
 			}
 		}
 		return nil
@@ -286,11 +315,8 @@ func (idx *Index) RemoveGenome(genomeID string) error {
 	if err != nil {
 		return err
 	}
-	// Delete each ref: key; if hash has no remaining refs, remove seg: too.
-	for _, refKey := range refKeys {
-		rest := string(refKey)[len(refPrefix):]
-		hash := rest[:hashLen]
-		if err := idx.Delete(hash, genomeID); err != nil {
+	for _, hash := range hashes {
+		if err := idx.deleteLocked(hash, genomeID); err != nil {
 			return err
 		}
 	}
@@ -298,12 +324,14 @@ func (idx *Index) RemoveGenome(genomeID string) error {
 }
 
 // Rebuild drops all index entries and reconstructs them from the given manifest files.
-// Genome IDs are taken from manifest.Assembly; falls back to the file path.
-// Safe to run at any time — acts as both a repair tool and a consistency check.
+// All manifests are read and validated before dropping existing index keys so a
+// missing or malformed file never leaves the index wiped.
 func (idx *Index) Rebuild(manifestPaths []string) error {
-	if err := idx.dropIndexKeys(); err != nil {
-		return fmt.Errorf("drop index: %w", err)
+	type parsed struct {
+		genomeID string
+		m        *manifest.Manifest
 	}
+	loaded := make([]parsed, 0, len(manifestPaths))
 	for _, path := range manifestPaths {
 		m, err := manifest.Read(path)
 		if err != nil {
@@ -313,11 +341,20 @@ func (idx *Index) Rebuild(manifestPaths []string) error {
 		if genomeID == "" {
 			genomeID = path
 		}
-		for _, chrom := range m.Chromosomes {
+		loaded = append(loaded, parsed{genomeID: genomeID, m: m})
+	}
+
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	if err := idx.dropIndexKeys(); err != nil {
+		return fmt.Errorf("drop index: %w", err)
+	}
+	for _, p := range loaded {
+		for _, chrom := range p.m.Chromosomes {
 			for _, seg := range chrom.Segments {
-				hash := strings.TrimPrefix(seg.Hash, "blake3:")
-				if err := idx.Put(hash, seg.Length, genomeID); err != nil {
-					return fmt.Errorf("index %s/%s: %w", genomeID, hash, err)
+				hash := normHash(seg.Hash)
+				if err := idx.putLocked(hash, seg.Length, p.genomeID); err != nil {
+					return fmt.Errorf("index %s/%s: %w", p.genomeID, hash, err)
 				}
 			}
 		}

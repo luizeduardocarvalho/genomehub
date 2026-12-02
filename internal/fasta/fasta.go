@@ -2,7 +2,9 @@ package fasta
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 )
@@ -21,29 +23,41 @@ func Read(path string) ([]Chromosome, error) {
 
 	var chroms []Chromosome
 	var current *Chromosome
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
+	r := bufio.NewReaderSize(f, 1024*1024)
 
-	for scanner.Scan() {
-		line := scanner.Text()
-		if strings.HasPrefix(line, ">") {
-			if current != nil {
-				chroms = append(chroms, *current)
+	for {
+		line, rerr := r.ReadBytes('\n')
+		if len(line) > 0 {
+			line = bytes.TrimRight(line, "\r\n ")
+			if len(line) > 0 && line[0] == '>' {
+				if current != nil {
+					chroms = append(chroms, *current)
+				}
+				name := strings.TrimPrefix(string(line), ">")
+				if i := strings.IndexAny(name, " \t"); i != -1 {
+					name = name[:i]
+				}
+				current = &Chromosome{Name: name}
+			} else if current != nil {
+				for _, b := range line {
+					if b >= 'a' && b <= 'z' {
+						b -= 'a' - 'A'
+					}
+					current.Sequence = append(current.Sequence, b)
+				}
 			}
-			name := strings.TrimPrefix(line, ">")
-			if i := strings.IndexAny(name, " \t"); i != -1 {
-				name = name[:i]
-			}
-			current = &Chromosome{Name: name}
-		} else if current != nil {
-			seq := strings.ToUpper(strings.TrimRight(line, "\r\n "))
-			current.Sequence = append(current.Sequence, []byte(seq)...)
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			return nil, rerr
 		}
 	}
 	if current != nil {
 		chroms = append(chroms, *current)
 	}
-	return chroms, scanner.Err()
+	return chroms, nil
 }
 
 func Write(path string, chroms []Chromosome) error {

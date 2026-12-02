@@ -232,9 +232,30 @@ func (f *Finder) FindMEMs(minLen int) []aligner.ExactMatch {
 	type cand struct{ tp, qp, l int }
 	var cands []cand
 
+	emitMaximal := func(lo, hi, j, r int) {
+		if r < minLen {
+			return
+		}
+		for row := lo; row < hi; row++ {
+			tp := int(f.idx.sa[row])
+			if tp < 0 || tp+r > tLen {
+				continue
+			}
+			// Left-maximality: the character immediately to the left must differ.
+			if j > 0 && tp > 0 && f.text[tp-1] == f.text[qOff+j-1] {
+				continue
+			}
+			// Right-maximality: the character immediately to the right must differ.
+			if j+r < qLen && tp+r < tLen && f.text[tp+r] == f.text[qOff+j+r] {
+				continue
+			}
+			cands = append(cands, cand{tp, j, r})
+		}
+	}
+
 	for j := 0; j < qLen; j++ {
-		var bestLo, bestHi int
-		lce := 0
+		var prevLo, prevHi int
+		prevLen := 0
 
 		for r := 1; j+r <= qLen; r++ {
 			last := f.text[qOff+j+r-1]
@@ -243,32 +264,22 @@ func (f *Finder) FindMEMs(minLen int) []aligner.ExactMatch {
 			}
 
 			slo, shi := f.idx.backwardSearch(f.text[qOff+j : qOff+j+r])
-			if slo >= shi {
-				break
-			}
-			// O(log n): stop if no target-side hits remain in this SA range.
-			if !f.hasTargetHit(slo, shi) {
+			if slo >= shi || !f.hasTargetHit(slo, shi) {
 				break
 			}
 
-			bestLo, bestHi = slo, shi
-			lce = r
+			// Whenever the SA interval narrows at length r, target hits that
+			// dropped out were right-maximal at length r-1; check and emit them
+			// before losing them to a longer match.
+			if prevLen >= minLen && (shi-slo) < (prevHi-prevLo) {
+				emitMaximal(prevLo, prevHi, j, prevLen)
+			}
+			prevLo, prevHi = slo, shi
+			prevLen = r
 		}
 
-		if lce < minLen {
-			continue
-		}
-
-		for row := bestLo; row < bestHi; row++ {
-			tp := int(f.idx.sa[row])
-			if tp < 0 || tp+lce > tLen {
-				continue
-			}
-			// Left-maximality: the character immediately to the left must differ.
-			if j > 0 && tp > 0 && f.text[tp-1] == f.text[qOff+j-1] {
-				continue
-			}
-			cands = append(cands, cand{tp, j, lce})
+		if prevLen >= minLen {
+			emitMaximal(prevLo, prevHi, j, prevLen)
 		}
 	}
 
