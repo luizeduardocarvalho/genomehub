@@ -447,8 +447,14 @@ func (srv *server) trackerPeers(hash string) []string {
 	if err := getRemoteJSON(srv.trackerURL+"/peers/"+hash, &resp); err != nil {
 		return nil
 	}
+	peers := resp.Peers[:0]
+	for _, p := range resp.Peers {
+		if isSafePeerURL(p) {
+			peers = append(peers, p)
+		}
+	}
 	// The tracker returns peers sorted; shuffle so load spreads across holders
 	// instead of always hitting the same (e.g. origin) first.
-	rand.Shuffle(len(resp.Peers), func(i, j int) { resp.Peers[i], resp.Peers[j] = resp.Peers[j], resp.Peers[i] })
-	return resp.Peers
+	rand.Shuffle(len(peers), func(i, j int) { peers[i], peers[j] = peers[j], peers[i] })
+	return peers
 }

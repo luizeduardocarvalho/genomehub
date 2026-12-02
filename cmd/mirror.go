@@ -219,7 +219,14 @@ func mirrorSig(signer *sign.Signer, manifestPath string, raw []byte) ([]byte, bo
 }
 
 func writeMirror(outDir, key string, data []byte) error {
-	p := filepath.Join(outDir, filepath.FromSlash(key))
+	if key == "" || strings.HasPrefix(key, "/") || strings.ContainsAny(key, "\\\x00") {
+		return fmt.Errorf("invalid mirror key %q", key)
+	}
+	cleanRoot := filepath.Clean(outDir)
+	p := filepath.Clean(filepath.Join(cleanRoot, filepath.FromSlash(key)))
+	if !strings.HasPrefix(p, cleanRoot+string(os.PathSeparator)) {
+		return fmt.Errorf("mirror key %q escapes output directory", key)
+	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}

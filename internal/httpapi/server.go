@@ -7,10 +7,13 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -667,6 +670,9 @@ func (srv *server) trackManifest(assembly string) (int, error) {
 // from upstream) and receiveManifest (push from a publisher). Caller ensures
 // manifestDir is configured.
 func (srv *server) installManifest(m *manifest.Manifest) (string, error) {
+	if !safeName(m.Assembly) {
+		return "", fmt.Errorf("invalid assembly name %q", m.Assembly)
+	}
 	if err := os.MkdirAll(srv.manifestDir, 0o755); err != nil {
 		return "", err
 	}
@@ -752,6 +758,9 @@ func isGHD1(b []byte) bool {
 // registry, persists it to manifestDir, splices it into the catalog, and
 // returns the reference assembly name. Idempotent — safe to call on re-download.
 func (srv *server) trackDelta(assembly string) (string, error) {
+	if !safeName(assembly) {
+		return "", fmt.Errorf("invalid assembly name %q", assembly)
+	}
 	if srv.registryURL == "" {
 		return "", fmt.Errorf("no upstream registry configured")
 	}
@@ -995,7 +1004,7 @@ func (srv *server) registryBases() []string {
 		}
 		if getRemoteJSON(srv.trackerURL+"/nodes", &nodes) == nil {
 			for _, n := range nodes {
-				if n.Online {
+				if n.Online && isSafePeerURL(n.Address) {
 					addBase(n.Address)
 				}
 			}
@@ -1133,9 +1142,71 @@ func writeJSON(w http.ResponseWriter, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
+// isSafePeerURL checks that a tracker-advertised peer URL uses http/https, has
+// no userinfo/query/fragment/path-traversal, and does not directly name a
+// link-local/cloud-metadata or unspecified IP.
+func isSafePeerURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	if u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	if strings.Contains(u.Path, "..") {
+		return false
+	}
+	host := u.Hostname()
+	if host == "" {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil && isBlockedSSRFIP(ip) {
+		return false
+	}
+	return true
+}
+
+func isBlockedSSRFIP(ip net.IP) bool {
+	return ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified()
+}
+
+// safePeerTransport blocks outbound connections to link-local/cloud-metadata
+// IPs (e.g. 169.254.169.254) even via DNS resolution, while allowing normal
+// public, LAN, and localhost peers used in swarms and tests.
+func safePeerDialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	for _, ip := range ips {
+		if isBlockedSSRFIP(ip.IP) {
+			return nil, fmt.Errorf("blocked peer IP %s", ip.IP)
+		}
+	}
+	d := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	return d.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+}
+
 // httpClient bounds every outbound call (registry pulls, manifest + segment
-// fetches) so one slow or dead peer can't stall discover/download.
-var httpClient = &http.Client{Timeout: 30 * time.Second}
+// fetches) so one slow or dead peer can't stall discover/download, and blocks
+// redirects and link-local/metadata SSRF targets.
+var httpClient = &http.Client{
+	Timeout: 30 * time.Second,
+	Transport: &http.Transport{
+		Proxy:       http.ProxyFromEnvironment,
+		DialContext: safePeerDialContext,
+	},
+	CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
 
 // getRemoteJSON GETs url and decodes JSON into v. Used by discover to pull the
 // upstream registry and remote manifests.

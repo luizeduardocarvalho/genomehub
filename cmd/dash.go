@@ -47,6 +47,7 @@ func init() {
 
 func runDash(_ *cobra.Command, _ []string) error {
 	base := strings.TrimRight(dashServer, "/")
+	allowAuthFor(base)
 	id := dashID
 	if id == "" {
 		id = base

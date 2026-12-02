@@ -126,8 +126,12 @@ func (srv *server) unseed(assembly string) bool {
 	srv.catalog.Store(next)
 
 	// Only remove files we own (tracked under manifestDir); never delete origin files.
-	if srv.manifestDir != "" && strings.HasPrefix(filepath.Clean(path), filepath.Clean(srv.manifestDir)) {
-		os.Remove(path)
+	if srv.manifestDir != "" {
+		cleanDir := filepath.Clean(srv.manifestDir)
+		cleanPath := filepath.Clean(path)
+		if strings.HasPrefix(cleanPath, cleanDir+string(os.PathSeparator)) {
+			os.Remove(cleanPath)
+		}
 	}
 
 	srv.mu.Lock()

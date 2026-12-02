@@ -4,8 +4,11 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -27,21 +30,60 @@ var insecureTLS bool
 // it is the token sent. Empty means auth disabled.
 var authToken string
 
-// bearerTransport attaches the configured token to outbound cmdHTTP requests so
-// dash/control/work calls to /actions/* authenticate without per-call wiring.
-// It delegates to its wrapped RoundTripper, so the --insecure patch on the
-// default transport still applies.
+// bearerTransport attaches the configured token ONLY to outbound cmdHTTP
+// requests whose scheme+host has been explicitly registered via allowAuthFor.
+// This prevents a saved control-plane token from leaking to third-party
+// trackers, coordinators, or peer nodes.
 type bearerTransport struct {
-	rt    http.RoundTripper
-	token string
+	rt      http.RoundTripper
+	token   string
+	mu      sync.RWMutex
+	allowed map[string]struct{}
+}
+
+func normalizeOrigin(rawURL string) (string, bool) {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "", false
+	}
+	return strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host), true
+}
+
+func (b *bearerTransport) allow(baseURL string) {
+	if origin, ok := normalizeOrigin(baseURL); ok {
+		b.mu.Lock()
+		if b.allowed == nil {
+			b.allowed = map[string]struct{}{}
+		}
+		b.allowed[origin] = struct{}{}
+		b.mu.Unlock()
+	}
+}
+
+func (b *bearerTransport) isAllowed(u *url.URL) bool {
+	if u == nil {
+		return false
+	}
+	origin := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host)
+	b.mu.RLock()
+	_, ok := b.allowed[origin]
+	b.mu.RUnlock()
+	return ok
 }
 
 func (b *bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	if r.Header.Get("Authorization") == "" {
+	if r.Header.Get("Authorization") == "" && b.isAllowed(r.URL) {
 		r = r.Clone(r.Context())
 		r.Header.Set("Authorization", "Bearer "+b.token)
 	}
 	return b.rt.RoundTrip(r)
+}
+
+// allowAuthFor permits cmdHTTP to send authToken to baseURL's origin.
+func allowAuthFor(baseURL string) {
+	if bt, ok := cmdHTTP.Transport.(*bearerTransport); ok {
+		bt.allow(baseURL)
+	}
 }
 
 var rootCmd = &cobra.Command{
