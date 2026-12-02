@@ -3,9 +3,11 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/luizeduardocarvalho/genomehub/internal/sign"
+	"github.com/luizeduardocarvalho/genomehub/internal/store"
 )
 
 func TestWriteMirrorKeyLayout(t *testing.T) {
@@ -47,5 +49,34 @@ func TestMirrorSig(t *testing.T) {
 	os.WriteFile(mpath+".sig", []byte("existing"), 0o644)
 	if got, ok := mirrorSig(nil, mpath, raw); !ok || string(got) != "existing" {
 		t.Fatalf("should copy existing .sig, got %q ok=%v", got, ok)
+	}
+}
+
+func TestMirrorEmptyCatalogWritesJSONArray(t *testing.T) {
+	prevStore, prevCat, prevOut, prevKey := storeDir, mirrorCatalog, mirrorOut, mirrorSignKey
+	t.Cleanup(func() {
+		storeDir, mirrorCatalog, mirrorOut, mirrorSignKey = prevStore, prevCat, prevOut, prevKey
+	})
+
+	storeDir = filepath.Join(t.TempDir(), "segments")
+	s, err := store.Open(storeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	mirrorCatalog = t.TempDir()
+	mirrorOut = t.TempDir()
+	mirrorSignKey = ""
+
+	if err := runMirror(nil, nil); err != nil {
+		t.Fatalf("runMirror on empty catalog: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(mirrorOut, "registry.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(raw)) != "[]" {
+		t.Fatalf("empty registry.json = %s, want []", raw)
 	}
 }
