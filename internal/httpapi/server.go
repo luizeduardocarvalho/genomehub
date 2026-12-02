@@ -92,6 +92,7 @@ func ScanCatalog(dir string) (*Catalog, error) {
 type Seeding struct {
 	Assembly string `json:"assembly"`
 	Organism string `json:"organism,omitempty"` // species, from the manifest
+	Version  int    `json:"version,omitempty"`  // local manifest version
 	Kind     string `json:"kind"`               // "manifest" | "delta"
 	Have     int    `json:"have"`
 	Total    int    `json:"total"`
@@ -148,9 +149,10 @@ type DiscoverEntry struct {
 	RegistryEntry
 	Have          int  `json:"have"`
 	Total         int  `json:"total"`
-	Local         bool `json:"local"`          // already in this node's catalog
-	Sources       int  `json:"sources"`        // how many nodes' registries list it (availability)
-	CoverageKnown bool `json:"coverage_known"` // false = too big to compute eagerly; fetch /coverage/{a} on demand
+	Local         bool `json:"local"`                   // already in this node's catalog
+	LocalVersion  int  `json:"local_version,omitempty"` // local manifest version when Local is true
+	Sources       int  `json:"sources"`                 // how many nodes' registries list it (availability)
+	CoverageKnown bool `json:"coverage_known"`          // false = too big to compute eagerly; fetch /coverage/{a} on demand
 }
 
 // maxEagerSegments bounds how big a genome's manifest may be before discover
@@ -623,7 +625,7 @@ func (srv *server) seeding(held map[string]struct{}) []Seeding {
 				have++
 			}
 		}
-		out = append(out, Seeding{Assembly: a, Organism: ss.organism, Kind: "manifest", Have: have, Total: ss.total})
+		out = append(out, Seeding{Assembly: a, Organism: ss.organism, Version: ss.version, Kind: "manifest", Have: have, Total: ss.total})
 	}
 	// Recipe-backed deltas: coverage = chunks held / total chunks.
 	// Raw delta blobs: file-served from disk, always Have=1/Total=1 once tracked.
@@ -1051,6 +1053,11 @@ func (srv *server) discover() []DiscoverEntry {
 	for a, e := range union {
 		local := cur.hasLocal(a)
 		entry := DiscoverEntry{RegistryEntry: e, Local: local, Sources: sources[a]}
+		if local {
+			if _, isMan := cur.Manifests[a]; isMan {
+				entry.LocalVersion = srv.segsFor(a).version
+			}
+		}
 		// Exact coverage for genomes we already hold (free) or small enough to
 		// fetch cheaply; defer the rest so a giant manifest never stalls a browse.
 		if local || e.Segments <= maxEagerSegments {
