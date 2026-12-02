@@ -1,15 +1,18 @@
 package store
 
 import (
+	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/zeebo/blake3"
 )
 
 type Store struct {
-	db    *badger.DB
-	cache *lruCache // nil = unbounded (origin); set via SetCacheLimit (cache node)
+	db      *badger.DB
+	cacheMu sync.Mutex // serializes BadgerDB writes/deletes with LRU index updates
+	cache   *lruCache  // nil = unbounded (origin); set via SetCacheLimit (cache node)
 }
 
 func Open(dir string) (*Store, error) {
@@ -33,20 +36,32 @@ func HashBytes(data []byte) string {
 func (s *Store) Put(data []byte) (string, error) {
 	hash := HashBytes(data)
 	key := []byte(hash)
-	err := s.db.Update(func(txn *badger.Txn) error {
-		_, err := txn.Get(key)
-		if err == nil {
-			return nil
+
+	s.cacheMu.Lock()
+	defer s.cacheMu.Unlock()
+
+	var err error
+	for attempt := 0; attempt < 8; attempt++ {
+		err = s.db.Update(func(txn *badger.Txn) error {
+			_, gerr := txn.Get(key)
+			if gerr == nil {
+				return nil
+			}
+			if gerr != badger.ErrKeyNotFound {
+				return gerr
+			}
+			return txn.Set(key, data)
+		})
+		if !errors.Is(err, badger.ErrConflict) {
+			break
 		}
-		if err != badger.ErrKeyNotFound {
-			return err
-		}
-		return txn.Set(key, data)
-	})
+	}
 	if err == nil && s.cache != nil {
 		// Record the new (or refreshed) key, then evict LRU keys until under cap.
-		for _, k := range s.cache.add(hash, int64(len(data))) {
-			_ = s.db.Update(func(txn *badger.Txn) error { return txn.Delete([]byte(k)) })
+		for _, ent := range s.cache.add(hash, int64(len(data))) {
+			if derr := s.db.Update(func(txn *badger.Txn) error { return txn.Delete([]byte(ent.key)) }); derr != nil {
+				s.cache.restore(ent)
+			}
 		}
 	}
 	return hash, err
@@ -103,6 +118,8 @@ func (s *Store) Has(hash string) (bool, error) {
 // must ensure no still-held genome references the hash (segments are shared, so
 // reference-counting is the caller's responsibility).
 func (s *Store) Delete(hash string) error {
+	s.cacheMu.Lock()
+	defer s.cacheMu.Unlock()
 	err := s.db.Update(func(txn *badger.Txn) error {
 		return txn.Delete([]byte(hash))
 	})
@@ -121,8 +138,10 @@ func (s *Store) SetCacheLimit(maxBytes int64) error {
 	if maxBytes <= 0 {
 		return nil
 	}
+	s.cacheMu.Lock()
+	defer s.cacheMu.Unlock()
 	c := newLRU(maxBytes)
-	var toEvict []string
+	var toEvict []lruEntry
 	err := s.db.View(func(txn *badger.Txn) error {
 		opts := badger.DefaultIteratorOptions
 		opts.PrefetchValues = false
@@ -138,8 +157,9 @@ func (s *Store) SetCacheLimit(maxBytes int64) error {
 		return err
 	}
 	s.cache = c
-	for _, k := range toEvict {
-		if err := s.Delete(k); err != nil {
+	for _, ent := range toEvict {
+		if err := s.db.Update(func(txn *badger.Txn) error { return txn.Delete([]byte(ent.key)) }); err != nil {
+			c.restore(ent)
 			return err
 		}
 	}

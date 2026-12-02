@@ -23,8 +23,9 @@ type Coordinator struct {
 	resolve Resolver
 	memDir  string
 
-	mu    sync.Mutex
-	cache map[string]map[string][]byte // assembly -> chrom -> seq
+	mu      sync.Mutex
+	cache   map[string]map[string][]byte // assembly -> chrom -> seq
+	writeMu sync.Mutex                   // serializes MEM output writes
 }
 
 func NewCoordinator(q *Queue, resolve Resolver, memDir string) *Coordinator {
@@ -232,7 +233,24 @@ func safeJobName(s string) bool {
 	return filepath.Base(s) == s
 }
 
-// writeMEMs persists the validated MEMs for a pair to memDir.
+func sanitizeFilePart(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' {
+			b.WriteByte(c)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	out := strings.Trim(b.String(), ".")
+	if out == "" {
+		return "chrom"
+	}
+	return out
+}
+
+// writeMEMs persists the validated MEMs for a pair (or per-chromosome tile) to memDir.
 func (c *Coordinator) writeMEMs(job Job, mems []MEM) error {
 	if c.memDir == "" {
 		return nil
@@ -240,6 +258,8 @@ func (c *Coordinator) writeMEMs(job Job, mems []MEM) error {
 	if !safeJobName(job.Target) || !safeJobName(job.Query) {
 		return fmt.Errorf("invalid job target/query name: %q / %q", job.Target, job.Query)
 	}
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
 	if err := os.MkdirAll(c.memDir, 0o755); err != nil {
 		return err
 	}
@@ -247,7 +267,11 @@ func (c *Coordinator) writeMEMs(job Job, mems []MEM) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(c.memDir, job.Target+"_"+job.Query+".mems.json")
+	name := job.Target + "_" + job.Query
+	if job.QueryChrom != "" {
+		name += "_" + sanitizeFilePart(job.QueryChrom)
+	}
+	path := filepath.Join(c.memDir, name+".mems.json")
 	return os.WriteFile(path, data, 0o644)
 }
 

@@ -127,21 +127,19 @@ func buildChrom(qc fasta.Chromosome, blocks []aligner.Block, refMap map[string][
 	}
 
 	// Greedily select non-overlapping blocks (by query coords), longest first so
-	// a long alignment wins over a short overlapping one.
-	sorted := append([]aligner.Block(nil), blocks...)
-	sortBlocksByQueryStart(sorted)
+	// a long alignment wins over a short overlapping one, then walk in query order.
+	selected := selectLongestNonOverlapping(blocks, len(seq))
 
 	var b stringBuilderOps
 	qpos := 0
-	for _, blk := range sorted {
+	for _, blk := range selected {
 		if blk.QueryStart < qpos {
-			continue // overlaps already-consumed query region
+			continue
 		}
 		if blk.QueryStart > qpos {
 			b.literal(seq[qpos:blk.QueryStart])
 		}
-		walkBlock(&b, blk, seq, refMap)
-		qpos = blk.QueryEnd
+		qpos = walkBlock(&b, blk, seq, refMap)
 	}
 	if qpos < len(seq) {
 		b.literal(seq[qpos:])
@@ -150,36 +148,120 @@ func buildChrom(qc fasta.Chromosome, blocks []aligner.Block, refMap map[string][
 	return cd
 }
 
-// walkBlock translates one +-strand alignment block's CIGAR into copy/literal ops.
-func walkBlock(b *stringBuilderOps, blk aligner.Block, seq []byte, refMap map[string][]byte) {
+// selectLongestNonOverlapping filters valid blocks, greedily picks longest
+// query-span blocks that do not overlap any already-selected block, and returns
+// the winners sorted ascending by QueryStart.
+func selectLongestNonOverlapping(blocks []aligner.Block, seqLen int) []aligner.Block {
+	valid := make([]aligner.Block, 0, len(blocks))
+	for _, blk := range blocks {
+		if blk.QueryStart < 0 || blk.TargetStart < 0 || blk.QueryEnd <= blk.QueryStart || blk.QueryEnd > seqLen {
+			continue
+		}
+		valid = append(valid, blk)
+	}
+	// Sort descending by query length (tie-break by earlier QueryStart).
+	for i := 1; i < len(valid); i++ {
+		for j := i; j > 0; j-- {
+			li := valid[j-1].QueryEnd - valid[j-1].QueryStart
+			lj := valid[j].QueryEnd - valid[j].QueryStart
+			if li < lj || (li == lj && valid[j-1].QueryStart > valid[j].QueryStart) {
+				valid[j-1], valid[j] = valid[j], valid[j-1]
+			} else {
+				break
+			}
+		}
+	}
+	var chosen []aligner.Block
+	for _, blk := range valid {
+		overlap := false
+		for _, c := range chosen {
+			if blk.QueryStart < c.QueryEnd && c.QueryStart < blk.QueryEnd {
+				overlap = true
+				break
+			}
+		}
+		if !overlap {
+			chosen = append(chosen, blk)
+		}
+	}
+	sortBlocksByQueryStart(chosen)
+	return chosen
+}
+
+// walkBlock translates one +-strand alignment block's CIGAR into copy/literal
+// ops and returns the final query offset consumed.
+func walkBlock(b *stringBuilderOps, blk aligner.Block, seq []byte, refMap map[string][]byte) int {
 	ref := refMap[blk.TargetName]
 	tpos := blk.TargetStart
 	qp := blk.QueryStart
 	for _, op := range aligner.ParseCIGAR(blk.CIGAR) {
+		if op.Len <= 0 {
+			continue
+		}
 		switch op.Op {
-		case '=', 'M':
-			// Exact (or unspecified) match: copy from reference.
+		case '=':
+			if qp+op.Len > len(seq) {
+				break
+			}
 			end := tpos + op.Len
-			if end <= len(ref) {
+			if tpos >= 0 && end <= len(ref) {
 				b.copy(blk.TargetName, tpos, end)
 			} else {
 				b.literal(seq[qp : qp+op.Len])
 			}
 			tpos += op.Len
 			qp += op.Len
+		case 'M':
+			// 'M' in SAM/PAF CIGAR is alignment match (may contain SNPs):
+			// compare base-by-base so identical runs copy and mismatches emit literals.
+			if qp+op.Len > len(seq) {
+				break
+			}
+			if tpos < 0 || tpos+op.Len > len(ref) {
+				b.literal(seq[qp : qp+op.Len])
+				tpos += op.Len
+				qp += op.Len
+				continue
+			}
+			runStart := 0
+			matching := ref[tpos] == seq[qp]
+			for k := 1; k <= op.Len; k++ {
+				same := k < op.Len && ref[tpos+k] == seq[qp+k]
+				if k == op.Len || same != matching {
+					if matching {
+						b.copy(blk.TargetName, tpos+runStart, tpos+k)
+					} else {
+						b.literal(seq[qp+runStart : qp+k])
+					}
+					runStart = k
+					matching = same
+				}
+			}
+			tpos += op.Len
+			qp += op.Len
 		case 'X':
+			if qp+op.Len > len(seq) {
+				break
+			}
 			b.literal(seq[qp : qp+op.Len])
 			tpos += op.Len
 			qp += op.Len
-		case 'I', 'S':
+		case 'I':
+			if qp+op.Len > len(seq) {
+				break
+			}
 			b.literal(seq[qp : qp+op.Len])
 			qp += op.Len
+		case 'S':
+			// PAF QueryStart..QueryEnd excludes soft-clips; do not advance qp
+			// past the aligned span (unaligned flanks are emitted by buildChrom).
 		case 'D', 'N':
 			tpos += op.Len
 		case 'H':
 			// hard clip: no query/ref consumption
 		}
 	}
+	return qp
 }
 
 // Apply reconstructs the query genome from a Delta and the reference chromosomes.

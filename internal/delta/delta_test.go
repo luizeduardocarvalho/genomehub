@@ -307,3 +307,32 @@ func TestApply_RejectsInvalidChromLength(t *testing.T) {
 		t.Fatal("expected hash mismatch error without OOM for huge declared length")
 	}
 }
+
+func TestRoundTrip_CigarMWithSNPsAndLongestOverlapSelection(t *testing.T) {
+	ref := []fasta.Chromosome{{Name: "chr1", Sequence: []byte("AAAAACCCCCGGGGGTTTTT")}}
+	// Two SNPs inside a '20M' alignment op (pos 5 C->T, pos 15 T->A).
+	query := []fasta.Chromosome{{Name: "chr1", Sequence: []byte("AAAAATCCCCGGGGGAATTT")}}
+	blocks := []aligner.Block{
+		// Short earlier block overlapping a much longer block; longest must win.
+		{QueryName: "chr1", QueryStart: 0, QueryEnd: 4, TargetName: "chr1", TargetStart: 0, TargetEnd: 4, Strand: "+", CIGAR: "4M"},
+		{QueryName: "chr1", QueryStart: 0, QueryEnd: 20, TargetName: "chr1", TargetStart: 0, TargetEnd: 20, Strand: "+", CIGAR: "20M"},
+	}
+	d := roundTrip(t, ref, query, blocks)
+	if d.LiteralBases != 3 { // positions 5 ('T'), 15 ('A'), 16 ('A')
+		t.Fatalf("LiteralBases = %d, want 3 (only SNP mismatches should be literal)", d.LiteralBases)
+	}
+}
+
+func TestRoundTrip_SoftClippedCIGAR(t *testing.T) {
+	ref := []fasta.Chromosome{{Name: "chr1", Sequence: []byte("CCCCCGGGGG")}}
+	query := []fasta.Chromosome{{Name: "chr1", Sequence: []byte("TTCCCCCGGGGGAA")}}
+	blocks := []aligner.Block{{
+		QueryName: "chr1", QueryStart: 2, QueryEnd: 12,
+		TargetName: "chr1", TargetStart: 0, TargetEnd: 10,
+		Strand: "+", CIGAR: "2S10=2S",
+	}}
+	d := roundTrip(t, ref, query, blocks)
+	if d.LiteralBases != 4 {
+		t.Fatalf("LiteralBases = %d, want 4", d.LiteralBases)
+	}
+}
