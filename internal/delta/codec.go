@@ -144,8 +144,10 @@ func ReadBinary(path string) (*Delta, error) {
 		return nil, err
 	}
 	defer f.Close()
-	r := bufio.NewReaderSize(f, 4*1024*1024)
+	return readBinaryReader(bufio.NewReaderSize(f, 4*1024*1024))
+}
 
+func readBinaryReader(r *bufio.Reader) (*Delta, error) {
 	hdr := make([]byte, 4)
 	if _, err := io.ReadFull(r, hdr); err != nil {
 		return nil, err
