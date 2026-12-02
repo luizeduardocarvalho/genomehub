@@ -658,10 +658,14 @@ func (m dashModel) viewSeeding() string {
 		case s.Have == 0:
 			st, role = stRed, "empty"
 		}
+		roleCell := stDim.Render(role)
+		if upVer := m.upstreamVersion(s.Assembly); s.Version > 0 && upVer > s.Version {
+			roleCell = stAmber.Render(fmt.Sprintf("%s ↑v%d", role, upVer))
+		}
 		fmt.Fprintf(&b, "%s%-18s %s %s   %-12s %-14s %s\n",
 			m.caret(i), trunc(s.Assembly, 18), st.Render(bar(s.Have, s.Total, 12)),
 			st.Render(fmt.Sprintf("%4d%%", pct)),
-			fmt.Sprintf("%d/%d", s.Have, s.Total), stDim.Render(role), species)
+			fmt.Sprintf("%d/%d", s.Have, s.Total), roleCell, species)
 	}
 	if more != "" {
 		b.WriteString(stDim.Render("  " + more))
@@ -736,6 +740,10 @@ func (m dashModel) viewDiscover() string {
 		if e.Local {
 			state += " · seeding"
 		}
+		hasUpdate := e.Local && e.LocalVersion > 0 && e.Version > e.LocalVersion
+		if hasUpdate {
+			state = stAmber.Render(fmt.Sprintf("↑v%d avail", e.Version)) + " " + stDim.Render(state)
+		}
 		if d := m.dlFor(e.Assembly); d != nil {
 			switch d.State {
 			case "running":
@@ -782,10 +790,12 @@ func (m dashModel) viewDiscover() string {
 		} else {
 			missing := e.Total - e.Have
 			hint := "[D] download the rest"
-			if missing == 0 {
+			if e.Local && e.LocalVersion > 0 && e.Version > e.LocalVersion {
+				hint = stAmber.Render(fmt.Sprintf("[U] update manifest v%d → v%d", e.LocalVersion, e.Version))
+			} else if missing == 0 {
 				hint = "[U] update manifest"
 			}
-			b.WriteString("\n" + stDim.Render(fmt.Sprintf("  selected: %s — hold %d/%d segments, %d missing   ", e.Assembly, e.Have, e.Total, missing)) + stDim.Render(hint))
+			b.WriteString("\n" + stDim.Render(fmt.Sprintf("  selected: %s — hold %d/%d segments, %d missing   ", e.Assembly, e.Have, e.Total, missing)) + hint)
 		}
 	}
 	return b.String()
@@ -927,6 +937,16 @@ func (m dashModel) activeRows() int {
 		return len(m.nodes)
 	case tabServing:
 		return len(m.st.Served)
+	}
+	return 0
+}
+
+// upstreamVersion returns the registry's version for assembly if discovered, or 0.
+func (m dashModel) upstreamVersion(assembly string) int {
+	for _, e := range m.discover {
+		if e.Assembly == assembly {
+			return e.Version
+		}
 	}
 	return 0
 }

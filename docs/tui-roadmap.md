@@ -67,9 +67,8 @@ pause/resume/progress fall out for free).
 - dash keys on Discover/Seeding: `T` track, `U` update — the selected genome
   moves into Seeding at its real coverage with no restart. Verified: empty-catalog
   node tracks ATHENA2 → Seeding shows 3/5 live.
-- Still TODO: show a "newer version available" badge (compare local vs registry
-  version) so `U` has a visible prompt. The mechanism (versions in registry +
-  seeding) is in place.
+- Update-available badge (`↑vN`) now renders on both Seeding and Discover rows
+  when the upstream registry version exceeds the local tracked manifest version.
 
 ### 4. Partial / per-chromosome download — DONE
 - `GET /genomes/{assembly}/chromosomes` → per-chrom coverage (have/segments).
@@ -126,8 +125,9 @@ pause/resume/progress fall out for free).
 - Verified: `TestDeltaDownload` in `internal/httpapi/control_test.go` — in-
   process origin serves TAIR10 manifest + Ler0 recipe; peer downloads Ler0 via
   `/actions/download`; asserts chunk coverage + TAIR10 auto-download.
-- Still TODO: delete/unseed for delta genomes (currently only works for
-  manifests); per-chunk Bloom for lazy delta coverage at scale.
+- Delete/unseed now works for both recipe-backed and raw delta genomes with
+  cross-kind reference counting across manifests and recipes; per-chunk Bloom
+  for lazy delta coverage at scale remains optional future work.
 
 ### 7. Peer-routed + parallel download — DONE
 - `fetchSegment` tries tracker peers first (`/peers/{hash}`, shuffled to spread
