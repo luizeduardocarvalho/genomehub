@@ -1,10 +1,13 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/luizeduardocarvalho/genomehub/internal/delta"
@@ -19,6 +22,8 @@ var (
 	mirrorCatalog string
 	mirrorOut     string
 	mirrorSignKey string
+	mirrorPrune   bool
+	mirrorForce   bool
 )
 
 var mirrorCmd = &cobra.Command{
@@ -32,15 +37,16 @@ var mirrorCmd = &cobra.Command{
   deltas/{assembly}               delta blob or recipe
   pubkey                          signing public key (with --sign-key)
 
-Because the content is immutable and content-addressed, the tree can be served
-from object storage with free egress (Cloudflare R2, Backblaze B2) behind a CDN
-— no origin process and no egress bill for reads. Upload the output directory
-with rclone/aws-s3-sync/wrangler, then point clients at the bucket/CDN URL:
+Mirrors incrementally by default: existing segment files with matching size are
+skipped without reading BadgerDB or rewriting disk, and unchanged manifests /
+registry.json keep their mtime so rclone/aws s3 sync transfers only new files.
+Pass --prune to remove obsolete files from the output directory, or --force to
+rewrite everything unconditionally.
 
+Examples:
   genomehub mirror --catalog ./catalog --out ./static --sign-key origin.key
-  rclone copy ./static r2:my-bucket
-  genomehub download --server https://cdn.example.org --assembly TAIR10 \
-    --output TAIR10.fa --verify-key origin.pub`,
+  genomehub mirror --catalog ./catalog --out ./static --sign-key origin.key --prune
+  rclone copy ./static r2:my-bucket`,
 	RunE: runMirror,
 }
 
@@ -48,6 +54,8 @@ func init() {
 	mirrorCmd.Flags().StringVar(&mirrorCatalog, "catalog", ".", "directory of *.manifest.json and *.delta.* files to mirror")
 	mirrorCmd.Flags().StringVar(&mirrorOut, "out", "", "output directory for the static tree (required)")
 	mirrorCmd.Flags().StringVar(&mirrorSignKey, "sign-key", "", "ed25519 private key (from `keygen`); sign manifests into the tree")
+	mirrorCmd.Flags().BoolVar(&mirrorPrune, "prune", false, "delete stale segments, manifests, and deltas in --out no longer in the catalog")
+	mirrorCmd.Flags().BoolVar(&mirrorForce, "force", false, "rewrite all files even when unchanged files already exist in --out")
 	mirrorCmd.MarkFlagRequired("out")
 	rootCmd.AddCommand(mirrorCmd)
 }
@@ -72,24 +80,50 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		}
 	}
 
-	seen := map[string]struct{}{} // segment hashes already written (dedup across genomes)
-	var segCount, segBytes int
+	seen := map[string]struct{}{}     // segment hashes already handled (dedup across genomes)
+	liveKeys := map[string]struct{}{} // all relative keys belonging to this mirror run
+	var segWritten, segSkipped int
+	var segWrittenBytes, segSkippedBytes int64
 
-	writeSeg := func(hash string) error {
+	putFile := func(key string, data []byte) error {
+		liveKeys[key] = struct{}{}
+		return writeMirrorIncremental(mirrorOut, key, data, mirrorForce)
+	}
+
+	writeSeg := func(hash string, expectedLen int) error {
 		hash = strings.TrimPrefix(hash, "blake3:")
 		if _, ok := seen[hash]; ok {
 			return nil
 		}
+		key := "segments/" + hash
+		liveKeys[key] = struct{}{}
+
+		// Incremental fast path: segments are immutable and content-addressed,
+		// so an existing file of the expected size does not need to be re-read
+		// from BadgerDB or rewritten to disk.
+		if !mirrorForce {
+			if dst, err := mirrorTargetPath(mirrorOut, key); err == nil {
+				if fi, serr := os.Stat(dst); serr == nil && fi.Mode().IsRegular() {
+					if (expectedLen > 0 && fi.Size() == int64(expectedLen)) || (expectedLen <= 0 && fi.Size() > 0) {
+						seen[hash] = struct{}{}
+						segSkipped++
+						segSkippedBytes += fi.Size()
+						return nil
+					}
+				}
+			}
+		}
+
 		data, err := s.Get(hash)
 		if err != nil {
 			return fmt.Errorf("segment %s not in store: %w", hash, err)
 		}
-		if err := writeMirror(mirrorOut, "segments/"+hash, data); err != nil {
+		if err := writeMirror(mirrorOut, key, data); err != nil {
 			return err
 		}
 		seen[hash] = struct{}{}
-		segCount++
-		segBytes += len(data)
+		segWritten++
+		segWrittenBytes += int64(len(data))
 		return nil
 	}
 
@@ -103,11 +137,11 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		if err != nil {
 			return fmt.Errorf("read manifest %s: %w", a, err)
 		}
-		if err := writeMirror(mirrorOut, "genomes/"+a+"/manifest", raw); err != nil {
+		if err := putFile("genomes/"+a+"/manifest", raw); err != nil {
 			return err
 		}
 		if sig, ok := mirrorSig(signer, path, raw); ok {
-			if err := writeMirror(mirrorOut, "genomes/"+a+"/manifest.sig", sig); err != nil {
+			if err := putFile("genomes/"+a+"/manifest.sig", sig); err != nil {
 				return err
 			}
 		}
@@ -118,7 +152,7 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		uniqSegs := map[string]struct{}{}
 		for _, c := range m.Chromosomes {
 			for _, seg := range c.Segments {
-				if err := writeSeg(seg.Hash); err != nil {
+				if err := writeSeg(seg.Hash, seg.Length); err != nil {
 					return err
 				}
 				uniqSegs[strings.TrimPrefix(seg.Hash, "blake3:")] = struct{}{}
@@ -141,11 +175,11 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		if err != nil {
 			return fmt.Errorf("read delta %s: %w", a, err)
 		}
-		if err := writeMirror(mirrorOut, "deltas/"+a, raw); err != nil {
+		if err := putFile("deltas/"+a, raw); err != nil {
 			return err
 		}
 		if sig, ok := mirrorSig(signer, path, raw); ok {
-			if err := writeMirror(mirrorOut, "deltas/"+a+".sig", sig); err != nil {
+			if err := putFile("deltas/"+a+".sig", sig); err != nil {
 				return err
 			}
 		}
@@ -158,11 +192,11 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		if err != nil {
 			return fmt.Errorf("read recipe %s: %w", a, err)
 		}
-		if err := writeMirror(mirrorOut, "deltas/"+a, raw); err != nil {
+		if err := putFile("deltas/"+a, raw); err != nil {
 			return err
 		}
 		if sig, ok := mirrorSig(signer, path, raw); ok {
-			if err := writeMirror(mirrorOut, "deltas/"+a+".sig", sig); err != nil {
+			if err := putFile("deltas/"+a+".sig", sig); err != nil {
 				return err
 			}
 		}
@@ -171,29 +205,49 @@ func runMirror(_ *cobra.Command, _ []string) error {
 			return fmt.Errorf("parse recipe %s: %w", a, err)
 		}
 		for _, ch := range r.Chunks {
-			if err := writeSeg(ch.Hash); err != nil {
+			if err := writeSeg(ch.Hash, ch.Length); err != nil {
 				return err
 			}
 		}
 		registry = append(registry, httpapi.RegistryEntry{Assembly: a, Kind: "delta", Segments: len(r.Chunks)})
 	}
 
+	// Sort registry deterministically so unchanged re-mirrors produce identical bytes.
+	sort.Slice(registry, func(i, j int) bool { return registry[i].Assembly < registry[j].Assembly })
 	regBytes, err := json.MarshalIndent(registry, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := writeMirror(mirrorOut, "registry.json", regBytes); err != nil {
+	if err := putFile("registry.json", regBytes); err != nil {
 		return err
 	}
 
 	if signer != nil {
-		if err := writeMirror(mirrorOut, "pubkey", []byte(signer.PublicHex()+"\n")); err != nil {
+		if err := putFile("pubkey", []byte(signer.PublicHex()+"\n")); err != nil {
 			return err
 		}
 	}
 
+	pruned := 0
+	if mirrorPrune {
+		pruned, err = pruneMirror(mirrorOut, liveKeys)
+		if err != nil {
+			return fmt.Errorf("prune mirror: %w", err)
+		}
+	}
+
+	totalSegs := segWritten + segSkipped
+	totalBytes := segWrittenBytes + segSkippedBytes
 	fmt.Printf("mirrored %d manifests, %d deltas to %s\n", len(cat.Manifests), len(cat.Deltas)+len(cat.Recipes), mirrorOut)
-	fmt.Printf("  %d unique segments, %s\n", segCount, fmtBytes(int64(segBytes)))
+	if segSkipped > 0 {
+		fmt.Printf("  %d unique segments, %s (%d written / %s, %d unchanged / %s skipped)\n",
+			totalSegs, fmtBytes(totalBytes), segWritten, fmtBytes(segWrittenBytes), segSkipped, fmtBytes(segSkippedBytes))
+	} else {
+		fmt.Printf("  %d unique segments, %s\n", totalSegs, fmtBytes(totalBytes))
+	}
+	if pruned > 0 {
+		fmt.Printf("  pruned %d stale file(s)\n", pruned)
+	}
 	if signer != nil {
 		fmt.Printf("  signed with %s\n", signer.PublicHex())
 	}
@@ -214,17 +268,87 @@ func mirrorSig(signer *sign.Signer, manifestPath string, raw []byte) ([]byte, bo
 	return nil, false
 }
 
-func writeMirror(outDir, key string, data []byte) error {
+func mirrorTargetPath(outDir, key string) (string, error) {
 	if key == "" || strings.HasPrefix(key, "/") || strings.ContainsAny(key, "\\\x00") {
-		return fmt.Errorf("invalid mirror key %q", key)
+		return "", fmt.Errorf("invalid mirror key %q", key)
 	}
 	cleanRoot := filepath.Clean(outDir)
 	p := filepath.Clean(filepath.Join(cleanRoot, filepath.FromSlash(key)))
 	if !strings.HasPrefix(p, cleanRoot+string(os.PathSeparator)) {
-		return fmt.Errorf("mirror key %q escapes output directory", key)
+		return "", fmt.Errorf("mirror key %q escapes output directory", key)
+	}
+	return p, nil
+}
+
+func writeMirror(outDir, key string, data []byte) error {
+	p, err := mirrorTargetPath(outDir, key)
+	if err != nil {
+		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
 	return os.WriteFile(p, data, 0o644)
+}
+
+func writeMirrorIncremental(outDir, key string, data []byte, force bool) error {
+	p, err := mirrorTargetPath(outDir, key)
+	if err != nil {
+		return err
+	}
+	if !force {
+		if existing, rerr := os.ReadFile(p); rerr == nil && bytes.Equal(existing, data) {
+			return nil
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(p, data, 0o644)
+}
+
+// pruneMirror removes files under segments/, genomes/, and deltas/ in outDir
+// that are not present in liveKeys, plus any emptied assembly directories under
+// genomes/.
+func pruneMirror(outDir string, liveKeys map[string]struct{}) (int, error) {
+	cleanRoot := filepath.Clean(outDir)
+	pruned := 0
+	for _, sub := range []string{"segments", "genomes", "deltas"} {
+		base := filepath.Join(cleanRoot, sub)
+		if _, err := os.Stat(base); os.IsNotExist(err) {
+			continue
+		}
+		var dirs []string
+		err := filepath.WalkDir(base, func(path string, d fs.DirEntry, werr error) error {
+			if werr != nil {
+				return werr
+			}
+			if d.IsDir() {
+				if path != base {
+					dirs = append(dirs, path)
+				}
+				return nil
+			}
+			rel, rerr := filepath.Rel(cleanRoot, path)
+			if rerr != nil {
+				return rerr
+			}
+			key := filepath.ToSlash(rel)
+			if _, alive := liveKeys[key]; !alive {
+				if rmErr := os.Remove(path); rmErr != nil && !os.IsNotExist(rmErr) {
+					return rmErr
+				}
+				pruned++
+			}
+			return nil
+		})
+		if err != nil {
+			return pruned, err
+		}
+		// Clean up empty directories bottom-up (e.g. genomes/<removed-assembly>).
+		for i := len(dirs) - 1; i >= 0; i-- {
+			_ = os.Remove(dirs[i]) // succeeds only if empty
+		}
+	}
+	return pruned, nil
 }
