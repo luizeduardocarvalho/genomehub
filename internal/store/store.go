@@ -186,3 +186,50 @@ func (s *Store) CacheStats() (cur, max int64) {
 	}
 	return s.cache.stats()
 }
+
+// SegmentSizes returns a map of segment hash -> value size in bytes for every
+// segment in the store without loading the segment payloads into memory.
+func (s *Store) SegmentSizes() (map[string]int64, error) {
+	sizes := map[string]int64{}
+	err := s.db.View(func(txn *badger.Txn) error {
+		opts := badger.DefaultIteratorOptions
+		opts.PrefetchValues = false
+		it := txn.NewIterator(opts)
+		defer it.Close()
+		for it.Rewind(); it.Valid(); it.Next() {
+			item := it.Item()
+			k := string(item.KeyCopy(nil))
+			if isSegmentKey(k) {
+				sizes[k] = item.ValueSize()
+			}
+		}
+		return nil
+	})
+	return sizes, err
+}
+
+// DiskSize reports BadgerDB's current on-disk LSM and value-log sizes in bytes.
+func (s *Store) DiskSize() (lsm, vlog int64) {
+	return s.db.Size()
+}
+
+// GC triggers BadgerDB value-log garbage collection to reclaim disk space from
+// deleted segments. It repeats until no value log meets discardRatio (default
+// 0.5) and returns the number of value-log files rewritten.
+func (s *Store) GC(discardRatio float64) (int, error) {
+	if discardRatio <= 0 || discardRatio >= 1 {
+		discardRatio = 0.5
+	}
+	rewrites := 0
+	for i := 0; i < 64; i++ {
+		err := s.db.RunValueLogGC(discardRatio)
+		if errors.Is(err, badger.ErrNoRewrite) {
+			return rewrites, nil
+		}
+		if err != nil {
+			return rewrites, err
+		}
+		rewrites++
+	}
+	return rewrites, nil
+}
