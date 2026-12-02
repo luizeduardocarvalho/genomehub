@@ -183,6 +183,33 @@ func saveManifestCache(assembly string, body []byte) {
 	_ = os.WriteFile(filepath.Join(dir, assembly+".manifest.json"), body, 0o644)
 }
 
+// handleDeltaSig fetches the delta's detached signature (at /deltas/{a}.sig)
+// and verifies it against the pinned origin key when --verify-key is set.
+// Without this check, an untrusted peer could answer /deltas/{a} with an
+// unsigned forged delta referencing a validly signed genome and bypass
+// --verify-key entirely.
+func (d *downloader) handleDeltaSig(assembly string, deltaBody []byte) error {
+	if d.verifyPub == "" {
+		return nil
+	}
+	sig, status, err := d.get("/deltas/" + assembly + ".sig")
+	if err != nil {
+		return fmt.Errorf("fetch delta signature for %s: %w", assembly, err)
+	}
+	if status != http.StatusOK {
+		return fmt.Errorf("delta %s is not signed (status %d) but --verify-key was given", assembly, status)
+	}
+	ok, err := sign.Verify(d.verifyPub, deltaBody, sig)
+	if err != nil {
+		return fmt.Errorf("verify delta %s: %w", assembly, err)
+	}
+	if !ok {
+		return fmt.Errorf("delta %s signature does not match --verify-key (tampered or wrong origin)", assembly)
+	}
+	fmt.Fprintf(os.Stderr, "delta %s signature verified\n", assembly)
+	return nil
+}
+
 // fetchGenome reconstructs a genome by assembly: a delta (recipe or raw) if the
 // node has one, otherwise a segment manifest. Shared by `download` and `work`.
 func (d *downloader) fetchGenome(assembly string) ([]fasta.Chromosome, error) {
@@ -192,10 +219,13 @@ func (d *downloader) fetchGenome(assembly string) ([]fasta.Chromosome, error) {
 	}
 	switch {
 	case status == http.StatusOK:
-		if isGHD1(body) {
-			return d.fromDelta(body)
+		if err := d.handleDeltaSig(assembly, body); err != nil {
+			return nil, err
 		}
-		return d.fromDeltaRecipe(body)
+		if isGHD1(body) {
+			return d.fromDelta(assembly, body)
+		}
+		return d.fromDeltaRecipe(assembly, body)
 	case status == http.StatusNotFound || status == http.StatusForbidden:
 		// No delta for this assembly → it's a manifest genome. Static hosts
 		// (object storage / CDN) sometimes answer a missing key with 403 rather
@@ -209,10 +239,13 @@ func (d *downloader) fetchGenome(assembly string) ([]fasta.Chromosome, error) {
 // fromDeltaRecipe reassembles a chunked delta: fetch its chunks (peer-parallel,
 // like genome segments), concatenate in order into the delta blob, then proceed
 // exactly as a raw delta. This is what lets deltas swarm across peers.
-func (d *downloader) fromDeltaRecipe(recipeJSON []byte) ([]fasta.Chromosome, error) {
+func (d *downloader) fromDeltaRecipe(assembly string, recipeJSON []byte) ([]fasta.Chromosome, error) {
 	var r delta.Recipe
 	if err := json.Unmarshal(recipeJSON, &r); err != nil {
 		return nil, fmt.Errorf("parse delta recipe: %w", err)
+	}
+	if r.Assembly != assembly {
+		return nil, fmt.Errorf("delta recipe assembly %q does not match requested %q", r.Assembly, assembly)
 	}
 	fmt.Fprintf(os.Stderr, "%s delta: %d chunks (%d bytes)\n", r.Assembly, len(r.Chunks), r.TotalSize)
 
@@ -232,11 +265,11 @@ func (d *downloader) fromDeltaRecipe(recipeJSON []byte) ([]fasta.Chromosome, err
 		}
 		blob = append(blob, data...)
 	}
-	return d.fromDelta(blob)
+	return d.fromDelta(assembly, blob)
 }
 
 // fromDelta reconstructs a delta-encoded genome, resolving its reference first.
-func (d *downloader) fromDelta(deltaBytes []byte) ([]fasta.Chromosome, error) {
+func (d *downloader) fromDelta(assembly string, deltaBytes []byte) ([]fasta.Chromosome, error) {
 	tmp, err := os.CreateTemp("", "ghd-*.delta")
 	if err != nil {
 		return nil, err
@@ -250,6 +283,9 @@ func (d *downloader) fromDelta(deltaBytes []byte) ([]fasta.Chromosome, error) {
 	dl, err := delta.Read(tmp.Name())
 	if err != nil {
 		return nil, fmt.Errorf("parse delta: %w", err)
+	}
+	if dl.Assembly != assembly {
+		return nil, fmt.Errorf("delta assembly %q does not match requested %q", dl.Assembly, assembly)
 	}
 	fmt.Fprintf(os.Stderr, "%s is a delta against %s — resolving reference...\n", dl.Assembly, dl.Reference)
 
@@ -281,6 +317,9 @@ func (d *downloader) fromManifest(assembly string) ([]fasta.Chromosome, error) {
 	var m manifest.Manifest
 	if err := json.Unmarshal(body, &m); err != nil {
 		return nil, fmt.Errorf("parse manifest %s: %w", assembly, err)
+	}
+	if m.Assembly != assembly {
+		return nil, fmt.Errorf("manifest assembly %q does not match requested %q", m.Assembly, assembly)
 	}
 
 	// Fetch every needed segment concurrently (across peers), then assemble in
