@@ -17,12 +17,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Reference network defaults so `genomehub seed` works with no flags. Override
-// for a different deployment.
-const (
-	defaultTracker  = "https://genomehub.duckdns.org:9000"
-	defaultRegistry = "https://pub-0d606518eb99438ea971b92f0721f593.r2.dev"
-)
+// Reference network defaults (defaultTracker, defaultRegistry) live in config.go.
 
 var (
 	seedTracker   string
