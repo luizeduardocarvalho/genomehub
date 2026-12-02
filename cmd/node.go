@@ -31,9 +31,11 @@ var (
 	nodeTLSCert   string
 	nodeTLSKey    string
 	nodeSignKey   string
-	nodeRate      float64
-	nodeCacheMax  string
-	nodeIdentity  string
+	nodeRate         float64
+	nodeCacheMax     string
+	nodeIdentity     string
+	nodeMaxBandwidth string
+	nodeMaxCPU       string
 )
 
 var nodeCmd = &cobra.Command{
@@ -64,6 +66,8 @@ func init() {
 	nodeCmd.Flags().Float64Var(&nodeRate, "rate", 0, "max requests/second per client IP (0 = unlimited)")
 	nodeCmd.Flags().StringVar(&nodeCacheMax, "cache-max", "", "bounded LRU cache size, e.g. 50GB (empty = unbounded)")
 	nodeCmd.Flags().StringVar(&nodeIdentity, "identity", "", "ed25519 private key file (from `keygen`); node id becomes its public key and announces are signed")
+	nodeCmd.Flags().StringVar(&nodeMaxBandwidth, "max-bandwidth", "", "aggregate upload bandwidth cap, e.g. 10MB/s (empty = unlimited)")
+	nodeCmd.Flags().StringVar(&nodeMaxCPU, "max-cpu", "", "CPU cap as percent or core count, e.g. 50% or 2 (empty = unlimited)")
 	nodeCmd.MarkFlagRequired("tracker")
 	rootCmd.AddCommand(nodeCmd)
 }
@@ -124,11 +128,22 @@ func runNode(_ *cobra.Command, _ []string) error {
 	}
 	mergeManifestCache(cat)
 
+	if _, err := applyCPULimit(nodeMaxCPU); err != nil {
+		return err
+	}
+	bwLimit, err := parseBandwidth(nodeMaxBandwidth)
+	if err != nil {
+		return err
+	}
+	if bwLimit > 0 {
+		fmt.Fprintf(os.Stderr, "  upload:  capped to %s/s\n", fmtBytes(bwLimit))
+	}
+
 	opts, err := signerOpts(cat, nodeSignKey)
 	if err != nil {
 		return err
 	}
-	h := httpapi.RateLimit(nodeRate, httpapi.CORS(httpapi.ControlAuth(authToken, httpapi.NewHandler(s, cat, eventsPath(), nodeRegistry, manifestCacheDir(), tracker, opts...))))
+	h := httpapi.RateLimit(nodeRate, httpapi.CORS(httpapi.ControlAuth(authToken, httpapi.BandwidthLimit(bwLimit, httpapi.NewHandler(s, cat, eventsPath(), nodeRegistry, manifestCacheDir(), tracker, opts...)))))
 	warnIfControlPlaneOpen()
 	srv := &http.Server{Addr: nodeAddr, Handler: h}
 	go func() {

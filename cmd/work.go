@@ -27,6 +27,7 @@ var (
 	workTracker     string
 	workID          string
 	workThreads     int
+	workMaxCPU      string
 	workOnce        bool
 	workPoll        time.Duration
 )
@@ -50,6 +51,7 @@ func init() {
 	workCmd.Flags().StringVar(&workTracker, "tracker", "", "tracker URL for peer-served genome fetch (optional)")
 	workCmd.Flags().StringVar(&workID, "id", "", "worker id (default: hostname)")
 	workCmd.Flags().IntVar(&workThreads, "threads", 4, "minimap2 threads")
+	workCmd.Flags().StringVar(&workMaxCPU, "max-cpu", "", "CPU cap as percent or core count, e.g. 50% or 2 (caps GOMAXPROCS and minimap2 threads)")
 	workCmd.Flags().BoolVar(&workOnce, "once", false, "process one job then exit")
 	workCmd.Flags().DurationVar(&workPoll, "poll", 5*time.Second, "how long to wait between empty claims")
 	workCmd.MarkFlagRequired("coordinator")
@@ -58,6 +60,11 @@ func init() {
 }
 
 func runWork(_ *cobra.Command, _ []string) error {
+	if cpuCap, err := applyCPULimit(workMaxCPU); err != nil {
+		return err
+	} else if cpuCap > 0 && (workThreads <= 0 || workThreads > cpuCap) {
+		workThreads = cpuCap
+	}
 	id := workID
 	if id == "" {
 		if h, err := os.Hostname(); err == nil {
