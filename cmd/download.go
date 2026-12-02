@@ -30,6 +30,7 @@ var (
 	downloadParallel  int
 	downloadVerifyKey string
 	downloadNoVerify  bool
+	downloadChroms    []string
 )
 
 var downloadCmd = &cobra.Command{
@@ -45,7 +46,8 @@ With no flags, connects to the default GenomeHub network (or your saved
 
 Examples:
   genomehub download TAIR10
-  genomehub download TAIR10 --output tair10.fa
+  genomehub download TAIR10 --chrom chr1,chr2 --output chr1-2.fa
+  genomehub download TAIR10 --output tair10.fa.gz
   genomehub download --server http://origin:8080 --assembly Ler0 --output Ler0.fa`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: runDownload,
@@ -59,6 +61,7 @@ func init() {
 	downloadCmd.Flags().IntVar(&downloadParallel, "parallel", 8, "number of segments to fetch concurrently (across peers)")
 	downloadCmd.Flags().StringVar(&downloadVerifyKey, "verify-key", "", "origin's ed25519 public key (hex or file; default: public GenomeHub key for default server)")
 	downloadCmd.Flags().BoolVar(&downloadNoVerify, "no-verify", false, "skip ed25519 signature verification even when a verify-key is configured")
+	downloadCmd.Flags().StringSliceVar(&downloadChroms, "chrom", nil, "download only specific chromosome(s), comma-separated or repeated (e.g. --chrom chr1,chr2)")
 	rootCmd.AddCommand(downloadCmd)
 }
 
@@ -70,7 +73,8 @@ type downloader struct {
 	store    *store.Store
 	parallel int
 
-	verifyPub string // origin pubkey hex; when set, the manifest signature is required + verified
+	verifyPub string              // origin pubkey hex; when set, the manifest signature is required + verified
+	chroms    map[string]struct{} // optional chromosome subset filter (empty = all)
 
 	wire       atomic.Int64 // bytes received over the network
 	fetched    atomic.Int64 // segments fetched
@@ -108,6 +112,7 @@ func runDownload(_ *cobra.Command, args []string) error {
 		tracker:  tracker,
 		store:    s,
 		parallel: downloadParallel,
+		chroms:   parseChromFilter(downloadChroms),
 	}
 	if verifyKey != "" {
 		pub, err := sign.ResolvePublic(verifyKey)
@@ -360,16 +365,79 @@ func (d *downloader) fromDelta(assembly string, deltaBytes []byte) ([]fasta.Chro
 	}
 	fmt.Fprintf(os.Stderr, "%s is a delta against %s — resolving reference...\n", dl.Assembly, dl.Reference)
 
-	refChroms, err := d.fromManifest(dl.Reference)
+	// Validate requested chromosome filter against the delta up front before
+	// fetching the reference genome.
+	if len(d.chroms) > 0 {
+		avail := make(map[string]struct{}, len(dl.Chromosomes))
+		names := make([]string, 0, len(dl.Chromosomes))
+		for _, cd := range dl.Chromosomes {
+			avail[cd.Name] = struct{}{}
+			names = append(names, cd.Name)
+		}
+		if err := validateChromFilter(assembly, d.chroms, avail, names); err != nil {
+			return nil, err
+		}
+	}
+
+	// Reconstruct the full reference so delta.Apply can verify ReferenceHash.
+	refChroms, err := d.fromManifestAll(dl.Reference, false)
 	if err != nil {
 		return nil, fmt.Errorf("resolve reference %s: %w", dl.Reference, err)
 	}
-	return delta.Apply(dl, refChroms)
+	applied, err := delta.Apply(dl, refChroms)
+	if err != nil {
+		return nil, err
+	}
+	if len(d.chroms) == 0 {
+		return applied, nil
+	}
+	filtered := make([]fasta.Chromosome, 0, len(d.chroms))
+	for _, c := range applied {
+		if _, ok := d.chroms[c.Name]; ok {
+			filtered = append(filtered, c)
+		}
+	}
+	return filtered, nil
 }
 
-// fromManifest downloads a genome's manifest, fetches any missing segments, and
-// reconstructs it (verifying each chromosome hash).
+func parseChromFilter(list []string) map[string]struct{} {
+	if len(list) == 0 {
+		return nil
+	}
+	out := map[string]struct{}{}
+	for _, raw := range list {
+		if name := strings.TrimSpace(raw); name != "" {
+			out[name] = struct{}{}
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func validateChromFilter(assembly string, want, avail map[string]struct{}, availList []string) error {
+	var missing []string
+	for name := range want {
+		if _, ok := avail[name]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("%s: chromosome(s) not found: %s (available: %s)",
+			assembly, strings.Join(missing, ", "), strings.Join(availList, ", "))
+	}
+	return nil
+}
+
+// fromManifest downloads a genome's manifest, fetches any missing segments for
+// the requested chromosomes (or all chromosomes when d.chroms is empty), and
+// reconstructs them (verifying each chromosome hash).
 func (d *downloader) fromManifest(assembly string) ([]fasta.Chromosome, error) {
+	return d.fromManifestAll(assembly, true)
+}
+
+func (d *downloader) fromManifestAll(assembly string, applyChromFilter bool) ([]fasta.Chromosome, error) {
 	body, status, err := d.get("/genomes/" + assembly + "/manifest")
 	if err != nil {
 		return nil, err
@@ -393,6 +461,26 @@ func (d *downloader) fromManifest(assembly string) ([]fasta.Chromosome, error) {
 		return nil, fmt.Errorf("manifest assembly %q does not match requested %q", m.Assembly, assembly)
 	}
 
+	// Select requested chromosomes (or all when no filter is active).
+	selected := m.Chromosomes
+	if applyChromFilter && len(d.chroms) > 0 {
+		avail := make(map[string]struct{}, len(m.Chromosomes))
+		names := make([]string, 0, len(m.Chromosomes))
+		for _, c := range m.Chromosomes {
+			avail[c.Name] = struct{}{}
+			names = append(names, c.Name)
+		}
+		if err := validateChromFilter(assembly, d.chroms, avail, names); err != nil {
+			return nil, err
+		}
+		selected = make([]manifest.Chromosome, 0, len(d.chroms))
+		for _, c := range m.Chromosomes {
+			if _, ok := d.chroms[c.Name]; ok {
+				selected = append(selected, c)
+			}
+		}
+	}
+
 	// Persist the manifest right after verification (before fetchAll) so an
 	// interrupted download already shows up as partial in `info` and `dash`,
 	// and a co-located node can attribute segments immediately.
@@ -401,7 +489,7 @@ func (d *downloader) fromManifest(assembly string) ([]fasta.Chromosome, error) {
 	// Fetch every needed segment concurrently (across peers), then assemble in
 	// order from the local store.
 	var allHashes []string
-	for _, c := range m.Chromosomes {
+	for _, c := range selected {
 		for _, seg := range c.Segments {
 			allHashes = append(allHashes, seg.Hash)
 		}
@@ -412,7 +500,7 @@ func (d *downloader) fromManifest(assembly string) ([]fasta.Chromosome, error) {
 
 	const maxPreallocBytes = 16 << 20
 	var chroms []fasta.Chromosome
-	for _, c := range m.Chromosomes {
+	for _, c := range selected {
 		if c.Length < 0 {
 			return nil, fmt.Errorf("chromosome %s: invalid negative length %d", c.Name, c.Length)
 		}
