@@ -102,6 +102,7 @@ func (srv *server) deleteGenome(assembly string) (DeleteResult, error) {
 // manifestDir) is deleted so it does not reappear on restart. Handles manifests,
 // recipe-backed deltas, and raw-blob deltas.
 func (srv *server) unseed(assembly string) bool {
+	srv.catalogMu.Lock()
 	old := srv.cur()
 	next := &Catalog{
 		Manifests: cloneMap(old.Manifests),
@@ -120,10 +121,12 @@ func (srv *server) unseed(assembly string) bool {
 		path = p
 		delete(next.Deltas, assembly)
 	} else {
+		srv.catalogMu.Unlock()
 		return false
 	}
 
 	srv.catalog.Store(next)
+	srv.catalogMu.Unlock()
 
 	// Only remove files we own (tracked under manifestDir); never delete origin files.
 	if srv.manifestDir != "" {

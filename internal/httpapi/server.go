@@ -172,6 +172,7 @@ const (
 // server holds the node's serving state and live counters.
 type server struct {
 	store       *store.Store
+	catalogMu   sync.Mutex              // serializes read-modify-write updates to catalog
 	catalog     atomic.Pointer[Catalog] // swapped copy-on-write when a manifest is tracked/updated
 	start       time.Time
 	eventsPath  string
@@ -687,7 +688,9 @@ func (srv *server) installManifest(m *manifest.Manifest) (string, error) {
 		}
 	}
 
-	// Splice into a fresh catalog (copy-on-write) so concurrent readers are safe.
+	// Splice into a fresh catalog (copy-on-write) under catalogMu so concurrent
+	// publishes/tracks/unseeds cannot clobber each other's updates.
+	srv.catalogMu.Lock()
 	old := srv.cur()
 	next := &Catalog{
 		Manifests: cloneMap(old.Manifests),
@@ -696,6 +699,7 @@ func (srv *server) installManifest(m *manifest.Manifest) (string, error) {
 	}
 	next.Manifests[m.Assembly] = path
 	srv.catalog.Store(next)
+	srv.catalogMu.Unlock()
 
 	// Invalidate cached coverage so it is recomputed against the new manifest
 	// (e.g. an update that added segments drops a full seed to partial).
@@ -786,15 +790,11 @@ func (srv *server) trackDelta(assembly string) (string, error) {
 		return "", err
 	}
 
-	old := srv.cur()
-	next := &Catalog{
-		Manifests: cloneMap(old.Manifests),
-		Deltas:    cloneMap(old.Deltas),
-		Recipes:   cloneMap(old.Recipes),
-	}
-	var refAssembly string
+	var refAssembly, path string
+	var isRaw bool
 	if isGHD1(body) {
-		path := filepath.Join(srv.manifestDir, assembly+".delta.ghd")
+		isRaw = true
+		path = filepath.Join(srv.manifestDir, assembly+".delta.ghd")
 		if err := os.WriteFile(path, body, 0o644); err != nil {
 			return "", fmt.Errorf("persist delta: %w", err)
 		}
@@ -803,20 +803,31 @@ func (srv *server) trackDelta(assembly string) (string, error) {
 			return "", fmt.Errorf("parse delta: %w", err)
 		}
 		refAssembly = d.Reference
-		next.Deltas[assembly] = path
 	} else {
 		var r delta.Recipe
 		if err := json.Unmarshal(body, &r); err != nil {
 			return "", fmt.Errorf("parse delta recipe: %w", err)
 		}
 		refAssembly = r.Reference
-		path := filepath.Join(srv.manifestDir, assembly+".deltarecipe.json")
+		path = filepath.Join(srv.manifestDir, assembly+".deltarecipe.json")
 		if err := r.Write(path); err != nil {
 			return "", fmt.Errorf("persist recipe: %w", err)
 		}
+	}
+	srv.catalogMu.Lock()
+	old := srv.cur()
+	next := &Catalog{
+		Manifests: cloneMap(old.Manifests),
+		Deltas:    cloneMap(old.Deltas),
+		Recipes:   cloneMap(old.Recipes),
+	}
+	if isRaw {
+		next.Deltas[assembly] = path
+	} else {
 		next.Recipes[assembly] = path
 	}
 	srv.catalog.Store(next)
+	srv.catalogMu.Unlock()
 	srv.mu.Lock()
 	delete(srv.covCache, assembly)
 	delete(srv.discCache, assembly)

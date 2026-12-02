@@ -26,10 +26,10 @@ func newLRU(maxBytes int64) *lruCache {
 	return &lruCache{maxBytes: maxBytes, ll: list.New(), items: make(map[string]*list.Element)}
 }
 
-// add marks key as most-recently-used and returns the keys that must be evicted
-// to stay within the cap (never including key itself). If key is already known
-// it is just moved to the front and its size is unchanged.
-func (c *lruCache) add(key string, size int64) []string {
+// add marks key as most-recently-used and returns the entries that must be
+// evicted to stay within the cap (never including key itself). If key is
+// already known it is just moved to the front and its size is unchanged.
+func (c *lruCache) add(key string, size int64) []lruEntry {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if e, ok := c.items[key]; ok {
@@ -39,7 +39,7 @@ func (c *lruCache) add(key string, size int64) []string {
 	c.items[key] = c.ll.PushFront(&lruEntry{key: key, size: size})
 	c.curBytes += size
 
-	var evict []string
+	var evict []lruEntry
 	for c.curBytes > c.maxBytes {
 		back := c.ll.Back()
 		if back == nil {
@@ -52,9 +52,21 @@ func (c *lruCache) add(key string, size int64) []string {
 		c.ll.Remove(back)
 		delete(c.items, ent.key)
 		c.curBytes -= ent.size
-		evict = append(evict, ent.key)
+		evict = append(evict, *ent)
 	}
 	return evict
+}
+
+// restore re-inserts an entry at the back of the LRU if a BadgerDB eviction
+// delete fails, keeping cache accounting consistent with on-disk state.
+func (c *lruCache) restore(ent lruEntry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.items[ent.key]; ok {
+		return
+	}
+	c.items[ent.key] = c.ll.PushBack(&lruEntry{key: ent.key, size: ent.size})
+	c.curBytes += ent.size
 }
 
 // touch moves key to most-recently-used on read; no-op if absent.
