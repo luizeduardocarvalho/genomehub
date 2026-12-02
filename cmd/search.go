@@ -103,7 +103,7 @@ func runSearch(_ *cobra.Command, args []string) error {
 			continue
 		}
 		if q != "" {
-			hay := strings.ToLower(e.Assembly + " " + e.Organism)
+			hay := strings.ToLower(strings.Join([]string{e.Assembly, e.Organism, e.Accession, e.Source}, " "))
 			if !strings.Contains(hay, q) {
 				continue
 			}
@@ -135,8 +135,20 @@ func runSearch(_ *cobra.Command, args []string) error {
 		return nil
 	}
 
+	showAccession := false
+	for _, e := range matches {
+		if e.Accession != "" {
+			showAccession = true
+			break
+		}
+	}
+
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "ASSEMBLY\tORGANISM\tKIND\tSEGMENTS\tSIZE\tVER")
+	if showAccession {
+		fmt.Fprintln(tw, "ASSEMBLY\tACCESSION\tORGANISM\tKIND\tSEGMENTS\tSIZE\tVER")
+	} else {
+		fmt.Fprintln(tw, "ASSEMBLY\tORGANISM\tKIND\tSEGMENTS\tSIZE\tVER")
+	}
 	for _, e := range matches {
 		kind := e.Kind
 		if kind == "" {
@@ -150,8 +162,17 @@ func runSearch(_ *cobra.Command, args []string) error {
 		if org == "" {
 			org = "-"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\tv%d\n",
-			e.Assembly, org, kind, e.Segments, fmtBytes(int64(e.Bases)), ver)
+		if showAccession {
+			acc := e.Accession
+			if acc == "" {
+				acc = "-"
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\tv%d\n",
+				e.Assembly, acc, org, kind, e.Segments, fmtBytes(int64(e.Bases)), ver)
+		} else {
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\tv%d\n",
+				e.Assembly, org, kind, e.Segments, fmtBytes(int64(e.Bases)), ver)
+		}
 	}
 	tw.Flush()
 	fmt.Printf("\n%d genome(s) shown · download with: genomehub download <ASSEMBLY>\n", len(matches))

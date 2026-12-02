@@ -66,20 +66,32 @@ contributor commands like `reindex`/`align`, not for downloading.)
 ## 2. Browse what's available
 
 ```bash
-# quick list from the R2 mirror
-curl -s https://pub-0d606518eb99438ea971b92f0721f593.r2.dev/registry.json   # JSON of genomes
+# browse or search the public registry straight from your terminal
+genomehub search
+genomehub search arabidopsis
+genomehub search GCF_000001735
 
 # interactive TUI (requires a running local node, e.g. from `genomehub seed`)
 genomehub dash --server http://localhost:8080 \
   --tracker https://genomehub.duckdns.org:9000
 ```
 
-The dash is for **browsing and monitoring**. To actually save a genome to your
-disk, use `download` (next) — the dash does not write FASTA files locally.
+The dash is for **browsing and monitoring**. To save a genome FASTA to your
+disk, use `download` (next).
 
 ---
 
 ## 3. Download a genome
+
+With built-in defaults, downloading a verified genome is one short command:
+
+```bash
+genomehub download Phypa_V3                       # writes Phypa_V3.fa
+genomehub download Phypa_V3 --output ppatens.fa.gz  # transparent gzip output
+```
+
+You can override defaults permanently with `genomehub config set server/tracker/verify-key`
+(inspect effective values with `genomehub config defaults`) or pass explicit flags:
 
 ```bash
 genomehub download \
@@ -90,11 +102,14 @@ genomehub download \
 ```
 
 What happens: peers are tried first (the mirror as fallback), only segments you
-don't already hold are fetched, each is re-hashed, and the origin's signature on
-the manifest is verified. `ppatens.fa` is a standard FASTA.
+don't already hold are fetched, each is re-hashed (BLAKE3), and the origin's
+ed25519 signature on the manifest/delta is verified. Both uncompressed `.fa` and
+gzipped `.fa.gz` / `.fna.gz` / `.bgz` files are supported transparently.
 
 If a download is interrupted, just run it again — it resumes (already-fetched
-segments are skipped).
+segments are skipped). Inspect local disk usage and cached genomes anytime with
+`genomehub info`, or reclaim space from unreferenced segments with
+`genomehub gc --dry-run` / `genomehub gc`.
 
 Windows is identical with `.\genomehub.exe` and backtick line-continuations.
 

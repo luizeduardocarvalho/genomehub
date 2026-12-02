@@ -203,7 +203,7 @@ func TestSearchCommandAndStaticMirrorFallback(t *testing.T) {
 	})
 
 	entries := []httpapi.RegistryEntry{
-		{Assembly: "TAIR10", Organism: "Arabidopsis thaliana", Version: 1, Segments: 120, Bases: 119000000, Kind: "manifest"},
+		{Assembly: "TAIR10", Organism: "Arabidopsis thaliana", Accession: "GCF_000001735.4", Source: "NCBI RefSeq", Version: 1, Segments: 120, Bases: 119000000, Kind: "manifest"},
 		{Assembly: "Ler0", Organism: "Arabidopsis thaliana", Version: 1, Segments: 8, Bases: 118000000, Kind: "delta"},
 		{Assembly: "ECOLI", Organism: "Escherichia coli", Version: 2, Segments: 12, Bases: 4600000, Kind: "manifest"},
 	}
@@ -227,8 +227,17 @@ func TestSearchCommandAndStaticMirrorFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runSearch all: %v", err)
 	}
-	if !strings.Contains(out, "TAIR10") || !strings.Contains(out, "Ler0") || !strings.Contains(out, "ECOLI") {
+	if !strings.Contains(out, "TAIR10") || !strings.Contains(out, "GCF_000001735.4") || !strings.Contains(out, "Ler0") || !strings.Contains(out, "ECOLI") {
 		t.Fatalf("missing expected rows:\n%s", out)
+	}
+
+	// 1b. Search matches by accession and source.
+	outAcc, err := captureStdout(t, func() error { return runSearch(nil, []string{"gcf_000001735"}) })
+	if err != nil {
+		t.Fatalf("runSearch accession: %v", err)
+	}
+	if !strings.Contains(outAcc, "TAIR10") || strings.Contains(outAcc, "ECOLI") {
+		t.Fatalf("unexpected accession search output:\n%s", outAcc)
 	}
 
 	// 2. Substring filter + --kind delta.
