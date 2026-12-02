@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 365" width="960" height="365" role="img" aria-label="GenomeHub interactive dash TUI preview">
+  <defs>
+    <linearGradient id="winBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b111a"/>
+      <stop offset="100%" stop-color="#070b11"/>
+    </linearGradient>
+  </defs>
+
+  <style>
+    .tBar  { font: 700 12px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #cdd6e0; }
+    .tDim  { font: 500 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #5c7a94; }
+    .tTab  { font: 600 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #7f9bb2; }
+    .tAct  { font: 700 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #070b11; }
+    .tHdr  { font: 700 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #5c86a0; letter-spacing: 0.7px; }
+    .tRow  { font: 600 12px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #dbe6f2; }
+    .tCyan { font: 700 12px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #3fc7e0; }
+    .tGrn  { font: 700 12px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #1ed183; }
+    .tAmb  { font: 700 12px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #ef9f1a; }
+    .tOrg  { font: 400 12px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #8ba3b8; font-style: italic; }
+    .tKey  { font: 700 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #070b11; }
+  </style>
+
+  <!-- Terminal window chrome -->
+  <rect x="1" y="1" width="958" height="363" rx="12" fill="url(#winBg)" stroke="#1f3042" stroke-width="1.5"/>
+  <path d="M 1 13 Q 1 1 13 1 L 947 1 Q 959 1 959 13 L 959 34 L 1 34 Z" fill="#111a26"/>
+  <circle cx="22" cy="18" r="5.5" fill="#e05d5d"/>
+  <circle cx="40" cy="18" r="5.5" fill="#ef9f1a"/>
+  <circle cx="58" cy="18" r="5.5" fill="#1ed183"/>
+  <text x="480" y="22" text-anchor="middle" class="tDim">genomehub dash — interactive node control center</text>
+
+  <!-- Top status header -->
+  <text x="22" y="60" class="tCyan">GENOMEHUB</text>
+  <text x="108" y="60" class="tDim">http://127.0.0.1:8080  ·  tracker: online (4 peers)</text>
+  <circle cx="848" cy="56" r="4" fill="#1ed183"/>
+  <text x="858" y="60" class="tGrn">ONLINE</text>
+  <text x="938" y="60" text-anchor="end" class="tDim">14:22:08</text>
+
+  <!-- Tabs -->
+  <line x1="18" y1="72" x2="942" y2="72" stroke="#1b2735"/>
+  <text x="30"  y="91" class="tTab">1:Overview</text>
+  <rect x="120" y="76" width="96" height="22" rx="4" fill="#3fc7e0"/>
+  <text x="168" y="91" text-anchor="middle" class="tAct">2:Seeding</text>
+  <text x="236" y="91" class="tTab">3:Discover</text>
+  <text x="330" y="91" class="tTab">4:Swarm</text>
+  <text x="410" y="91" class="tTab">5:Activity</text>
+  <text x="938" y="91" text-anchor="end" class="tDim">held: 4,812 segs · 18.4 MB/s ↑</text>
+  <line x1="18" y1="103" x2="942" y2="103" stroke="#1b2735"/>
+
+  <!-- Table column headers -->
+  <text x="28"  y="126" class="tHdr">ASSEMBLY</text>
+  <text x="150" y="126" class="tHdr">COVERAGE</text>
+  <text x="372" y="126" class="tHdr">PCT</text>
+  <text x="444" y="126" class="tHdr">SEGMENTS</text>
+  <text x="564" y="126" class="tHdr">KIND</text>
+  <text x="698" y="126" class="tHdr">ORGANISM</text>
+
+  <!-- Highlighted row 1 -->
+  <rect x="18" y="138" width="924" height="32" rx="4" fill="#112233" stroke="#223d57" stroke-width="1"/>
+  <text x="28"  y="159" class="tCyan">▸ TAIR10</text>
+  <rect x="150" y="148" width="200" height="12" rx="3" fill="#12212e"/>
+  <rect x="150" y="148" width="200" height="12" rx="3" fill="#1ed183"/>
+  <text x="372" y="159" class="tGrn">100.0%</text>
+  <text x="444" y="159" class="tRow">2,418 / 2,418</text>
+  <text x="564" y="159" class="tGrn">manifest</text>
+  <text x="698" y="159" class="tOrg">Arabidopsis thaliana</text>
+
+  <!-- Row 2 -->
+  <text x="28"  y="194" class="tRow">  Ler0</text>
+  <rect x="150" y="183" width="200" height="12" rx="3" fill="#12212e"/>
+  <rect x="150" y="183" width="200" height="12" rx="3" fill="#1ed183"/>
+  <text x="372" y="194" class="tGrn">100.0%</text>
+  <text x="444" y="194" class="tRow">214 / 214</text>
+  <text x="564" y="194" class="tCyan">delta (GHD1)</text>
+  <text x="698" y="194" class="tOrg">Arabidopsis thaliana</text>
+
+  <!-- Row 3 -->
+  <text x="28"  y="228" class="tRow">  Cvi0</text>
+  <rect x="150" y="217" width="200" height="12" rx="3" fill="#12212e"/>
+  <rect x="150" y="217" width="145" height="12" rx="3" fill="#ef9f1a"/>
+  <text x="372" y="228" class="tAmb"> 72.4%</text>
+  <text x="444" y="228" class="tRow">1,740 / 2,403</text>
+  <text x="564" y="228" class="tAmb">↓ downloading</text>
+  <text x="698" y="228" class="tOrg">Arabidopsis thaliana</text>
+
+  <!-- Row 4 -->
+  <text x="28"  y="262" class="tRow">  Alyrata1</text>
+  <rect x="150" y="251" width="200" height="12" rx="3" fill="#12212e"/>
+  <rect x="150" y="251" width="103" height="12" rx="3" fill="#3fc7e0"/>
+  <text x="372" y="262" class="tCyan"> 51.6%</text>
+  <text x="444" y="262" class="tRow">440 / 852</text>
+  <text x="564" y="262" class="tDim">partial seed</text>
+  <text x="698" y="262" class="tOrg">Arabidopsis lyrata</text>
+
+  <!-- Detail strip -->
+  <rect x="18" y="286" width="924" height="32" rx="5" fill="#0d1622" stroke="#1b2b3d"/>
+  <text x="30" y="306" class="tDim">TAIR10 · GCF_000001735.4 · 119.7 MB · 5 chromosomes · ed25519 verified · dedup savings: 64.2%</text>
+
+  <!-- Keybindings footer -->
+  <rect x="20"  y="330" width="28" height="18" rx="3" fill="#3fc7e0"/>
+  <text x="34"  y="343" text-anchor="middle" class="tKey">D</text>
+  <text x="54"  y="343" class="tDim">download</text>
+
+  <rect x="128" y="330" width="24" height="18" rx="3" fill="#3fc7e0"/>
+  <text x="140" y="343" text-anchor="middle" class="tKey">c</text>
+  <text x="158" y="343" class="tDim">chroms</text>
+
+  <rect x="220" y="330" width="24" height="18" rx="3" fill="#3fc7e0"/>
+  <text x="232" y="343" text-anchor="middle" class="tKey">R</text>
+  <text x="250" y="343" class="tDim">reconstruct</text>
+
+  <rect x="344" y="330" width="24" height="18" rx="3" fill="#3fc7e0"/>
+  <text x="356" y="343" text-anchor="middle" class="tKey">T</text>
+  <text x="374" y="343" class="tDim">track</text>
+
+  <rect x="424" y="330" width="24" height="18" rx="3" fill="#ef9f1a"/>
+  <text x="436" y="343" text-anchor="middle" class="tKey">X</text>
+  <text x="454" y="343" class="tDim">delete</text>
+
+  <rect x="514" y="330" width="32" height="18" rx="3" fill="#25384d"/>
+  <text x="530" y="343" text-anchor="middle" class="tDim" fill="#cdd6e0">Tab</text>
+  <text x="554" y="343" class="tDim">switch tab</text>
+
+  <rect x="642" y="330" width="24" height="18" rx="3" fill="#25384d"/>
+  <text x="654" y="343" text-anchor="middle" class="tDim" fill="#cdd6e0">q</text>
+  <text x="672" y="343" class="tDim">quit</text>
+</svg>

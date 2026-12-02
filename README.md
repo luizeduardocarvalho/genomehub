@@ -1,4 +1,6 @@
-# GenomeHub
+<p align="center">
+  <img src="docs/images/banner.svg" alt="GenomeHub — Content-addressable, deduplicating distribution for genomic data" width="100%" />
+</p>
 
 **Content-addressable, deduplicating distribution for genomic data.** Store shared
 sequence once, reconstruct any genome from shared building blocks, and download only
@@ -140,6 +142,10 @@ See **[docs/users.md](docs/users.md)** for the full user guide (browse, download
 
 ## Run a network
 
+<p align="center">
+  <img src="docs/images/architecture.svg" alt="GenomeHub network and cryptographic trust architecture" width="100%" />
+</p>
+
 GenomeHub scales from a single read-only server to a peer swarm. The read API is
 immutable and content-addressed, so an "origin" can even be **static files on free
 object storage** — no running server required.
@@ -245,6 +251,10 @@ Run `genomehub <command> --help` for full flags. Internals in [DESIGN.md](DESIGN
 
 **Monitoring (live TUIs)**
 
+<p align="center">
+  <img src="docs/images/tui-preview.svg" alt="GenomeHub interactive dash TUI preview" width="100%" />
+</p>
+
 | Command | Purpose |
 |---|---|
 | `control` | Operator pane: origin + tracker + coordinator on one screen |
@@ -253,6 +263,10 @@ Run `genomehub <command> --help` for full flags. Internals in [DESIGN.md](DESIGN
 ---
 
 ## How it works
+
+<p align="center">
+  <img src="docs/images/how-it-works.svg" alt="GenomeHub content-addressed deduplication and similarity routing" width="100%" />
+</p>
 
 - **Content-addressable segments** — every segment is identified by the BLAKE3 hash of
   its content. Identical sequence in two genomes → identical hash → stored once. No

@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 250" width="960" height="250" role="img" aria-label="GenomeHub — Content-addressable, deduplicating distribution for genomic data">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#060a10"/>
+      <stop offset="55%" stop-color="#0a121d"/>
+      <stop offset="100%" stop-color="#0d1826"/>
+    </linearGradient>
+    <radialGradient id="glowCyan" cx="76%" cy="50%" r="36%">
+      <stop offset="0%" stop-color="#3fc7e0" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#3fc7e0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowGreen" cx="88%" cy="48%" r="28%">
+      <stop offset="0%" stop-color="#1ed183" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#1ed183" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="helixA" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3fc7e0"/>
+      <stop offset="100%" stop-color="#1ed183"/>
+    </linearGradient>
+    <linearGradient id="helixB" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1ed183"/>
+      <stop offset="100%" stop-color="#3fc7e0"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#162231" stroke-width="0.6" opacity="0.55"/>
+    </pattern>
+  </defs>
+
+  <style>
+    .wordmark { font: 800 42px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; fill: #f0f6fc; letter-spacing: 2.5px; }
+    .tagline  { font: 500 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; fill: #9fb7cc; }
+    .pillTxt  { font: 600 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #cde0f0; }
+    .seq      { font: 600 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #264159; letter-spacing: 2px; }
+    .hashLbl  { font: 700 9px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #070b11; }
+  </style>
+
+  <!-- Base canvas -->
+  <rect x="1" y="1" width="958" height="248" rx="14" fill="url(#bg)" stroke="#1b2b3d" stroke-width="1.5"/>
+  <rect x="1" y="1" width="958" height="248" rx="14" fill="url(#grid)"/>
+  <rect x="1" y="1" width="958" height="248" rx="14" fill="url(#glowCyan)"/>
+  <rect x="1" y="1" width="958" height="248" rx="14" fill="url(#glowGreen)"/>
+
+  <!-- Subtle background nucleotide strip -->
+  <text x="44" y="34" class="seq">ATGCGATCGTACGATCGCTAGCTAGCATGCATGCATGCGATCGTACGATCGCTAG</text>
+  <text x="44" y="226" class="seq">BLAKE3 · FASTCDC · GHD1 · ED25519 · P2P SWARM · R2 MIRROR</text>
+
+  <!-- ══ LEFT: Wordmark & Pills ══ -->
+  <!-- Accent bar -->
+  <rect x="44" y="66" width="5" height="96" rx="2.5" fill="url(#helixA)"/>
+
+  <text x="64" y="108" class="wordmark">GENOME<tspan fill="#3fc7e0">HUB</tspan></text>
+  <text x="66" y="136" class="tagline">Content-addressable, deduplicating distribution for genomic data</text>
+
+  <!-- Feature pills -->
+  <rect x="64"  y="156" width="144" height="24" rx="12" fill="#0d1b29" stroke="#25425c" stroke-width="1"/>
+  <circle cx="78" cy="168" r="3.5" fill="#1ed183"/>
+  <text x="88"  y="172" class="pillTxt">Single Go Binary</text>
+
+  <rect x="218" y="156" width="142" height="24" rx="12" fill="#0d1b29" stroke="#25425c" stroke-width="1"/>
+  <circle cx="232" cy="168" r="3.5" fill="#3fc7e0"/>
+  <text x="242" y="172" class="pillTxt">BLAKE3 + ed25519</text>
+
+  <rect x="370" y="156" width="140" height="24" rx="12" fill="#0d1b29" stroke="#25425c" stroke-width="1"/>
+  <circle cx="384" cy="168" r="3.5" fill="#ef9f1a"/>
+  <text x="394" y="172" class="pillTxt">90% Less Egress</text>
+
+  <!-- ══ RIGHT: DNA Double Helix -> Content Blocks -> Peer Mesh ══ -->
+  <!-- Base-pair rungs -->
+  <g stroke="#294862" stroke-width="1.5" opacity="0.85">
+    <line x1="560" y1="88"  x2="560" y2="162"/>
+    <line x1="584" y1="74"  x2="584" y2="176"/>
+    <line x1="608" y1="84"  x2="608" y2="166"/>
+    <line x1="632" y1="112" x2="632" y2="138"/>
+    <line x1="656" y1="164" x2="656" y2="86"/>
+    <line x1="680" y1="176" x2="680" y2="74"/>
+    <line x1="704" y1="162" x2="704" y2="88"/>
+  </g>
+
+  <!-- Double helix strands -->
+  <path d="M 544 125 C 562 60, 606 60, 632 125 C 658 190, 702 190, 720 125"
+        fill="none" stroke="url(#helixA)" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M 544 125 C 562 190, 606 190, 632 125 C 658 60, 702 60, 720 125"
+        fill="none" stroke="url(#helixB)" stroke-width="3.2" stroke-linecap="round" opacity="0.85"/>
+
+  <!-- Helix nucleotide dots -->
+  <circle cx="584" cy="76"  r="4" fill="#3fc7e0"/>
+  <circle cx="584" cy="174" r="4" fill="#1ed183"/>
+  <circle cx="632" cy="125" r="4.5" fill="#e6eef7"/>
+  <circle cx="680" cy="76"  r="4" fill="#1ed183"/>
+  <circle cx="680" cy="174" r="4" fill="#3fc7e0"/>
+
+  <!-- Transition dashed link from helix into content-addressed segments & swarm -->
+  <line x1="724" y1="125" x2="758" y2="82"  stroke="#3fc7e0" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.8"/>
+  <line x1="724" y1="125" x2="758" y2="125" stroke="#1ed183" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.9"/>
+  <line x1="724" y1="125" x2="758" y2="168" stroke="#ef9f1a" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.8"/>
+
+  <!-- Content-addressed segment blocks -->
+  <rect x="758" y="68"  width="56" height="24" rx="5" fill="#1ed183"/>
+  <text x="786" y="83"  text-anchor="middle" class="hashLbl">b3:9a4f</text>
+  <rect x="758" y="113" width="56" height="24" rx="5" fill="#3fc7e0"/>
+  <text x="786" y="128" text-anchor="middle" class="hashLbl">b3:2c8e</text>
+  <rect x="758" y="158" width="56" height="24" rx="5" fill="#ef9f1a"/>
+  <text x="786" y="173" text-anchor="middle" class="hashLbl">GHD1 Δ</text>
+
+  <!-- Swarm peer mesh -->
+  <g stroke="#294c66" stroke-width="1.2">
+    <line x1="814" y1="80"  x2="862" y2="66"/>
+    <line x1="814" y1="125" x2="862" y2="125"/>
+    <line x1="814" y1="170" x2="862" y2="184"/>
+    <line x1="862" y1="66"  x2="908" y2="96"/>
+    <line x1="862" y1="66"  x2="862" y2="125"/>
+    <line x1="862" y1="125" x2="908" y2="96"/>
+    <line x1="862" y1="125" x2="908" y2="154"/>
+    <line x1="862" y1="125" x2="862" y2="184"/>
+    <line x1="862" y1="184" x2="908" y2="154"/>
+    <line x1="908" y1="96"  x2="908" y2="154"/>
+  </g>
+  <circle cx="862" cy="66"  r="6.5" fill="#3fc7e0"/>
+  <circle cx="862" cy="125" r="7.5" fill="#1ed183"/>
+  <circle cx="862" cy="184" r="6.5" fill="#3fc7e0"/>
+  <circle cx="908" cy="96"  r="5.5" fill="#1ed183"/>
+  <circle cx="908" cy="154" r="5.5" fill="#ef9f1a"/>
+</svg>
