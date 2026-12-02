@@ -47,6 +47,9 @@ func init() {
 
 func runControl(_ *cobra.Command, _ []string) error {
 	origin := strings.TrimRight(ctlOrigin, "/")
+	if origin != "" {
+		allowAuthFor(origin)
+	}
 	trk := strings.TrimRight(ctlTracker, "/")
 	coord := strings.TrimRight(ctlCoordinator, "/")
 	if origin == "" && trk == "" && coord == "" {

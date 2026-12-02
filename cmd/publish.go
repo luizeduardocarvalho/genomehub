@@ -62,6 +62,7 @@ func runPublish(_ *cobra.Command, _ []string) error {
 		return fmt.Errorf("manifest has empty assembly")
 	}
 	base := strings.TrimRight(publishServer, "/")
+	allowAuthFor(base)
 
 	s, err := store.Open(storeDir)
 	if err != nil {

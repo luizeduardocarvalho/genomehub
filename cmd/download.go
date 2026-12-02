@@ -161,10 +161,23 @@ func (d *downloader) handleManifestSig(assembly string, manifestBody []byte) err
 	return nil
 }
 
+func isSafeCacheName(s string) bool {
+	if s == "" || s == "." || s == ".." {
+		return false
+	}
+	if strings.ContainsAny(s, "/\\\x00:") {
+		return false
+	}
+	return filepath.Base(s) == s
+}
+
 // saveManifestSig caches a manifest's signature beside its manifest in the cache
 // dir (named to match the server's <manifest>.sig lookup), so a node serving
 // this box relays the origin's signature unchanged.
 func saveManifestSig(assembly string, sig []byte) {
+	if !isSafeCacheName(assembly) {
+		return
+	}
 	dir := manifestCacheDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return
@@ -176,6 +189,9 @@ func saveManifestSig(assembly string, sig []byte) {
 // co-located node can serve it and report seeding coverage. Best-effort: a
 // failure here never fails the download.
 func saveManifestCache(assembly string, body []byte) {
+	if !isSafeCacheName(assembly) {
+		return
+	}
 	dir := manifestCacheDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return

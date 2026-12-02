@@ -138,8 +138,10 @@ func runWork(_ *cobra.Command, _ []string) error {
 // job (job.QueryChrom set) only that query chromosome is written and aligned.
 // The alignment is bound to ctx so worker shutdown stops minimap2.
 func (d *downloader) runJob(ctx context.Context, job jobs.Job, tmp string) ([]jobs.MEM, error) {
-	tFA := filepath.Join(tmp, job.Target+".fa")
-	qFA := filepath.Join(tmp, job.Query+"_"+job.QueryChrom+".fa")
+	// Use fixed safe filenames inside the per-job temp dir so untrusted remote
+	// assembly/chromosome names (including contigs with '/') cannot escape tmp.
+	tFA := filepath.Join(tmp, "target.fa")
+	qFA := filepath.Join(tmp, "query.fa")
 	if err := d.genomeToFile(job.Target, tFA); err != nil {
 		return nil, fmt.Errorf("fetch target: %w", err)
 	}

@@ -34,13 +34,33 @@ if [ -z "$tag" ]; then
 fi
 ver=${tag#v}
 
-url="https://github.com/$REPO/releases/download/$tag/${BIN}_${ver}_${os}_${arch}.tar.gz"
+asset="${BIN}_${ver}_${os}_${arch}.tar.gz"
+base_url="https://github.com/$REPO/releases/download/$tag"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 echo "downloading $BIN $tag ($os/$arch)..."
-curl -fsSL "$url" -o "$tmp/$BIN.tar.gz"
-tar -xzf "$tmp/$BIN.tar.gz" -C "$tmp"
+curl -fsSL "$base_url/$asset" -o "$tmp/$asset"
+curl -fsSL "$base_url/checksums.txt" -o "$tmp/checksums.txt"
+
+want=$(awk -v f="$asset" '$2 == f || $2 == "*"f { print $1; exit }' "$tmp/checksums.txt")
+if [ -z "$want" ]; then
+	echo "checksum for $asset not found in checksums.txt" >&2
+	exit 1
+fi
+if command -v sha256sum >/dev/null 2>&1; then
+	got=$(sha256sum "$tmp/$asset" | awk '{ print $1 }')
+elif command -v shasum >/dev/null 2>&1; then
+	got=$(shasum -a 256 "$tmp/$asset" | awk '{ print $1 }')
+else
+	echo "neither sha256sum nor shasum found; cannot verify download integrity" >&2
+	exit 1
+fi
+if [ "$got" != "$want" ]; then
+	echo "checksum mismatch for $asset (got $got, want $want)" >&2
+	exit 1
+fi
+tar -xzf "$tmp/$asset" -C "$tmp"
 
 # Choose an install dir: /usr/local/bin if writable or via sudo, else ~/.local/bin.
 sudo=""
@@ -54,6 +74,7 @@ else
 	mkdir -p "$dst"
 fi
 
+$sudo install -d "$dst"
 $sudo install -m 0755 "$tmp/$BIN" "$dst/$BIN"
 echo "installed: $dst/$BIN"
 

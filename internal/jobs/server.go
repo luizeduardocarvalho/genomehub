@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -221,10 +222,23 @@ func (c *Coordinator) Handler() http.Handler {
 	return mux
 }
 
+func safeJobName(s string) bool {
+	if s == "" || s == "." || s == ".." {
+		return false
+	}
+	if strings.ContainsAny(s, "/\\\x00:") {
+		return false
+	}
+	return filepath.Base(s) == s
+}
+
 // writeMEMs persists the validated MEMs for a pair to memDir.
 func (c *Coordinator) writeMEMs(job Job, mems []MEM) error {
 	if c.memDir == "" {
 		return nil
+	}
+	if !safeJobName(job.Target) || !safeJobName(job.Query) {
+		return fmt.Errorf("invalid job target/query name: %q / %q", job.Target, job.Query)
 	}
 	if err := os.MkdirAll(c.memDir, 0o755); err != nil {
 		return err

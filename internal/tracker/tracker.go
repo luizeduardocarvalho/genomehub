@@ -6,11 +6,14 @@
 package tracker
 
 import (
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math/rand"
+	"net"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -78,6 +81,71 @@ type Registry struct {
 	httpClient     *http.Client
 }
 
+// ValidateAddress checks that an announced peer address is a clean http/https
+// origin without userinfo, query, fragment, path traversal, or link-local/
+// cloud-metadata IPs.
+func ValidateAddress(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("invalid address: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("address scheme must be http or https")
+	}
+	if u.Host == "" || u.Hostname() == "" {
+		return fmt.Errorf("address missing host")
+	}
+	if u.User != nil {
+		return fmt.Errorf("address must not include userinfo")
+	}
+	if u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("address must not include query or fragment")
+	}
+	if strings.Contains(u.Path, "..") {
+		return fmt.Errorf("address path must not contain '..'")
+	}
+	if ip := net.ParseIP(u.Hostname()); ip != nil && isBlockedIP(ip) {
+		return fmt.Errorf("address IP %s is not allowed", ip)
+	}
+	return nil
+}
+
+func isBlockedIP(ip net.IP) bool {
+	return ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified()
+}
+
+func safeTrackerDialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	for _, ip := range ips {
+		if isBlockedIP(ip.IP) {
+			return nil, fmt.Errorf("blocked peer IP %s", ip.IP)
+		}
+	}
+	d := &net.Dialer{Timeout: 3 * time.Second}
+	return d.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+}
+
+func isValidHash(h string) bool {
+	h = strings.TrimPrefix(h, "blake3:")
+	if h == "" || len(h) > 128 {
+		return false
+	}
+	for i := 0; i < len(h); i++ {
+		c := h[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
 func NewRegistry(timeout time.Duration) *Registry {
 	if timeout <= 0 {
 		timeout = DefaultTimeout
@@ -87,7 +155,16 @@ func NewRegistry(timeout time.Duration) *Registry {
 		content:      map[string]map[string]struct{}{},
 		timeout:      timeout,
 		verifySample: 3,
-		httpClient:   &http.Client{Timeout: 3 * time.Second},
+		httpClient: &http.Client{
+			Timeout: 3 * time.Second,
+			Transport: &http.Transport{
+				Proxy:       http.ProxyFromEnvironment,
+				DialContext: safeTrackerDialContext,
+			},
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 	}
 }
 
@@ -98,13 +175,16 @@ func NewRegistry(timeout time.Duration) *Registry {
 func (r *Registry) verifyHeld(a announceReq) error {
 	addr := strings.TrimRight(a.Address, "/")
 	for _, h := range sampleHashes(a.Hashes, r.verifySample) {
+		if !isValidHash(h) {
+			return fmt.Errorf("invalid announced hash %q", h)
+		}
 		req, err := http.NewRequest(http.MethodHead, addr+"/segments/"+strings.TrimPrefix(h, "blake3:"), nil)
 		if err != nil {
 			return err
 		}
 		resp, err := r.httpClient.Do(req)
 		if err != nil {
-			return fmt.Errorf("probe %s: %w", h, err)
+			return fmt.Errorf("probe %s failed", h)
 		}
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
@@ -286,6 +366,10 @@ func (r *Registry) Handler() http.Handler {
 		var a announceReq
 		if err := json.NewDecoder(req.Body).Decode(&a); err != nil || a.NodeID == "" || a.Address == "" {
 			http.Error(w, "bad announce", http.StatusBadRequest)
+			return
+		}
+		if err := ValidateAddress(a.Address); err != nil {
+			http.Error(w, "invalid announce address: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		if err := r.verify("announce", a); err != nil {

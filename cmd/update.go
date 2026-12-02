@@ -3,8 +3,12 @@ package cmd
 import (
 	"archive/tar"
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,11 +17,24 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 )
 
 const updateRepo = "luizeduardocarvalho/genomehub"
+
+// updateHTTPClient returns a dedicated client for self-updates with strict TLS
+// verification (never inheriting --insecure from http.DefaultTransport).
+func updateHTTPClient() *http.Client {
+	tr := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+	}
+	return &http.Client{
+		Transport: tr,
+		Timeout:   2 * time.Minute,
+	}
+}
 
 var updateCmd = &cobra.Command{
 	Use:   "update",
@@ -33,15 +50,20 @@ func init() {
 }
 
 func runUpdate(_ *cobra.Command, _ []string) error {
+	client := updateHTTPClient()
+
 	// Latest release tag.
 	var rel struct {
 		TagName string `json:"tag_name"`
 	}
-	resp, err := http.Get("https://api.github.com/repos/" + updateRepo + "/releases/latest")
+	resp, err := client.Get("https://api.github.com/repos/" + updateRepo + "/releases/latest")
 	if err != nil {
 		return fmt.Errorf("check latest release: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("check latest release: status %d", resp.StatusCode)
+	}
 	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
 		return fmt.Errorf("decode release: %w", err)
 	}
@@ -57,15 +79,32 @@ func runUpdate(_ *cobra.Command, _ []string) error {
 	}
 	fmt.Printf("updating %s → v%s ...\n", version, latest)
 
-	// Build the asset URL for this platform.
+	// Build the asset + checksums URLs for this platform.
 	ext := "tar.gz"
 	if runtime.GOOS == "windows" {
 		ext = "zip"
 	}
 	asset := fmt.Sprintf("genomehub_%s_%s_%s.%s", latest, runtime.GOOS, runtime.GOARCH, ext)
-	url := fmt.Sprintf("https://github.com/%s/releases/download/%s/%s", updateRepo, rel.TagName, asset)
+	baseURL := fmt.Sprintf("https://github.com/%s/releases/download/%s", updateRepo, rel.TagName)
 
-	bin, err := downloadBinary(url, ext)
+	checksums, err := fetchBytes(client, baseURL+"/checksums.txt")
+	if err != nil {
+		return fmt.Errorf("fetch checksums.txt: %w", err)
+	}
+	wantSHA, err := lookupChecksum(checksums, asset)
+	if err != nil {
+		return err
+	}
+
+	archive, err := fetchBytes(client, baseURL+"/"+asset)
+	if err != nil {
+		return err
+	}
+	if err := verifySHA256(archive, wantSHA); err != nil {
+		return fmt.Errorf("verify %s: %w", asset, err)
+	}
+
+	bin, err := extractBinary(archive, ext, runtime.GOOS)
 	if err != nil {
 		return err
 	}
@@ -86,24 +125,43 @@ func runUpdate(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-// downloadBinary fetches the release archive and returns the genomehub binary
-// bytes from inside it (tar.gz on unix, zip on windows).
-func downloadBinary(url, ext string) ([]byte, error) {
-	resp, err := http.Get(url)
+func fetchBytes(client *http.Client, rawURL string) ([]byte, error) {
+	resp, err := client.Get(rawURL)
 	if err != nil {
-		return nil, fmt.Errorf("download %s: %w", url, err)
+		return nil, fmt.Errorf("download %s: %w", rawURL, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("download %s: status %d", url, resp.StatusCode)
+		return nil, fmt.Errorf("download %s: status %d", rawURL, resp.StatusCode)
 	}
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
+	return io.ReadAll(resp.Body)
+}
 
+func lookupChecksum(checksums []byte, asset string) (string, error) {
+	sc := bufio.NewScanner(bytes.NewReader(checksums))
+	for sc.Scan() {
+		fields := strings.Fields(sc.Text())
+		if len(fields) >= 2 && strings.TrimPrefix(fields[1], "*") == asset {
+			return strings.ToLower(fields[0]), nil
+		}
+	}
+	return "", fmt.Errorf("checksum for %s not found in checksums.txt", asset)
+}
+
+func verifySHA256(data []byte, wantHex string) error {
+	sum := sha256.Sum256(data)
+	gotHex := hex.EncodeToString(sum[:])
+	if subtle.ConstantTimeCompare([]byte(gotHex), []byte(strings.ToLower(wantHex))) != 1 {
+		return fmt.Errorf("sha256 mismatch: got %s, want %s", gotHex, wantHex)
+	}
+	return nil
+}
+
+// extractBinary returns the genomehub binary bytes from inside a release
+// archive (tar.gz on unix, zip on windows), accepting only regular files.
+func extractBinary(data []byte, ext, goos string) ([]byte, error) {
 	name := "genomehub"
-	if runtime.GOOS == "windows" {
+	if goos == "windows" {
 		name = "genomehub.exe"
 	}
 
@@ -113,6 +171,9 @@ func downloadBinary(url, ext string) ([]byte, error) {
 			return nil, err
 		}
 		for _, f := range zr.File {
+			if f.FileInfo().IsDir() || !f.Mode().IsRegular() {
+				continue
+			}
 			if filepath.Base(f.Name) == name {
 				rc, err := f.Open()
 				if err != nil {
@@ -129,6 +190,7 @@ func downloadBinary(url, ext string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer gz.Close()
 	tr := tar.NewReader(gz)
 	for {
 		h, err := tr.Next()
@@ -138,6 +200,9 @@ func downloadBinary(url, ext string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
+		if h.Typeflag != tar.TypeReg {
+			continue
+		}
 		if filepath.Base(h.Name) == name {
 			return io.ReadAll(tr)
 		}
@@ -145,13 +210,27 @@ func downloadBinary(url, ext string) ([]byte, error) {
 	return nil, fmt.Errorf("%s not found in archive", name)
 }
 
-// replaceExecutable swaps the running binary for new bytes. On Unix a rename
-// over the path is atomic; on Windows the running .exe can't be overwritten, so
-// it is moved aside first.
+// replaceExecutable swaps the running binary for new bytes using an
+// unpredictable temp file in the target directory (avoiding symlink attacks).
 func replaceExecutable(exe string, newBin []byte) error {
 	dir := filepath.Dir(exe)
-	tmp := filepath.Join(dir, ".genomehub.new")
-	if err := os.WriteFile(tmp, newBin, 0o755); err != nil {
+	f, err := os.CreateTemp(dir, ".genomehub-update-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	if _, err := f.Write(newBin); err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := f.Chmod(0o755); err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmp)
 		return err
 	}
 	if runtime.GOOS == "windows" {

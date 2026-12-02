@@ -73,8 +73,8 @@ func (srv *server) receiveManifest(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "parse manifest: "+err.Error(), http.StatusBadRequest)
 		return
 	}
-	if m.Assembly == "" {
-		http.Error(w, "manifest has empty assembly", http.StatusBadRequest)
+	if !safeName(m.Assembly) {
+		http.Error(w, "invalid assembly name", http.StatusBadRequest)
 		return
 	}
 	if pa := r.PathValue("assembly"); pa != "" && pa != m.Assembly {
