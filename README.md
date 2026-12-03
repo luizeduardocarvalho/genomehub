@@ -52,7 +52,13 @@ irm https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/install
 ```
 
 <details>
-<summary>Other install methods (prebuilt archive, <code>go install</code>, from source)</summary>
+<summary>Other install methods (Homebrew, prebuilt archive, <code>go install</code>, from source)</summary>
+
+**Homebrew** (macOS / Linux, once the tap is published):
+
+```bash
+brew install --cask luizeduardocarvalho/tap/genomehub
+```
 
 **Prebuilt archive** — from the [releases page](https://github.com/luizeduardocarvalho/genomehub/releases):
 

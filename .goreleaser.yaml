@@ -60,3 +60,19 @@ changelog:
 release:
   draft: false
   prerelease: auto
+
+# Homebrew tap publishing (requires a luizeduardocarvalho/homebrew-tap repo and
+# a HOMEBREW_TAP_TOKEN secret with write access). When HOMEBREW_TAP_TOKEN is not
+# set, skip_upload evaluates to "true" so tag releases still succeed while
+# generating the cask locally in dist/.
+homebrew_casks:
+  - name: genomehub
+    homepage: "https://github.com/luizeduardocarvalho/genomehub"
+    description: "Content-addressable, deduplicating distribution for genomic data"
+    directory: Casks
+    repository:
+      owner: luizeduardocarvalho
+      name: homebrew-tap
+      branch: main
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    skip_upload: "{{ if .Env.HOMEBREW_TAP_TOKEN }}auto{{ else }}true{{ end }}"
