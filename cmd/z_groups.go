@@ -30,6 +30,7 @@ func assignCommandGroups(root *cobra.Command) {
 		"viz":         groupResearcher,
 		"info":        groupResearcher,
 		"gc":          groupResearcher,
+		"fsck":        groupResearcher,
 		"config":      groupResearcher,
 		"update":      groupResearcher,
 		"version":     groupResearcher,
