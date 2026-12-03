@@ -27,13 +27,22 @@ const (
 	FormatBlob  = "blob"
 )
 
+// EpochWrappedKey holds a historical epoch's K_vault wrapped to a member's
+// X25519 public key so datasets imported under earlier key epochs remain
+// decryptable by authorized members after key rotation.
+type EpochWrappedKey struct {
+	Epoch      int        `json:"epoch"`
+	WrappedKey WrappedKey `json:"wrapped_key"`
+}
+
 // Member is one authorized researcher/reviewer entry in vault.json.
 type Member struct {
-	Name       string     `json:"name,omitempty"`
-	SignPub    string     `json:"sign_pub"`
-	BoxPub     string     `json:"box_pub"`
-	Role       string     `json:"role"`
-	WrappedKey WrappedKey `json:"wrapped_key"`
+	Name       string            `json:"name,omitempty"`
+	SignPub    string            `json:"sign_pub"`
+	BoxPub     string            `json:"box_pub"`
+	Role       string            `json:"role"`
+	WrappedKey WrappedKey        `json:"wrapped_key"`
+	PriorKeys  []EpochWrappedKey `json:"prior_keys,omitempty"`
 }
 
 // Roster is the signed vault.json metadata and key-wrapping table for a Vault.
@@ -156,7 +165,15 @@ func InitRoster(vaultID, labName, mode string, admin *Identity) (*Roster, [32]by
 func (r *Roster) canonicalPayload() ([]byte, error) {
 	cp := *r
 	cp.Signature = ""
-	cp.Members = append([]Member(nil), r.Members...)
+	cp.Members = make([]Member, len(r.Members))
+	for i, m := range r.Members {
+		cp.Members[i] = m
+		if len(m.PriorKeys) > 0 {
+			pk := append([]EpochWrappedKey(nil), m.PriorKeys...)
+			sort.Slice(pk, func(a, b int) bool { return pk[a].Epoch < pk[b].Epoch })
+			cp.Members[i].PriorKeys = pk
+		}
+	}
 	sort.Slice(cp.Members, func(i, j int) bool { return cp.Members[i].SignPub < cp.Members[j].SignPub })
 	return json.Marshal(cp)
 }
@@ -234,7 +251,86 @@ func (r *Roster) UnwrapVaultKey(id *Identity) ([32]byte, error) {
 	return key, fmt.Errorf("identity %s is not a member of vault %q", pub.SignPub[:12], r.VaultID)
 }
 
-// AddMember wraps vaultKey for member and re-signs the roster with admin.
+// UnwrapAllVaultKeys verifies the roster and decrypts K_vault for the current
+// epoch as well as every historical epoch preserved in PriorKeys for id.
+func (r *Roster) UnwrapAllVaultKeys(id *Identity) (map[int][32]byte, error) {
+	if err := r.Verify(); err != nil {
+		return nil, err
+	}
+	pub := id.Public()
+	for _, m := range r.Members {
+		if m.SignPub != pub.SignPub {
+			continue
+		}
+		out := make(map[int][32]byte, 1+len(m.PriorKeys))
+		raw, err := UnwrapKey(id, m.WrappedKey)
+		if err != nil {
+			return nil, err
+		}
+		if len(raw) != 32 {
+			return nil, fmt.Errorf("unwrapped vault key length %d, want 32", len(raw))
+		}
+		var cur [32]byte
+		copy(cur[:], raw)
+		out[r.KeyEpoch] = cur
+
+		for _, pk := range m.PriorKeys {
+			pRaw, err := UnwrapKey(id, pk.WrappedKey)
+			if err != nil {
+				return nil, fmt.Errorf("unwrap prior epoch %d key: %w", pk.Epoch, err)
+			}
+			if len(pRaw) != 32 {
+				return nil, fmt.Errorf("unwrapped prior epoch %d key length %d, want 32", pk.Epoch, len(pRaw))
+			}
+			var k [32]byte
+			copy(k[:], pRaw)
+			out[pk.Epoch] = k
+		}
+		return out, nil
+	}
+	return nil, fmt.Errorf("identity %s is not a member of vault %q", pub.SignPub[:12], r.VaultID)
+}
+
+// UnwrapVaultKeysOrdered returns all vault keys accessible to id ordered from
+// newest epoch (r.KeyEpoch) down to oldest historical epoch.
+func (r *Roster) UnwrapVaultKeysOrdered(id *Identity) ([][32]byte, error) {
+	byEpoch, err := r.UnwrapAllVaultKeys(id)
+	if err != nil {
+		return nil, err
+	}
+	epochs := make([]int, 0, len(byEpoch))
+	for ep := range byEpoch {
+		epochs = append(epochs, ep)
+	}
+	sort.Slice(epochs, func(i, j int) bool { return epochs[i] > epochs[j] })
+	keys := make([][32]byte, 0, len(epochs))
+	for _, ep := range epochs {
+		keys = append(keys, byEpoch[ep])
+	}
+	return keys, nil
+}
+
+// OpenManifestAnyKey attempts to decrypt an encrypted vault manifest using each
+// key in order (typically newest epoch first) and returns the decrypted
+// manifest together with the matching vault key.
+func OpenManifestAnyKey(keys [][32]byte, enc []byte) (*VaultManifest, [32]byte, error) {
+	var lastErr error
+	for _, k := range keys {
+		vm, err := OpenManifest(k, enc)
+		if err == nil {
+			return vm, k, nil
+		}
+		lastErr = err
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("no vault keys available")
+	}
+	var zero [32]byte
+	return nil, zero, lastErr
+}
+
+// AddMember wraps vaultKey (and any historical epoch keys held by admin) for
+// member and re-signs the roster with admin.
 func (r *Roster) AddMember(admin *Identity, vaultKey [32]byte, member PublicIdentity, role string) error {
 	if err := r.Verify(); err != nil {
 		return err
@@ -254,12 +350,36 @@ func (r *Roster) AddMember(admin *Identity, vaultKey [32]byte, member PublicIden
 	if err != nil {
 		return err
 	}
+
+	// Also wrap any historical epoch keys held by the signing admin so newly
+	// added lab members can decrypt datasets imported before key rotations.
+	var priorKeys []EpochWrappedKey
+	adminPub := admin.Public().SignPub
+	for _, m := range r.Members {
+		if m.SignPub == adminPub && len(m.PriorKeys) > 0 {
+			for _, pk := range m.PriorKeys {
+				raw, err := UnwrapKey(admin, pk.WrappedKey)
+				if err != nil {
+					return fmt.Errorf("unwrap admin prior epoch %d key: %w", pk.Epoch, err)
+				}
+				w, err := WrapKey(member.BoxPub, raw)
+				if err != nil {
+					return err
+				}
+				priorKeys = append(priorKeys, EpochWrappedKey{Epoch: pk.Epoch, WrappedKey: w})
+			}
+			sort.Slice(priorKeys, func(i, j int) bool { return priorKeys[i].Epoch < priorKeys[j].Epoch })
+			break
+		}
+	}
+
 	entry := Member{
 		Name:       member.Name,
 		SignPub:    member.SignPub,
 		BoxPub:     member.BoxPub,
 		Role:       role,
 		WrappedKey: wrapped,
+		PriorKeys:  priorKeys,
 	}
 	replaced := false
 	for i := range r.Members {
@@ -276,7 +396,9 @@ func (r *Roster) AddMember(admin *Identity, vaultKey [32]byte, member PublicIden
 }
 
 // RemoveMemberAndRotate removes removeSignPub from the roster, generates a fresh
-// K_vault at KeyEpoch+1, re-wraps it for all remaining members, and re-signs.
+// K_vault at KeyEpoch+1, archives each remaining member's previous WrappedKey
+// under PriorKeys so earlier-epoch datasets remain decryptable by remaining
+// members, wraps the new key for all remaining members, and re-signs.
 func (r *Roster) RemoveMemberAndRotate(admin *Identity, removeSignPub string) ([32]byte, error) {
 	var newKey [32]byte
 	if err := r.Verify(); err != nil {
@@ -304,11 +426,19 @@ func (r *Roster) RemoveMemberAndRotate(admin *Identity, removeSignPub string) ([
 	if _, err := rand.Read(newKey[:]); err != nil {
 		return newKey, err
 	}
+	prevEpoch := r.KeyEpoch
 	for i := range kept {
+		prior := append([]EpochWrappedKey(nil), kept[i].PriorKeys...)
+		prior = append(prior, EpochWrappedKey{
+			Epoch:      prevEpoch,
+			WrappedKey: kept[i].WrappedKey,
+		})
+		sort.Slice(prior, func(a, b int) bool { return prior[a].Epoch < prior[b].Epoch })
 		w, err := WrapKey(kept[i].BoxPub, newKey[:])
 		if err != nil {
 			return newKey, err
 		}
+		kept[i].PriorKeys = prior
 		kept[i].WrappedKey = w
 	}
 	r.Members = kept

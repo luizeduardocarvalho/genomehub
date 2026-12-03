@@ -261,3 +261,84 @@ func TestVendorDropBoxSealAndOpen(t *testing.T) {
 		t.Fatalf("expected truncated .ghseal archive to fail")
 	}
 }
+
+func TestRosterMultiEpochKeyHistory(t *testing.T) {
+	admin, _ := GenerateIdentity("PI")
+	alice, _ := GenerateIdentity("Alice")
+	revoked, _ := GenerateIdentity("Revoked")
+	newPostdoc, _ := GenerateIdentity("NewPostdoc")
+
+	r, key1, err := InitRoster("moss-epochs", "MossLab", ModePrivate, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.AddMember(admin, key1, alice.Public(), RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.AddMember(admin, key1, revoked.Public(), RoleReviewer); err != nil {
+		t.Fatal(err)
+	}
+
+	// Seal an epoch-1 manifest before rotation.
+	m1Enc, err := SealManifest(key1, &VaultManifest{Version: 1, VaultID: r.VaultID, KeyEpoch: 1, Assembly: "Epoch1_Moss", Format: FormatFASTA})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Revoke reviewer -> rotates to epoch 2, archiving epoch 1 key for remaining members.
+	key2, err := r.RemoveMemberAndRotate(admin, revoked.Public().SignPub)
+	if err != nil {
+		t.Fatalf("RemoveMemberAndRotate: %v", err)
+	}
+	if r.KeyEpoch != 2 || key2 == key1 {
+		t.Fatalf("expected epoch 2 and fresh key")
+	}
+
+	// Seal an epoch-2 manifest.
+	m2Enc, err := SealManifest(key2, &VaultManifest{Version: 1, VaultID: r.VaultID, KeyEpoch: 2, Assembly: "Epoch2_Moss", Format: FormatFASTQ})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Add a brand-new postdoc at epoch 2 -> receives epoch 2 + historical epoch 1 key.
+	if err := r.AddMember(admin, key2, newPostdoc.Public(), RoleMember); err != nil {
+		t.Fatalf("AddMember(newPostdoc): %v", err)
+	}
+
+	// Persist and reload roster to verify canonical signing with PriorKeys.
+	rosterPath := filepath.Join(t.TempDir(), "vault.json")
+	if err := SaveRoster(rosterPath, r); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadRoster(rosterPath)
+	if err != nil {
+		t.Fatalf("LoadRoster after rotation: %v", err)
+	}
+
+	// Removed reviewer has zero access to either epoch.
+	if _, err := loaded.UnwrapAllVaultKeys(revoked); err == nil {
+		t.Fatalf("revoked member must not unwrap any epoch keys")
+	}
+
+	// Both Alice (continuing) and NewPostdoc (joined at epoch 2) can decrypt BOTH epoch 1 and epoch 2 manifests.
+	for _, tc := range []struct {
+		name string
+		id   *Identity
+	}{{"alice", alice}, {"newPostdoc", newPostdoc}} {
+		keys, err := loaded.UnwrapVaultKeysOrdered(tc.id)
+		if err != nil {
+			t.Fatalf("%s UnwrapVaultKeysOrdered: %v", tc.name, err)
+		}
+		if len(keys) != 2 || keys[0] != key2 || keys[1] != key1 {
+			t.Fatalf("%s keys mismatch: got %d keys", tc.name, len(keys))
+		}
+		vm1, _, err := OpenManifestAnyKey(keys, m1Enc)
+		if err != nil || vm1.Assembly != "Epoch1_Moss" {
+			t.Fatalf("%s failed to open epoch-1 manifest: %v", tc.name, err)
+		}
+		vm2, _, err := OpenManifestAnyKey(keys, m2Enc)
+		if err != nil || vm2.Assembly != "Epoch2_Moss" {
+			t.Fatalf("%s failed to open epoch-2 manifest: %v", tc.name, err)
+		}
+	}
+}

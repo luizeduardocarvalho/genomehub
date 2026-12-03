@@ -696,7 +696,7 @@ func runVaultList(_ *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	vKey, err := r.UnwrapVaultKey(id)
+	keys, err := r.UnwrapVaultKeysOrdered(id)
 	if err != nil {
 		return err
 	}
@@ -711,34 +711,43 @@ func runVaultList(_ *cobra.Command, _ []string) error {
 		fmt.Println("  (empty vault)")
 		return nil
 	}
-	fmt.Printf("  %-22s %-6s %10s  %-12s  %s\n", "DATASET", "FORMAT", "SIZE", "EMBARGO", "OPAQUE ID")
+	fmt.Printf("  %-22s %-6s %5s %10s  %-12s  %s\n", "DATASET", "FORMAT", "EPOCH", "SIZE", "EMBARGO", "OPAQUE ID")
 	for _, mf := range mFiles {
 		raw, err := os.ReadFile(mf)
 		if err != nil {
 			continue
 		}
-		vm, err := vault.OpenManifest(vKey, raw)
+		vm, _, err := vault.OpenManifestAnyKey(keys, raw)
 		if err != nil {
-			fmt.Printf("  %-22s %-6s %10s  %-12s  %s\n", "🔒 (locked/other epoch)", "?", "?", "?", filepath.Base(mf))
+			fmt.Printf("  %-22s %-6s %5s %10s  %-12s  %s\n", "🔒 (locked/other epoch)", "?", "?", "?", "?", filepath.Base(mf))
 			continue
 		}
 		emb := "none"
 		if vm.EmbargoUntil != nil {
 			emb = vm.EmbargoUntil.Format("2006-01-02")
 		}
-		fmt.Printf("  🔒 %-19s %-6s %10s  %-12s  %s\n", vm.Assembly, vm.Format, fmtBytes(vm.TotalBytes), emb, strings.TrimSuffix(filepath.Base(mf), ".manifest.enc"))
+		fmt.Printf("  🔒 %-19s %-6s %5d %10s  %-12s  %s\n", vm.Assembly, vm.Format, vm.KeyEpoch, fmtBytes(vm.TotalBytes), emb, strings.TrimSuffix(filepath.Base(mf), ".manifest.enc"))
 	}
 	return nil
 }
 
-func loadVaultManifestByName(vDir string, vKey [32]byte, assembly string) (*vault.VaultManifest, error) {
-	opaqueID := vault.OpaqueManifestID(vKey, assembly)
-	p := filepath.Join(vDir, "manifests", opaqueID+".manifest.enc")
-	raw, err := os.ReadFile(p)
-	if err != nil {
-		return nil, fmt.Errorf("dataset %q not found in vault: %w", assembly, err)
+func loadVaultManifestByName(vDir string, keys [][32]byte, assembly string) (*vault.VaultManifest, error) {
+	var lastErr error
+	for _, k := range keys {
+		opaqueID := vault.OpaqueManifestID(k, assembly)
+		p := filepath.Join(vDir, "manifests", opaqueID+".manifest.enc")
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		vm, err := vault.OpenManifest(k, raw)
+		if err == nil {
+			return vm, nil
+		}
+		lastErr = err
 	}
-	return vault.OpenManifest(vKey, raw)
+	return nil, fmt.Errorf("dataset %q not found in vault: %w", assembly, lastErr)
 }
 
 func extractVaultFASTA(vDir string, vm *vault.VaultManifest) ([]fasta.Chromosome, error) {
@@ -791,11 +800,11 @@ func runVaultExtract(_ *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	vKey, err := r.UnwrapVaultKey(id)
+	keys, err := r.UnwrapVaultKeysOrdered(id)
 	if err != nil {
 		return err
 	}
-	vm, err := loadVaultManifestByName(vDir, vKey, vaultExtractAssembly)
+	vm, err := loadVaultManifestByName(vDir, keys, vaultExtractAssembly)
 	if err != nil {
 		return err
 	}
@@ -941,11 +950,11 @@ func runVaultPublish(_ *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	vKey, err := r.UnwrapVaultKey(id)
+	keys, err := r.UnwrapVaultKeysOrdered(id)
 	if err != nil {
 		return err
 	}
-	vm, err := loadVaultManifestByName(vDir, vKey, vaultPubAssembly)
+	vm, err := loadVaultManifestByName(vDir, keys, vaultPubAssembly)
 	if err != nil {
 		return err
 	}
