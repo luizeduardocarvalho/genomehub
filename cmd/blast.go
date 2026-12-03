@@ -36,6 +36,7 @@ var (
 	blastChroms        []string
 	blastVaultServer   string
 	blastVaultIdentity string
+	blastVaultAdminKey string
 )
 
 var blastCmd = &cobra.Command{
@@ -80,6 +81,7 @@ func init() {
 	blastCmd.Flags().StringSliceVar(&blastChroms, "chrom", nil, "restrict search to specific chromosome(s)")
 	blastCmd.Flags().StringVar(&blastVaultServer, "vault", "", "encrypted lab vault server URL (e.g. http://lab-nas:8444) to BLAST private genomes/reads directly")
 	blastCmd.Flags().StringVar(&blastVaultIdentity, "vault-identity", "", "researcher private identity file for --vault (default: ~/.genomehub/researcher.key)")
+	blastCmd.Flags().StringVar(&blastVaultAdminKey, "vault-admin-key", "", "expected vault admin Ed25519 sign_pub hex or researcher.pub path for --vault")
 	blastCmd.MarkFlagRequired("query")
 	rootCmd.AddCommand(blastCmd)
 }
@@ -412,7 +414,7 @@ func runVaultBlast(mode string, assemblies []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	sess, err := openRemoteVaultSession(blastVaultServer, id, blastCacheMax)
+	sess, err := openRemoteVaultSessionWithAdmin(blastVaultServer, id, blastCacheMax, blastVaultAdminKey)
 	if err != nil {
 		return err
 	}

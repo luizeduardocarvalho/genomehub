@@ -33,6 +33,7 @@ var (
 	vaultPullOutput    string
 	vaultPullCacheMax  string
 	vaultPullStripQual bool
+	vaultPullAdminKey  string
 
 	dashVaultServer   string
 	dashVaultIdentity string
@@ -75,6 +76,7 @@ func init() {
 	vaultPullCmd.Flags().StringVar(&vaultPullOutput, "output", "", "output file path (required; '-' streams to stdout)")
 	vaultPullCmd.Flags().StringVar(&vaultPullCacheMax, "cache-max", "", "optional bounded local cache cap for encrypted segments (e.g. 10GB)")
 	vaultPullCmd.Flags().BoolVar(&vaultPullStripQual, "strip-qual", false, "convert pulled FASTQ stream into BLAST-ready FASTA on-the-fly by stripping quality scores")
+	vaultPullCmd.Flags().StringVar(&vaultPullAdminKey, "admin-key", "", "expected vault admin Ed25519 sign_pub hex or researcher.pub path (pins against MITM/forged rosters)")
 	vaultPullCmd.MarkFlagRequired("server")
 	vaultPullCmd.MarkFlagRequired("assembly")
 	vaultPullCmd.MarkFlagRequired("output")
@@ -170,6 +172,10 @@ type remoteVaultSession struct {
 }
 
 func openRemoteVaultSession(serverURL string, id *vault.Identity, cacheMax string) (*remoteVaultSession, error) {
+	return openRemoteVaultSessionWithAdmin(serverURL, id, cacheMax, "")
+}
+
+func openRemoteVaultSessionWithAdmin(serverURL string, id *vault.Identity, cacheMax, adminKey string) (*remoteVaultSession, error) {
 	base := strings.TrimRight(strings.TrimSpace(serverURL), "/")
 	if base == "" {
 		return nil, fmt.Errorf("--server is required")
@@ -182,6 +188,18 @@ func openRemoteVaultSession(serverURL string, id *vault.Identity, cacheMax strin
 	if err := json.Unmarshal(rosterBytes, &r); err != nil {
 		return nil, fmt.Errorf("parse vault roster: %w", err)
 	}
+	vDir, err := vaultDir(r.VaultID)
+	if err != nil {
+		return nil, err
+	}
+	firstPin, err := vault.VerifyAndPinRoster(filepath.Join(vDir, "trust.json"), &r, adminKey)
+	if err != nil {
+		return nil, err
+	}
+	if firstPin && strings.TrimSpace(adminKey) == "" {
+		fmt.Fprintf(os.Stderr, "pinned vault %s admin key %s (epoch %d) — pass --admin-key to verify out-of-band\n",
+			r.VaultID, r.SignedBy[:min(12, len(r.SignedBy))], r.KeyEpoch)
+	}
 	keys, err := r.UnwrapVaultKeysOrdered(id)
 	if err != nil {
 		return nil, fmt.Errorf("unlock vault %q: %w", r.VaultID, err)
@@ -189,10 +207,6 @@ func openRemoteVaultSession(serverURL string, id *vault.Identity, cacheMax strin
 
 	var cacheStore *store.Store
 	if strings.TrimSpace(cacheMax) != "" {
-		vDir, err := vaultDir(r.VaultID)
-		if err != nil {
-			return nil, err
-		}
 		cachePath := filepath.Join(vDir, "cache")
 		if err := os.MkdirAll(cachePath, 0o700); err != nil {
 			return nil, err
@@ -358,7 +372,7 @@ func runVaultPull(_ *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	sess, err := openRemoteVaultSession(vaultPullServer, id, vaultPullCacheMax)
+	sess, err := openRemoteVaultSessionWithAdmin(vaultPullServer, id, vaultPullCacheMax, vaultPullAdminKey)
 	if err != nil {
 		return err
 	}
