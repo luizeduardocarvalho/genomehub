@@ -53,10 +53,12 @@ func HashesDigest(hashes []string) string {
 }
 
 type nodeState struct {
-	Address  string
-	Kind     string
-	LastSeen time.Time
-	held     map[string]struct{} // hashes this node holds
+	Address    string
+	Kind       string
+	LastSeen   time.Time
+	held       map[string]struct{} // exact hashes this node holds
+	bloom      *BloomFilter        // optional compact Bloom filter of held hashes
+	bloomCount int                 // reported count inside bloom filter
 }
 
 // Registry is the in-memory tracker state.
@@ -208,12 +210,13 @@ func sampleHashes(hashes []string, k int) []string {
 }
 
 type announceReq struct {
-	NodeID    string   `json:"node_id"`
-	Address   string   `json:"address"`
-	Kind      string   `json:"kind"`
-	Hashes    []string `json:"hashes"`
-	Timestamp int64    `json:"ts,omitempty"`
-	Signature string   `json:"sig,omitempty"` // hex ed25519 sig over CanonicalMessage; NodeID is the public key
+	NodeID    string        `json:"node_id"`
+	Address   string        `json:"address"`
+	Kind      string        `json:"kind"`
+	Hashes    []string      `json:"hashes"`
+	Bloom     *BloomPayload `json:"bloom,omitempty"`
+	Timestamp int64         `json:"ts,omitempty"`
+	Signature string        `json:"sig,omitempty"` // hex ed25519 sig over CanonicalMessage; NodeID is the public key
 }
 
 // verify authenticates a signed request. NodeID is the signer's public key, so
@@ -233,7 +236,7 @@ func (r *Registry) verify(op string, a announceReq) error {
 	if err != nil {
 		return fmt.Errorf("bad signature encoding")
 	}
-	msg := CanonicalMessage(op, a.NodeID, a.Address, a.Timestamp, HashesDigest(a.Hashes))
+	msg := CanonicalMessage(op, a.NodeID, a.Address, a.Timestamp, AnnounceDigest(a.Hashes, a.Bloom))
 	ok, err := sign.Verify(a.NodeID, msg, sig)
 	if err != nil {
 		return fmt.Errorf("verify identity: %w", err)
@@ -246,6 +249,12 @@ func (r *Registry) verify(op string, a announceReq) error {
 
 // announce registers (or refreshes) a node and replaces its held-hash set.
 func (r *Registry) announce(a announceReq) {
+	r.announceWithBloom(a, nil)
+}
+
+// announceWithBloom registers (or refreshes) a node and replaces its held-hash
+// set and/or compact Bloom filter.
+func (r *Registry) announceWithBloom(a announceReq, bf *BloomFilter) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.removeLocked(a.NodeID) // clear any prior content entries before re-adding
@@ -257,7 +266,18 @@ func (r *Registry) announce(a announceReq) {
 		}
 		r.content[h][a.NodeID] = struct{}{}
 	}
-	r.nodes[a.NodeID] = &nodeState{Address: a.Address, Kind: a.Kind, LastSeen: time.Now(), held: held}
+	bloomCount := 0
+	if a.Bloom != nil {
+		bloomCount = a.Bloom.Count
+	}
+	r.nodes[a.NodeID] = &nodeState{
+		Address:    a.Address,
+		Kind:       a.Kind,
+		LastSeen:   time.Now(),
+		held:       held,
+		bloom:      bf,
+		bloomCount: bloomCount,
+	}
 }
 
 // heartbeat refreshes a node's liveness; returns false if the node is unknown
@@ -296,14 +316,27 @@ func (r *Registry) removeLocked(nodeID string) {
 	delete(r.nodes, nodeID)
 }
 
-// peers returns the addresses of live nodes holding hash.
+// peers returns the addresses of live nodes holding hash (matching either an
+// exact announced hash set or a compact Bloom filter).
 func (r *Registry) peers(hash string) []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
+	seen := map[string]struct{}{}
 	var out []string
+	addAddr := func(addr string) {
+		if _, dup := seen[addr]; !dup {
+			seen[addr] = struct{}{}
+			out = append(out, addr)
+		}
+	}
 	for id := range r.content[hash] {
 		if n, ok := r.nodes[id]; ok && time.Since(n.LastSeen) <= r.timeout {
-			out = append(out, n.Address)
+			addAddr(n.Address)
+		}
+	}
+	for _, n := range r.nodes {
+		if n.bloom != nil && time.Since(n.LastSeen) <= r.timeout && n.bloom.MayContain(hash) {
+			addAddr(n.Address)
 		}
 	}
 	sort.Strings(out)
@@ -326,11 +359,15 @@ func (r *Registry) nodeViews() []NodeView {
 	out := make([]NodeView, 0, len(r.nodes))
 	for id, n := range r.nodes {
 		age := time.Since(n.LastSeen)
+		held := len(n.held)
+		if n.bloom != nil && n.bloomCount > held {
+			held = n.bloomCount
+		}
 		out = append(out, NodeView{
 			NodeID:     id,
 			Address:    n.Address,
 			Kind:       n.Kind,
-			Held:       len(n.held),
+			Held:       held,
 			AgeSeconds: int(age.Seconds()),
 			Online:     age <= r.timeout,
 		})
@@ -378,6 +415,11 @@ func (r *Registry) Handler() http.Handler {
 			http.Error(w, "invalid announce address: "+err.Error(), http.StatusBadRequest)
 			return
 		}
+		bf, err := DecodeBloom(a.Bloom)
+		if err != nil {
+			http.Error(w, "invalid bloom filter: "+err.Error(), http.StatusBadRequest)
+			return
+		}
 		if err := r.verify("announce", a); err != nil {
 			http.Error(w, err.Error(), http.StatusUnauthorized)
 			return
@@ -388,7 +430,7 @@ func (r *Registry) Handler() http.Handler {
 				return
 			}
 		}
-		r.announce(a)
+		r.announceWithBloom(a, bf)
 		w.WriteHeader(http.StatusNoContent)
 	})
 
