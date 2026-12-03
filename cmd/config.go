@@ -17,7 +17,7 @@ import (
 // -ldflags (see Makefile and docs/custom-domain.md). Users can also override
 // any of them via CLI flags, GENOMEHUB_* env vars, or `genomehub config set`.
 var (
-	defaultTracker  = "https://genomehub.duckdns.org:9000"
+	defaultTracker  = "https://genomehub-tracker.genomehub-tracker-worker.workers.dev"
 	defaultRegistry = "https://pub-0d606518eb99438ea971b92f0721f593.r2.dev"
 	// The public mirror's origin key, then an offline backup key. Trusting the
 	// backup in every release means a lost origin key is recovered by signing

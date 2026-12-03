@@ -5,7 +5,7 @@
  * set VITE_DATA_BASE to it and drop the proxy.
  */
 export const DATA_BASE = (import.meta.env.VITE_DATA_BASE ?? '/r2').replace(/\/+$/, '');
-export const TRACKER = (import.meta.env.VITE_TRACKER ?? 'https://genomehub.duckdns.org:9000').replace(/\/+$/, '');
+export const TRACKER = (import.meta.env.VITE_TRACKER ?? 'https://genomehub-tracker.genomehub-tracker-worker.workers.dev').replace(/\/+$/, '');
 
 /** The public mirror and its signing key: the CLI's built-in defaults (cmd/config.go). */
 export const PUBLIC_MIRROR = 'https://pub-0d606518eb99438ea971b92f0721f593.r2.dev';

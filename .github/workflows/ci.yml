@@ -48,3 +48,27 @@ jobs:
           name: playwright-report
           path: web/playwright-report
           retention-days: 7
+
+  tracker-worker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tracker-worker
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: tracker-worker/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # The Worker in local workerd, driven by real genomehub binaries.
+      - run: test/e2e.sh
+        env:
+          WRANGLER_SEND_METRICS: "false"

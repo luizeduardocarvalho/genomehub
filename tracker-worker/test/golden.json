@@ -1,0 +1,179 @@
+{
+  "hashes_digest": {
+    "[\"a\\nb\"]": "3e5af1473741ecdb95153d15f1c343278193b37086df1eae0b3f468fef06695d",
+    "[\"aa\"]": "f05639a849a456d471abeee9ade48ef57aa1143875b47cd42d6af9cf4f7a1b1b",
+    "[\"bb\",\"aa\",\"cc\"]": "feb84ff5f59da57d57fe558eda5fa451a67a38baa388e8052dbffee2165bc4be",
+    "[\"blake3:ab12\",\"ff00\"]": "06a7a6fba93c3813768ab434ff4b7ef168afa8550050d02bc50086982e300f1a",
+    "[]": "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+  },
+  "blooms": [
+    {
+      "payload": {
+        "bits": "ZrL+KrFUX40=",
+        "m": 64,
+        "k": 15,
+        "count": 3
+      },
+      "members": [
+        "000003",
+        "010703",
+        "020e03"
+      ],
+      "absent": [
+        "ee0003",
+        "ee0203",
+        "ee0303",
+        "ee0403",
+        "ee0503",
+        "ee0603",
+        "ee0703",
+        "ee0803",
+        "ee0903",
+        "ee0a03",
+        "ee0b03",
+        "ee0c03",
+        "ee0d03",
+        "ee0e03",
+        "ee0f03",
+        "ee1003",
+        "ee1103",
+        "ee1203",
+        "ee1303",
+        "ee1403"
+      ]
+    },
+    {
+      "payload": {
+        "bits": "kEWEwGpoMlHr5weUTFVNG7aNe+UZ69zqAb825krlLrZOVLlGfoizMHqzmlNMm5X5cy1e0bxmlufJ3IhL",
+        "m": 480,
+        "k": 7,
+        "count": 50
+      },
+      "members": [
+        "000032",
+        "010732",
+        "020e32",
+        "031532",
+        "041c32",
+        "052332",
+        "062a32",
+        "073132",
+        "083832",
+        "093f32",
+        "0a4632",
+        "0b4d32",
+        "0c5432",
+        "0d5b32",
+        "0e6232",
+        "0f6932",
+        "107032",
+        "117732",
+        "127e32",
+        "138532",
+        "148c32",
+        "159332",
+        "169a32",
+        "17a132",
+        "18a832",
+        "19af32",
+        "1ab632",
+        "1bbd32",
+        "1cc432",
+        "1dcb32",
+        "1ed232",
+        "1fd932",
+        "20e032",
+        "21e732",
+        "22ee32",
+        "23f532",
+        "24fc32",
+        "250332",
+        "260a32",
+        "271132",
+        "281832",
+        "291f32",
+        "2a2632",
+        "2b2d32",
+        "2c3432",
+        "2d3b32",
+        "2e4232",
+        "2f4932",
+        "305032",
+        "315732"
+      ],
+      "absent": [
+        "ee0032",
+        "ee0132",
+        "ee0232",
+        "ee0332",
+        "ee0432",
+        "ee0532",
+        "ee0632",
+        "ee0732",
+        "ee0832",
+        "ee0932",
+        "ee0a32",
+        "ee0b32",
+        "ee0c32",
+        "ee0d32",
+        "ee0e32",
+        "ee0f32",
+        "ee1032",
+        "ee1132",
+        "ee1232",
+        "ee1332"
+      ]
+    }
+  ],
+  "signed": [
+    {
+      "op": "announce",
+      "node_id": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+      "address": "https://peer.example.org",
+      "ts": 1765000000,
+      "hashes": [
+        "bb",
+        "aa"
+      ],
+      "digest": "4e5d6300e1221d57eb2e915ab758b35470d0e2c78859974cc964fbd749b969a2",
+      "message": "announce\n79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664\nhttps://peer.example.org\n1765000000\n4e5d6300e1221d57eb2e915ab758b35470d0e2c78859974cc964fbd749b969a2",
+      "sig": "0a98f581e805aea54d517f84e9ba8dcc76150dca78a5b86743c27f60180831c7315518f4a6ffb0e9d3d332ea2f9019232111442d435ff99ddf1268065701fd0e"
+    },
+    {
+      "op": "announce",
+      "node_id": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+      "address": "http://203.0.113.7:8080",
+      "ts": 1765000001,
+      "hashes": [],
+      "bloom": {
+        "bits": "ZrL+KrFUX40=",
+        "m": 64,
+        "k": 15,
+        "count": 3
+      },
+      "digest": "6ac53fffbee6c6d9e5848a5390f6fe89a22237f699acaa78753b9143b71c9578",
+      "message": "announce\n79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664\nhttp://203.0.113.7:8080\n1765000001\n6ac53fffbee6c6d9e5848a5390f6fe89a22237f699acaa78753b9143b71c9578",
+      "sig": "ac68c45a91be4ab25ed9cbb22c18969fed9bcb47f8ae883d545fb2d73c967c5e11eeb19752e1561fd500103eb11a9bfc1db69baa36f969797b30448e6b950b06"
+    },
+    {
+      "op": "heartbeat",
+      "node_id": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+      "address": "",
+      "ts": 1765000002,
+      "hashes": [],
+      "digest": "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262",
+      "message": "heartbeat\n79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664\n\n1765000002\naf1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262",
+      "sig": "df3a42537d76458017e229dbfcc8d8139a8478f36142c807ef8717550f7d5b6f314009a7ca07874291583c762479b6f5baa90eb32ee71773d82ad82c2d081c0b"
+    },
+    {
+      "op": "leave",
+      "node_id": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+      "address": "https://peer.example.org",
+      "ts": 1765000003,
+      "hashes": [],
+      "digest": "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262",
+      "message": "leave\n79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664\nhttps://peer.example.org\n1765000003\naf1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262",
+      "sig": "1d1d74204d483590d06fb6cc3d0bdfff9974bea28d1202eb23a93dfd140b39450b2e23d52c860177ffc7078a25dc67886304d859b6fc126b24c378d961d40103"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "genomehub-tracker-worker",
+  "private": true,
+  "type": "module",
+  "description": "The GenomeHub peer tracker as a Cloudflare Worker + Durable Object",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.4.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261202.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "4.171.0"
+  }
+}

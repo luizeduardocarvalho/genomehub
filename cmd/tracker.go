@@ -30,6 +30,7 @@ Endpoints:
   POST /heartbeat   {node_id}
   POST /leave       {node_id}
   GET  /peers/{hash}   who holds this hash
+  POST /peers          {hashes: [...]} -> holders of many hashes in one call
   GET  /nodes          all known nodes + liveness
   GET  /healthz`,
 	RunE: runTracker,

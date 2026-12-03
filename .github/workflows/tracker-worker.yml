@@ -1,0 +1,51 @@
+name: tracker-worker
+
+# Deploys the public tracker (tracker-worker/) to Cloudflare when it changes on
+# main. Needs the CLOUDFLARE_API_TOKEN repository secret ("Edit Cloudflare
+# Workers" token); without it the deploy is skipped. See docs/deploy-tracker.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tracker-worker/**"
+      - ".github/workflows/tracker-worker.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: tracker-worker-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tracker-worker
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: bdc7e5697d8f135c6b64db1d12bdcef5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Skip without a Cloudflare token
+        if: env.CLOUDFLARE_API_TOKEN == ''
+        run: echo "::notice::CLOUDFLARE_API_TOKEN is not set; skipping the tracker deploy (see docs/deploy-tracker.md)"
+      - uses: actions/setup-node@v7
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: tracker-worker/package-lock.json
+      - if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npm ci
+      - if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npm run typecheck && npm test
+      - if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npx wrangler deploy
+      - name: Smoke test
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: |
+          u=https://genomehub-tracker.genomehub-tracker-worker.workers.dev
+          for i in $(seq 1 20); do [ "$(curl -s "$u/healthz")" = ok ] && break; sleep 3; done
+          [ "$(curl -s "$u/healthz")" = ok ]
+          curl -sf -X POST "$u/peers" -d '{"hashes":["ab12"]}' | grep -q '"online"'

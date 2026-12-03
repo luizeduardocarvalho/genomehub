@@ -75,7 +75,7 @@ Use R2 as the always-available fallback and the swarm for peer offload:
 
 ```bash
 genomehub download --server https://pub-XXXX.r2.dev \
-  --tracker https://genomehub.duckdns.org:9000 \
+  --tracker https://genomehub-tracker.genomehub-tracker-worker.workers.dev \
   --assembly Phypa_V3 --output ppatens.fa --verify-key <origin.pub>
 ```
 

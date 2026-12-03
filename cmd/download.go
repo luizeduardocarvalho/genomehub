@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand"
@@ -19,6 +21,7 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/manifest"
 	"github.com/luizeduardocarvalho/genomehub/internal/sign"
 	"github.com/luizeduardocarvalho/genomehub/internal/store"
+	trackerpkg "github.com/luizeduardocarvalho/genomehub/internal/tracker"
 	"github.com/spf13/cobra"
 )
 
@@ -87,6 +90,13 @@ type downloader struct {
 	fromOrigin    atomic.Int64 // segments fetched from origin
 	peerFallbacks atomic.Int64 // peer retries/fallbacks (404, error, or corrupt hash)
 	bloomMisses   atomic.Int64 // peer 404s (e.g. Bloom filter false positives)
+
+	// Batched tracker lookups (POST /peers): resolved[hash] holds the peers for
+	// every hash looked up in bulk (nil = nobody has it). trackerLegacy is set
+	// when the tracker predates the batch route, so lookups go per segment.
+	peerMu        sync.RWMutex
+	resolved      map[string][]string
+	trackerLegacy bool
 
 	healthOnce sync.Once
 	peerHealth *peerHealthTracker
@@ -668,6 +678,7 @@ func (d *downloader) fetchAll(label string, hashes []string) error {
 	if len(work) == 0 {
 		return nil
 	}
+	d.resolvePeers(work)
 
 	n := d.parallel
 	if n < 1 {
@@ -765,7 +776,7 @@ func (d *downloader) ensureSegment(hashWithPrefix string) ([]byte, error) {
 	// skipping peers currently in cooldown after errors/repeated 404s.
 	if d.tracker != "" {
 		h := d.health()
-		for _, peer := range h.RankPeers(d.trackerPeers(hash)) {
+		for _, peer := range h.RankPeers(d.peersFor(hash)) {
 			t0 := time.Now()
 			body, status, err := d.getURL(strings.TrimRight(peer, "/") + "/segments/" + hash)
 			if err != nil {
@@ -820,8 +831,114 @@ func (d *downloader) ensureSegment(hashWithPrefix string) ([]byte, error) {
 	return body, nil
 }
 
+// trackerBatchTimeout bounds a batched lookup: a slow or dead tracker must not
+// stall a download that the mirror can serve on its own.
+const trackerBatchTimeout = 10 * time.Second
+
+var trackerLookupHTTP = &http.Client{Timeout: trackerBatchTimeout}
+
+// resolvePeers looks up the holders of every missing hash in a few batched
+// POST /peers calls (tracker.MaxBatchHashes each) instead of one request per
+// segment. When the tracker reports no online nodes, fails, or is unreachable,
+// every hash resolves to "no peers" and segments come straight from the
+// mirror. A tracker without the batch route (404/405) falls back to
+// per-segment lookups, as does a 200 whose body is not a batch answer.
+func (d *downloader) resolvePeers(hashes []string) {
+	if d.tracker == "" || len(hashes) == 0 {
+		return
+	}
+	d.peerMu.RLock()
+	legacy := d.trackerLegacy
+	d.peerMu.RUnlock()
+	if legacy {
+		return
+	}
+	var missing []string
+	for _, h := range hashes {
+		h = strings.TrimPrefix(h, "blake3:")
+		if has, _ := d.store.Has(h); !has {
+			missing = append(missing, h)
+		}
+	}
+
+	found := map[string][]string{}
+	for start := 0; start < len(missing); start += trackerpkg.MaxBatchHashes {
+		end := min(start+trackerpkg.MaxBatchHashes, len(missing))
+		resp, status, err := d.batchPeers(missing[start:end])
+		if errors.Is(err, errBatchUnsupported) || status == http.StatusNotFound || status == http.StatusMethodNotAllowed {
+			d.peerMu.Lock()
+			d.trackerLegacy = true
+			d.peerMu.Unlock()
+			return
+		}
+		if err != nil {
+			d.logf("tracker %s unavailable (%v); fetching from the mirror\n", d.tracker, err)
+			break
+		}
+		for h, peers := range resp.Peers {
+			found[h] = peers
+		}
+		if resp.Online == 0 {
+			break // nobody is seeding: the remaining batches cannot find anything
+		}
+	}
+
+	d.peerMu.Lock()
+	defer d.peerMu.Unlock()
+	if d.resolved == nil {
+		d.resolved = map[string][]string{}
+	}
+	for _, h := range missing {
+		d.resolved[h] = found[h]
+	}
+}
+
+func (d *downloader) batchPeers(hashes []string) (trackerpkg.BatchPeersResponse, int, error) {
+	var out trackerpkg.BatchPeersResponse
+	body, err := json.Marshal(trackerpkg.BatchPeersRequest{Hashes: hashes})
+	if err != nil {
+		return out, 0, err
+	}
+	resp, err := trackerLookupHTTP.Post(strings.TrimRight(d.tracker, "/")+"/peers", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return out, 0, err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if err != nil {
+		return out, resp.StatusCode, err
+	}
+	d.wire.Add(int64(len(raw)))
+	if resp.StatusCode != http.StatusOK {
+		return out, resp.StatusCode, fmt.Errorf("POST /peers: status %d", resp.StatusCode)
+	}
+	if err := json.Unmarshal(raw, &out); err != nil || out.Peers == nil {
+		// A 200 that is not a batch answer comes from a tracker that only
+		// knows GET /peers/{hash} (and answers every path with it).
+		return out, resp.StatusCode, errBatchUnsupported
+	}
+	return out, resp.StatusCode, nil
+}
+
+var errBatchUnsupported = errors.New("tracker does not support POST /peers")
+
+// peersFor returns a hash's holders in random order (spreading load across
+// them): from the batched lookup when it covered this hash, else per segment.
+func (d *downloader) peersFor(hash string) []string {
+	d.peerMu.RLock()
+	peers, ok := d.resolved[hash]
+	d.peerMu.RUnlock()
+	if !ok {
+		return d.trackerPeers(hash)
+	}
+	out := append([]string(nil), peers...)
+	rand.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
+	return out
+}
+
 // trackerPeers asks the tracker which nodes hold a hash, returned in random order
-// so load spreads across holders instead of always hitting the first one.
+// so load spreads across holders instead of always hitting the first one. Used
+// for trackers without the batched POST /peers route.
 func (d *downloader) trackerPeers(hash string) []string {
 	body, status, err := d.getURL(d.tracker + "/peers/" + hash)
 	if err != nil || status != http.StatusOK {
