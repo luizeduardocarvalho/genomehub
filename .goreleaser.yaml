@@ -46,6 +46,11 @@ archives:
 checksum:
   name_template: checksums.txt
 
+sboms:
+  - artifacts: archive
+    documents:
+      - "${artifact}.spdx.json"
+
 snapshot:
   version_template: "{{ incpatch .Version }}-snapshot"
 

@@ -89,6 +89,15 @@ make install        # builds with version metadata → /usr/local/bin
 
 Verify: `genomehub version` prints a version, commit, and build date.
 
+**Verify supply-chain provenance & SPDX SBOMs** (GitHub keyless Sigstore attestations):
+
+```bash
+gh attestation verify genomehub_*_<os>_<arch>.tar.gz --repo luizeduardocarvalho/genomehub
+gh attestation verify oci://ghcr.io/luizeduardocarvalho/genomehub:latest --repo luizeduardocarvalho/genomehub
+```
+
+Each GitHub release also attaches per-archive SPDX JSON SBOMs (`*.spdx.json`).
+
 **Dependencies:** none for the researcher workflow (`import`, `reconstruct`, `verify`,
 `download`, `viz`). `minimap2` is only needed for contributor/server commands
 (`align`, `reindex`, `work`) — install it with `brew install minimap2` if you run those.
