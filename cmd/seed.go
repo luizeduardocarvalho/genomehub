@@ -26,9 +26,10 @@ var (
 	seedAdvertise    string
 	seedDir          string
 	seedTunnel       bool
-	seedMaxBandwidth string
-	seedMaxCPU       string
-	seedSchedule     string
+	seedMaxBandwidth   string
+	seedMaxCPU         string
+	seedSchedule       string
+	seedBloomThreshold int
 )
 
 var seedCmd = &cobra.Command{
@@ -62,6 +63,7 @@ func init() {
 	seedCmd.Flags().StringVar(&seedMaxBandwidth, "max-bandwidth", "", "aggregate upload bandwidth cap, e.g. 10MB/s (empty = unlimited)")
 	seedCmd.Flags().StringVar(&seedMaxCPU, "max-cpu", "", "CPU cap as percent or core count, e.g. 50% or 2 (empty = unlimited)")
 	seedCmd.Flags().StringVar(&seedSchedule, "schedule", "", "active local-time window, e.g. \"22:00-06:00\" or \"weekdays 22:00-06:00\" (empty = always)")
+	seedCmd.Flags().IntVar(&seedBloomThreshold, "bloom-threshold", 5000, "switch to compact 1% FP Bloom filter announces above this many segments (0 = always send exact hash list)")
 	rootCmd.AddCommand(seedCmd)
 }
 
@@ -135,6 +137,7 @@ func runSeed(cmd *cobra.Command, args []string) error {
 	nodeMaxBandwidth = seedMaxBandwidth
 	nodeMaxCPU = seedMaxCPU
 	nodeSchedule = seedSchedule
+	nodeBloomThreshold = seedBloomThreshold
 	return runNode(cmd, args)
 }
 
