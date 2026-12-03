@@ -3,6 +3,7 @@ package cmd
 import (
 	"crypto/tls"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -11,11 +12,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/luizeduardocarvalho/genomehub/internal/logging"
 	"github.com/spf13/cobra"
 )
 
 var storeDir string
 var cmdStart time.Time
+var logJSON bool
+var logLevel string
 
 // insecureTLS, when set, makes every outbound HTTPS request skip certificate
 // verification. It exists for self-signed certs in development/testing; never
@@ -91,6 +95,11 @@ var rootCmd = &cobra.Command{
 	Short: "Content-addressable genomic data protocol",
 	PersistentPreRun: func(_ *cobra.Command, _ []string) {
 		cmdStart = time.Now()
+		useJSON := logJSON || os.Getenv("GENOMEHUB_LOG_JSON") == "1" || strings.EqualFold(os.Getenv("GENOMEHUB_LOG_JSON"), "true")
+		if _, err := logging.Configure(os.Stderr, useJSON, logLevel); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: %v (using info)\n", err)
+			_, _ = logging.Configure(os.Stderr, useJSON, "info")
+		}
 		if insecureTLS {
 			if t, ok := http.DefaultTransport.(*http.Transport); ok {
 				if t.TLSClientConfig == nil {
@@ -98,7 +107,11 @@ var rootCmd = &cobra.Command{
 				}
 				t.TLSClientConfig.InsecureSkipVerify = true
 			}
-			fmt.Fprintln(os.Stderr, "warning: --insecure set, TLS certificate verification disabled")
+			if logging.IsJSON() {
+				slog.Warn("tls_verification_disabled", "flag", "--insecure")
+			} else {
+				fmt.Fprintln(os.Stderr, "warning: --insecure set, TLS certificate verification disabled")
+			}
 		}
 		if authToken == "" {
 			authToken = os.Getenv("GENOMEHUB_TOKEN")
@@ -110,8 +123,13 @@ var rootCmd = &cobra.Command{
 			cmdHTTP.Transport = &bearerTransport{rt: http.DefaultTransport, token: authToken}
 		}
 	},
-	PersistentPostRun: func(_ *cobra.Command, _ []string) {
-		fmt.Fprintf(os.Stderr, "elapsed: %s\n", time.Since(cmdStart).Round(time.Millisecond))
+	PersistentPostRun: func(cmd *cobra.Command, _ []string) {
+		dur := time.Since(cmdStart).Round(time.Millisecond)
+		if logging.IsJSON() {
+			slog.Info("command_complete", "command", cmd.Name(), "duration_ms", dur.Milliseconds())
+			return
+		}
+		fmt.Fprintf(os.Stderr, "elapsed: %s\n", dur)
 	},
 }
 
@@ -153,4 +171,6 @@ func init() {
 	rootCmd.PersistentFlags().StringVar(&storeDir, "store", defaultStore, "segment store directory")
 	rootCmd.PersistentFlags().BoolVar(&insecureTLS, "insecure", false, "skip TLS certificate verification for outbound requests (self-signed certs only)")
 	rootCmd.PersistentFlags().StringVar(&authToken, "auth-token", "", "bearer token for the control plane; enforced by serve/node, sent by clients (env GENOMEHUB_TOKEN preferred)")
+	rootCmd.PersistentFlags().BoolVar(&logJSON, "log-json", false, "emit structured JSON logs via log/slog (also GENOMEHUB_LOG_JSON=1)")
+	rootCmd.PersistentFlags().StringVar(&logLevel, "log-level", "info", "log level: debug, info, warn, error")
 }

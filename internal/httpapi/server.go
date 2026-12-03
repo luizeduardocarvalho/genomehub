@@ -25,6 +25,7 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/delta"
 	"github.com/luizeduardocarvalho/genomehub/internal/events"
 	"github.com/luizeduardocarvalho/genomehub/internal/fasta"
+	"github.com/luizeduardocarvalho/genomehub/internal/logging"
 	"github.com/luizeduardocarvalho/genomehub/internal/manifest"
 	"github.com/luizeduardocarvalho/genomehub/internal/sign"
 	"github.com/luizeduardocarvalho/genomehub/internal/store"
@@ -564,8 +565,7 @@ func (srv *server) logging(next http.Handler) http.Handler {
 			srv.record(hit{t: time.Now(), bytes: rec.bytes, status: rec.status,
 				path: p, assembly: srv.assemblyOf(p)})
 		}
-		fmt.Printf("%s %s -> %d  %s  %s\n", r.Method, r.URL.Path, rec.status,
-			humanBytes(rec.bytes), time.Since(start).Round(time.Millisecond))
+		logging.LogHTTPRequest(r.Method, r.URL.Path, rec.status, rec.bytes, humanBytes(rec.bytes), time.Since(start))
 	})
 }
 
