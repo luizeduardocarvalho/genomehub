@@ -1,0 +1,88 @@
+# GenomeHub Roadmap & Architectural Decisions
+
+This document records the product positioning, architectural decisions, honest
+constraints, and phased build plan agreed on after `v0.3.0`, so any contributor
+or future session can pick up seamlessly with full context.
+
+## Product Positioning
+
+GenomeHub is built around four concrete advantages over ad-hoc FTP/HTTP mirrors
+and manual browser downloads:
+
+1. **Multi-accession & pangenome deduplication**: Storing shared sequence once
+   across related assemblies, populations, and haplotypes cuts disk and transfer
+   size by up to 80–90%.
+2. **Laptop-scale streaming & interval extraction**: Researchers can fetch only
+   overlapping segments (`--region`, `--bed`) or stream verified sequence
+   directly into pipelines (`--output -`, `stream`, `blast`) under a bounded
+   `--cache-max` budget without needing 250 GB of local laptop storage.
+3. **Zero-trust verification decoupled from hosting**: Ed25519-signed manifests
+   and BLAKE3 content-addressed segments allow zero-egress R2 mirrors and
+   community peer seeders without trusting the host.
+4. **Hard-isolated Labs & Vaults ([ADR 0005](adr/0005-labs-and-vaults.md))**:
+   Research teams under 1–2 year sequencing NDAs can receive vendor deliveries
+   (`vault seal`), share encrypted genomes and raw reads privately, enforce
+   `embargo_until` locks, and still seed public references on the same hardware
+   with zero risk of cross-leakage.
+
+## Key Real-World Constraints (Honesty Notes)
+
+- **Assembled related FASTAs vs. raw Nanopore FASTQs**:
+  - Same-species populations / haplotypes (97–99.8% identity) deduplicate
+    heavily (80–95%) via Gear CDC, MEM reindexing, and delta encoding.
+  - Diverged genera (e.g., distinct moss genera *Bryum*, *Sanionia*,
+    *Syntrichia*, *Polytrichum*) and noisy raw Nanopore `FASTQ` reads have
+    near-zero exact 64 KB chunk overlap. For those datasets, GenomeHub's value
+    comes from **one-time lab Vault ingestion + laptop streaming under
+    `--cache-max` (e.g., 10 GB peak disk to BLAST across 250 GB)**, optional
+    **quality-score stripping for BLAST (~6× smaller)**, and **NDA-safe
+    encrypted Vault sharing**—not false dedup claims.
+- **Browser-only sequencing portals**: Someone still downloads the raw files
+  from a browser portal once (unless the sequencing vendor runs `vault seal`
+  directly). The payoff is that the whole lab never clicks the browser portal
+  again, never juggles USB drives, and every subsequent BLAST across 20+
+  candidate genes over a 2-year project runs from a single command on a laptop.
+- **Hard isolation for NDA Vaults**: Private vault stores live under
+  `~/.genomehub/vaults/<vault-id>/` (`0700`) and are **never opened** by public
+  `node`, `seed`, `mirror`, `/status`, `/metrics`, `events.jsonl`, or
+  `sketches/`. Vaults default to `mode: "private"` (member-authenticated
+  dedicated listener, never announced to public tracker); `mode: "relay"` is an
+  explicit opt-in displaying only `🔒 opaque` on untrusted relays.
+- **Zero new crypto dependencies**: Vault cryptography uses Go 1.24 stdlib
+  (`crypto/ecdh` X25519, hardware-accelerated `AES-256-GCM`, `crypto/ed25519`)
+  plus existing `github.com/zeebo/blake3` (`BLAKE3_Keyed`) with 4 KB padding.
+
+## Open Decisions to Revisit
+
+- **Core CLI license**: Currently `PolyForm Noncommercial 1.0.0` (`LICENSE`).
+  Because commercial sequencing vendors (`vault seal`), hospitals, and Bioconda
+  prefer OSI-approved licenses, consider whether to relicense the core CLI &
+  protocol under **Apache-2.0** or **MIT** before broad lab/vendor rollout.
+- **Web Portal v2**: Explicitly on hold (tracked in GitHub issue #52).
+
+## Active Build Plan (Post-`v0.3.0`)
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| **Section 1** | `#53` `--region`/`--bed`, `#54` `--output -` stdout streaming, `#55` paired GFF3/GTF annotations | ✅ Merged on `main` |
+| **ADR 0005** | `#56` `docs/adr/0005-labs-and-vaults.md` (including FASTA + raw FASTQ/blob vaults) | ✅ Merged on `main` |
+| **PR A** | CLI command groups (`z_groups.go`), `README.md` pitch refresh, `docs/ROADMAP.md` | 🔄 In progress |
+| **PR B** | `genomehub viz` Naive vs. GenomeHub + BLAST laptop disk comparison (`--markdown`, `--svg`, `--json`) | ⏳ Next |
+| **PR C** | `genomehub stream` (bounded `--cache-max`) and `genomehub blast` (`dedup` + `stream` modes) | ⏳ Next |
+| **PR D** | `internal/vault` core crypto (identity, X25519 wrap, 4 KB pad, keyed convergent AES-256-GCM, `vault.json` roster, `SealPackage`, `embargo_until`) | ⏳ Planned |
+| **PR E** | `cmd/vault*.go` CLI (`init`, `add-member`, `remove-member`, `rotate`, `import`, `download`, `seal`, `unseal`, `publish`, `list`) | ⏳ Planned |
+| **PR F** | `genomehub vault serve` (Ed25519 member auth) & opaque `🔒` display in `dash` | ⏳ Planned |
+
+## Backlog Tracked in GitHub Issues
+
+- **#42** — Auto-switch `node` to compact Bloom filter announces above `--bloom-threshold`
+- **#43** — Peer health scoring & automatic Bloom false-positive fallback in `download`
+- **#44** — Publish Bioconda recipe and activate `luizeduardocarvalho/homebrew-tap`
+- **#45** — Nextflow & Snakemake starter modules (`integrations/`)
+- **#46** — Turnkey `deploy/docker-compose.yml` stack (tracker + node + coordinator + Prometheus + Grafana)
+- **#47** — Store integrity scrubber (`genomehub fsck [--repair]`)
+- **#48** — Manifest comparison command (`genomehub diff <m1> <m2>`)
+- **#49** — Keyless SLSA build provenance & SPDX SBOM attestations
+- **#50** — Pure-Go linear-time SA-IS suffix array construction (`internal/fmindex`)
+- **#51** — `libp2p` transport & NAT hole-punching exploration
+- **#52** — Web Portal v2 (on hold)

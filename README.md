@@ -2,14 +2,18 @@
   <img src="docs/images/banner.svg" alt="GenomeHub — Content-addressable, deduplicating distribution for genomic data" width="100%" />
 </p>
 
-**Content-addressable, deduplicating distribution for genomic data.** Store shared
-sequence once, reconstruct any genome from shared building blocks, and download only
-the parts you don't already have.
-
-Genomes from related organisms are massively redundant. Instead of every lab
-re-downloading the same 30 GB, GenomeHub stores sequence as content-addressed
-segments — identical sequence has an identical hash, so it's stored and transferred
-exactly once. Think *BitTorrent meets git objects, built for biological sequence*.
+**GenomeHub** is a single-binary, content-addressed distribution and collaboration
+system for genomic data — *Git objects meets BitTorrent, built for biological
+sequence*. When labs work across dozens of related assemblies, haplotypes, or
+pangenomes, shared DNA is stored and transferred once (cutting storage and
+bandwidth by up to 80–90%), and researchers can fetch exact gene intervals
+(`--region` / `--bed`) or stream verified sequence straight into pipelines
+(`--output -`) without filling a laptop disk. Every genome is Ed25519-signed
+and BLAKE3-verified end-to-end so public catalogs run safely on free-egress
+object storage or community peer nodes, while hard-isolated, end-to-end
+encrypted **Labs & Vaults** ([ADR 0005](docs/adr/0005-labs-and-vaults.md)) are
+designed for multi-year embargoed genomes and sequencing vendor deliveries on
+the same machines seeding public references to the world.
 
 A single static Go binary. The core researcher workflow has **no external dependencies**.
 
@@ -305,7 +309,9 @@ distributed MEM-finding, and the empirical findings behind these choices — is 
 | [docs/deploy-swarm.md](docs/deploy-swarm.md) | Live P2P swarm deployment |
 | [docs/SIMULATION.md](docs/SIMULATION.md) | Local docker simulation (origin + peers) |
 | [DESIGN.md](DESIGN.md) | Full design document — concepts, architecture, internals |
-| [docs/adr/](docs/adr/) | Architecture Decision Records (the *why* behind the design) |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Product positioning, architectural decisions, and active build roadmap |
+| [docs/custom-domain.md](docs/custom-domain.md) | Custom domain & institutional network build/deployment guide |
+| [docs/adr/](docs/adr/) | Architecture Decision Records (including [ADR 0005: Labs & Vaults](docs/adr/0005-labs-and-vaults.md)) |
 | [web/](web/) | Static landing page & live catalog UI (deployed via [netlify.toml](netlify.toml)) |
 
 ---
