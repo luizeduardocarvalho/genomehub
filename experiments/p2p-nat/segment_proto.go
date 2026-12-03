@@ -28,8 +28,9 @@ func WriteSegmentRequest(w io.Writer, hash string) error {
 
 // ServeSegmentStream handles one segment request on rw from the in-memory store.
 // Wire format:
-//   Request:  "<hex-hash>\n"
-//   Response: status(1 byte: 0=ok, 1=not_found) || length(uint32 BE) || payload
+//
+//	Request:  "<hex-hash>\n"
+//	Response: status(1 byte: 0=ok, 1=not_found) || length(uint32 BE) || payload
 func ServeSegmentStream(rw io.ReadWriter, store map[string][]byte) error {
 	br := bufio.NewReaderSize(rw, 256)
 	line, err := br.ReadString('\n')

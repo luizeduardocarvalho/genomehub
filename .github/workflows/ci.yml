@@ -14,12 +14,37 @@ jobs:
         with:
           go-version: stable
           cache: true
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then echo "gofmt needed:"; echo "$unformatted"; exit 1; fi
       - run: go vet ./...
       - run: go build ./...
       - run: go test -race ./...
-      - run: bash -n scripts/seed.sh scripts/sim-host.sh scripts/swarm-up.sh scripts/swarm-down.sh
-      - run: node --check web/main.js
-      - run: node --test web/main.test.mjs
+      - run: bash -n scripts/seed.sh scripts/seed-r2.sh scripts/sim-host.sh scripts/swarm-up.sh scripts/swarm-down.sh
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # tags: the site shows the release version
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 7

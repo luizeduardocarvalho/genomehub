@@ -5,9 +5,10 @@
 // upload — no re-download/re-import of any genome.
 //
 // Usage:
-//   go run ./scripts/resign --key origin.key \
-//     --base https://pub-xxxx.r2.dev --out tmp/sigs
-//   rclone copy tmp/sigs r2:genome-hub        # uploads genomes/<a>/manifest.sig
+//
+//	go run ./scripts/resign --key origin.key \
+//	  --base https://pub-xxxx.r2.dev --out tmp/sigs
+//	rclone copy tmp/sigs r2:genome-hub        # uploads genomes/<a>/manifest.sig
 //
 // It signs every assembly listed in <base>/registry.json, verifies each sig
 // against <base>/pubkey, and skips any manifest that already has a valid sig.

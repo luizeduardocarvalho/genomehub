@@ -22,19 +22,19 @@ import (
 )
 
 var (
-	nodeTracker   string
-	nodeAddr      string
-	nodeAdvertise string
-	nodeCatalog   string
-	nodeID        string
-	nodeHeartbeat time.Duration
-	nodeRegistry  string
-	nodeTLSCert   string
-	nodeTLSKey    string
-	nodeSignKey   string
-	nodeRate         float64
-	nodeCacheMax     string
-	nodeIdentity     string
+	nodeTracker        string
+	nodeAddr           string
+	nodeAdvertise      string
+	nodeCatalog        string
+	nodeID             string
+	nodeHeartbeat      time.Duration
+	nodeRegistry       string
+	nodeTLSCert        string
+	nodeTLSKey         string
+	nodeSignKey        string
+	nodeRate           float64
+	nodeCacheMax       string
+	nodeIdentity       string
 	nodeMaxBandwidth   string
 	nodeMaxCPU         string
 	nodeSchedule       string

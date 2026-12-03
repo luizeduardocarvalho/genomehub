@@ -36,3 +36,9 @@ result.txt
 node_modules/
 .netlify/
 *.bak
+
+# Web portal build
+/web/node_modules/
+/web/dist/
+/web/test-results/
+/web/playwright-report/

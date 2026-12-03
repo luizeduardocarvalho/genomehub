@@ -57,7 +57,7 @@ and manual browser downloads:
 - **Core CLI license**: Relicensed to **Apache-2.0** (`LICENSE` + `NOTICE`) for
   unrestricted academic, hospital, commercial sequencing vendor (`vault seal`),
   and Bioconda adoption.
-- **Web Portal v2**: Explicitly on hold (tracked in GitHub issue #52).
+- **Web Portal v2**: Built on `feat/web-portal-v2` (issue #52): Vite + TypeScript + Preact catalog, genome pages with a download command builder, and a live swarm view. See [web-portal.md](web-portal.md).
 
 ## Active Build Plan (Post-`v0.3.0`)
 
@@ -71,23 +71,25 @@ and manual browser downloads:
 | **PR D** | `#60` `internal/vault` core crypto (identity, X25519 wrap, 4 KB pad, keyed convergent AES-256-GCM, `vault.json` roster, `SealPackage`, `embargo_until`) | ✅ Merged on `main` |
 | **PR E** | `#61` `cmd/vault.go` CLI (`keygen`, `init`, `add-member`, `remove-member`, `import`, `extract`, `seal`, `unseal`, `publish`, `list`) | ✅ Merged on `main` |
 | **PR F** | `#63` `genomehub vault serve` (Ed25519 member auth), `genomehub vault pull` (streaming decrypt), and `🔒 opaque` / unlocked `dash` integration | ✅ Merged on `main` |
-| **Vault BLAST** | `#64` `genomehub blast --vault <server-url>` (dedup + streaming) and FASTQ `--strip-qual` on `vault import` / `vault pull` | 🔄 PR open |
-| **Key Epochs** | `#65` Multi-epoch key history (`prior_keys`) in signed `vault.json` so earlier-epoch datasets stay decryptable across member rotations | 🔄 PR open |
+| **Vault BLAST** | `#64` `genomehub blast --vault <server-url>` (dedup + streaming) and FASTQ `--strip-qual` on `vault import` / `vault pull` | ✅ Merged on `main` |
+| **Key Epochs** | `#65` Multi-epoch key history (`prior_keys`) in signed `vault.json` so earlier-epoch datasets stay decryptable across member rotations | ✅ Merged on `main` |
+| **Vault hardening** | `#74` passphrase-encrypted `researcher.key`, `#75` zero-disk streaming, `#76` admin key pinning + roster anti-rollback, `#77` HTTP auth throttling, `#78` `vault rekey` | ✅ Merged on `main` |
+| **Web Portal v2** | `#52` catalog + genome pages + swarm view, `genomehub enrich`, `mirror --metadata-only`, per-genome `summary.json` | 🔄 Branch `feat/web-portal-v2` |
 
-### `v0.4.0` Release Readiness
+### Releases
 
-Once `#64` and `#65` (and any desired swarm-reliability PRs from `#42`/`#43`/`#47`/`#48`) are merged into `main`, tag and push `v0.4.0` to trigger `.github/workflows/release.yml` (GoReleaser binaries + multi-arch GHCR container image).
+`v0.4.0`, `v0.5.0` and `v0.5.1` shipped on 2026-12-03 via `.github/workflows/release.yml` (GoReleaser binaries, multi-arch GHCR image, SLSA provenance, SPDX SBOMs).
 
 ## Backlog Tracked in GitHub Issues
 
-- **#42** — Auto-switch `node` to compact Bloom filter announces above `--bloom-threshold`
-- **#43** — Peer health scoring & automatic Bloom false-positive fallback in `download`
-- **#44** — Publish Bioconda recipe and activate `luizeduardocarvalho/homebrew-tap`
-- **#45** — Nextflow & Snakemake starter modules (`integrations/`)
-- **#46** — Turnkey `deploy/docker-compose.yml` stack (tracker + node + coordinator + Prometheus + Grafana)
-- **#47** — Store integrity scrubber (`genomehub fsck [--repair]`)
-- **#48** — Manifest comparison command (`genomehub diff <m1> <m2>`)
-- **#49** — Keyless SLSA build provenance & SPDX SBOM attestations
+- **#42** - Auto-switch `node` to compact Bloom filter announces above `--bloom-threshold` - ✅ Merged (`#67`)
+- **#43** - Peer health scoring & automatic Bloom false-positive fallback in `download` - ✅ Merged (`#68`)
+- **#44** - Publish Bioconda recipe and activate `luizeduardocarvalho/homebrew-tap` - ✅ Merged (`#80`, `#85`)
+- **#45** - Nextflow & Snakemake starter modules (`integrations/`) - ✅ Merged (`#71`)
+- **#46** - Turnkey `deploy/docker-compose.yml` stack (tracker + node + coordinator + Prometheus + Grafana) - ✅ Merged (`#72`)
+- **#47** - Store integrity scrubber (`genomehub fsck [--repair]`) - ✅ Merged (`#69`)
+- **#48** - Manifest comparison command (`genomehub diff <m1> <m2>`) - ✅ Merged (`#70`)
+- **#49** - Keyless SLSA build provenance & SPDX SBOM attestations - ✅ Merged (`#73`)
 - **#50** — Pure-Go linear-time SA-IS suffix array construction (`internal/fmindex`) — ✅ Merged (`#83`)
 - **#51** — `libp2p` transport & NAT hole-punching exploration — ✅ Completed ([ADR 0006](adr/0006-nat-traversal-and-p2p-transport.md) + `experiments/p2p-nat/`)
-- **#52** — Web Portal v2 (on hold)
+- **#52** - Web Portal v2 - 🔄 Built on `feat/web-portal-v2`

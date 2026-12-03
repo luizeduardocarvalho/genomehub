@@ -173,8 +173,8 @@ func (idx *Index) Genomes() ([]string, error) {
 		defer it.Close()
 		for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
 			key := string(it.Item().Key())
-			rest := key[len(refPrefix):]          // "{hash}:{genome}"
-			if len(rest) > hashLen+1 {            // sanity check
+			rest := key[len(refPrefix):] // "{hash}:{genome}"
+			if len(rest) > hashLen+1 {   // sanity check
 				seen[rest[hashLen+1:]] = struct{}{} // skip "{hash}:"
 			}
 		}

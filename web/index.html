@@ -3,26 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GenomeHub — Genomic reference data for everyone</title>
+<title>GenomeHub · Genomic reference data for everyone</title>
 <meta name="description" content="A peer-to-peer network for distributing and serving genomic reference assemblies at scale.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<meta name="theme-color" content="#090c10">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/src/shared/tokens.css">
+<link rel="stylesheet" href="/src/landing/landing.css">
 </head>
-<body>
+<body id="landing">
 
 <!-- ══ NAV ══ -->
 <nav class="nav">
-  <span class="brand">GENOMEHUB</span>
-  <span class="sep">│</span>
-  <span class="ver">v0.1.5</span>
-  <div style="flex:1"></div>
+  <a class="brand" href="/">GENOMEHUB</a>
+  <span class="sep" aria-hidden="true">│</span>
+  <span class="ver" data-bind="version"></span>
+  <div class="grow"></div>
   <div class="nav-links">
-    <a href="#network">Network</a>
     <a href="#protocol">Protocol</a>
+    <a href="/network">Network</a>
     <a href="#install">Install</a>
-    <a href="#genomes" class="btn-cta">Browse Genomes <span>▶</span></a>
+    <a href="/genomes" class="btn-cta">Browse Genomes <span>▶</span></a>
   </div>
 </nav>
 
@@ -41,14 +44,14 @@
     </h1>
     <p>A peer-to-peer network for distributing and serving genomic reference assemblies at scale. Run a node to seed data, serve peer requests, and keep reference data publicly accessible.</p>
     <div class="hero-actions">
-      <a href="#install" class="btn btn-primary">[ Run a Node ]</a>
-      <a href="#protocol" class="btn btn-ghost">[ Read the Docs ]</a>
+      <a href="/genomes" class="btn btn-primary">[ Browse Genomes ]</a>
+      <a href="#install" class="btn btn-ghost">[ Run a Node ]</a>
     </div>
     <div class="hero-status">
       <span class="dot-online" style="font-size:8px">●</span>
-      <span class="tnum"><span data-bind="nodeCount">—</span> nodes online</span>
+      <span class="tnum"><span data-bind="nodeCount">-</span> nodes online</span>
       <span class="mid">·</span>
-      <span><span data-bind="assemblyCount">—</span> genomes available</span>
+      <span><span data-bind="assemblyCount">-</span> genomes available</span>
     </div>
   </div>
 
@@ -57,7 +60,7 @@
     <div class="term">
       <div class="term-bar">
         <span class="t-brand">GENOMEHUB</span>
-        <span class="t-ver">v0.1.5</span>
+        <span class="t-ver" data-bind="version"></span>
         <span class="t-pipe">│</span>
         <span class="t-uri">genomehub://n1.example.org:7741</span>
         <span class="grow"></span>
@@ -145,19 +148,19 @@
 <!-- ══ STATS STRIP ══ -->
 <div class="stats-strip">
   <div class="stat">
-    <div class="num cyan tnum" data-bind="nodeCount">—</div>
+    <div class="num cyan tnum" data-bind="nodeCount">-</div>
     <div class="cap">Nodes Online</div>
   </div>
   <div class="stat">
-    <div class="num" data-bind="dataAvail">—</div>
+    <div class="num" data-bind="dataAvail">-</div>
     <div class="cap">Data Available</div>
   </div>
   <div class="stat">
-    <div class="num tnum" data-bind="assemblyCount">—</div>
+    <div class="num tnum" data-bind="assemblyCount">-</div>
     <div class="cap">Genomes Available</div>
   </div>
   <div class="stat">
-    <div class="num green" data-bind="netStatus">—</div>
+    <div class="num green" data-bind="netStatus">-</div>
     <div class="cap">Network Status</div>
   </div>
 </div>
@@ -170,7 +173,7 @@
     <div class="feature">
       <div class="fnum">01 / Distributed Seeding</div>
       <h3>Any node can host any assembly.</h3>
-      <p>Coverage grows with the network. No central servers. A genome seeded by one node is available to all — as long as at least one peer holds it.</p>
+      <p>Coverage grows with the network. No central servers. A genome seeded by one node is available to all, as long as at least one peer holds it.</p>
       <div class="feature-meta">
         <div class="row"><span class="k">● Content-defined chunks</span><span class="v">BLAKE3 verified</span></div>
         <div class="row"><span class="k">● Content-addressed</span><span class="v">dedup guaranteed</span></div>
@@ -261,15 +264,14 @@
 <section id="genomes" class="section">
   <div class="kicker">Available Now</div>
   <h2 class="h2">Genomes on the network.</h2>
-  <p style="color:var(--faint,#5c86a0);max-width:640px;margin-bottom:24px">Live from the registry. Copy a command to download — verified end-to-end against the origin's signature, no account needed.</p>
-  <div class="genomes-bar">
-    <input id="genomes-search" class="genomes-search" type="search" aria-label="Search genomes by assembly or organism" placeholder="Search by assembly or organism…" autocomplete="off">
-    <span class="genomes-count" id="genomes-count"></span>
+  <p class="lead">Live from the registry. Downloads are checked against the origin's signature and every segment's BLAKE3 hash. No account needed.</p>
+  <div id="featured" class="featured" aria-live="polite">
+    <div class="featured-state">Loading catalog…</div>
   </div>
-  <div id="genomes-list" class="genomes-grid">
-    <div class="genomes-loading">Loading catalog…</div>
+  <div class="featured-foot">
+    <span class="note"><span data-bind="assemblyCount">-</span> genomes · search by organism, accession or taxon</span>
+    <a href="/genomes" class="btn btn-primary">[ Browse all genomes ]</a>
   </div>
-  <div class="genomes-more" id="genomes-more"></div>
 </section>
 
 <!-- ══ NETWORK ══ -->
@@ -277,19 +279,18 @@
   <div class="network-row">
     <div class="network-info">
       <div class="kicker">The Network</div>
-      <h2>Peers worldwide.<br>Growing.</h2>
-      <p>Every node strengthens the network. Institutional servers, lab workstations, and personal machines all contribute equally. Geographic distribution keeps latency low and redundancy high.</p>
+      <h2>A mirror that never sleeps.<br>Peers that share the load.</h2>
+      <p>Every genome is always available from the public mirror. Each node that seeds takes load off it: institutional servers, lab workstations, and personal machines all contribute equally, and downloads pull from every peer that holds a segment.</p>
       <div class="legend">
-        <div class="item"><span class="d" style="color:var(--green)">●</span><span>Full node — complete assembly index</span></div>
-        <div class="item"><span class="d" style="color:var(--amber)">●</span><span>Partial — subset of assemblies</span></div>
-        <div class="item"><span class="d" style="color:var(--violet)">●</span><span>Relay — routing only, no storage</span></div>
-        <div class="item"><span class="d" style="color:var(--red)">○</span><span>Offline / timed out</span></div>
+        <div class="item"><span class="d" style="color:var(--cyan)">●</span><span>Mirror: public object store, always on</span></div>
+        <div class="item"><span class="d" style="color:var(--green)">●</span><span>Peer: a node seeding segments</span></div>
       </div>
       <div class="network-counts">
         <div><div class="n" style="color:var(--green)" data-bind="swOnline">0</div><div class="cap">Online</div></div>
-        <div><div class="n" style="color:var(--red)" data-bind="swOffline">0</div><div class="cap">Offline</div></div>
-        <div><div class="n" style="color:var(--cyan)" data-bind="swFull">0</div><div class="cap">Full nodes</div></div>
+        <div><div class="n" style="color:var(--dim)" data-bind="swOffline">0</div><div class="cap">Offline</div></div>
+        <div><div class="n" style="color:var(--cyan)" data-bind="swHeld">0</div><div class="cap">Segments</div></div>
       </div>
+      <a href="/network" class="btn btn-ghost net-link">[ Live swarm view ]</a>
     </div>
     <div class="network-graph" id="network-graph"></div>
   </div>
@@ -300,7 +301,7 @@
   <div class="install-inner">
     <div class="kicker">Get Started</div>
     <h2>Run a node in minutes.</h2>
-    <p>A single binary, no dependencies. Bring your own storage — a few terabytes is enough to seed the most common reference assemblies.</p>
+    <p>A single binary, no dependencies. Bring your own storage: a few terabytes is enough to seed the most common reference assemblies.</p>
 
     <div class="term-block">
       <div class="term-block-head">
@@ -312,10 +313,11 @@
         <div class="cmd-group">
           <div class="c"># Install (macOS / Linux)</div>
           <div><span class="prompt">$</span><span class="cmd"> curl -fsSL https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/install.sh | sh</span></div>
+          <div class="alt"># or: brew install --cask luizeduardocarvalho/tap/genomehub · conda install -c bioconda genomehub</div>
         </div>
         <div class="cmd-group divider">
           <div class="c"># Download a genome (verified)</div>
-          <div style="margin-bottom:10px"><span class="prompt">$</span><span class="cmd"> genomehub download --server https://pub-0d606518eb99438ea971b92f0721f593.r2.dev --tracker https://genomehub.duckdns.org:9000 --assembly Phypa_V3 --output ppatens.fa --verify-key f6208cf8aceecaab4bda26f254e714f646e22b5a3209070f08701f756df31d29</span></div>
+          <div style="margin-bottom:10px"><span class="prompt">$</span><span class="cmd"> genomehub download Phypa_V3 --output ppatens.fa</span></div>
           <div class="ok-line">✓ manifest Phypa_V3 signature verified</div>
           <div class="progress-line">▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓  downloaded · all chromosomes OK</div>
         </div>
@@ -331,7 +333,7 @@
     </div>
 
     <div class="install-actions">
-      <a href="#genomes" class="btn btn-primary">[ Browse Genomes ]</a>
+      <a href="/genomes" class="btn btn-primary">[ Browse Genomes ]</a>
       <a href="https://github.com/luizeduardocarvalho/genomehub/blob/main/docs/users.md" class="btn btn-ghost">[ User Guide ]</a>
       <a href="https://github.com/luizeduardocarvalho/genomehub" class="gh">GitHub ↗</a>
     </div>
@@ -340,13 +342,13 @@
 
 <!-- ══ FOOTER ══ -->
 <footer class="footer">
-  <span class="brand" style="font-size:12px">GENOMEHUB</span>
-  <span class="sep">│</span>
-  <span class="desc">Open Protocol for Genomic Reference Data</span>
+  <span class="brand">GENOMEHUB</span>
+  <span class="sep" aria-hidden="true">│</span>
+  <span class="desc">Open protocol for genomic reference data</span>
   <div class="grow"></div>
-  <span class="lic">Apache-2.0 · github.com/luizeduardocarvalho/genomehub</span>
+  <span class="lic">Apache-2.0 · <a href="https://github.com/luizeduardocarvalho/genomehub">github.com/luizeduardocarvalho/genomehub</a></span>
 </footer>
 
-<script src="main.js"></script>
+<script type="module" src="/src/landing/main.ts"></script>
 </body>
 </html>

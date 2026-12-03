@@ -21,16 +21,16 @@ import (
 )
 
 var (
-	blastQuery     string
-	blastMode      string
-	blastServer    string
-	blastTracker   string
-	blastParallel  int
-	blastVerifyKey string
-	blastNoVerify  bool
-	blastCacheMax  string
-	blastEvalue    string
-	blastTask      string
+	blastQuery         string
+	blastMode          string
+	blastServer        string
+	blastTracker       string
+	blastParallel      int
+	blastVerifyKey     string
+	blastNoVerify      bool
+	blastCacheMax      string
+	blastEvalue        string
+	blastTask          string
 	blastBin           string
 	blastOut           string
 	blastChroms        []string

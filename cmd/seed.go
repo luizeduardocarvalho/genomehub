@@ -20,12 +20,12 @@ import (
 // Reference network defaults (defaultTracker, defaultRegistry) live in config.go.
 
 var (
-	seedTracker      string
-	seedRegistry     string
-	seedAddr         string
-	seedAdvertise    string
-	seedDir          string
-	seedTunnel       bool
+	seedTracker        string
+	seedRegistry       string
+	seedAddr           string
+	seedAdvertise      string
+	seedDir            string
+	seedTunnel         bool
 	seedMaxBandwidth   string
 	seedMaxCPU         string
 	seedSchedule       string

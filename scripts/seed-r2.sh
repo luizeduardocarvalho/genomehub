@@ -131,28 +131,19 @@ while IFS=$'\t' read -r assembly organism url || [ -n "$assembly" ]; do
   ok=$((ok+1))
 done < "$LIST"
 
-# Rebuild the bucket-wide registry.json from every published manifest (same
-# shape as GET /registry / a full mirror), so the static front-end lists all
-# genomes — not just the last one uploaded.
-echo "rebuilding registry.json from $(ls "$WORKDIR/manifests"/*.manifest.json 2>/dev/null | wc -l | tr -d ' ') manifest(s)"
-python3 - "$WORKDIR/manifests" "$WORKDIR/registry.json" <<'PY'
-import sys, json, glob, os
-src, dst = sys.argv[1], sys.argv[2]
-reg = []
-for p in sorted(glob.glob(os.path.join(src, "*.manifest.json"))):
-    m = json.load(open(p))
-    segs = sum(len(c.get("segments") or []) for c in (m.get("chromosomes") or []))
-    reg.append({
-        "assembly": m["assembly"], "organism": m.get("organism", ""),
-        "version": m.get("version", 0), "segments": segs,
-        "bases": m.get("total_bases", 0), "kind": "manifest",
-    })
-json.dump(reg, open(dst, "w"), indent=2)
-print(f"  {len(reg)} entries")
-PY
-if [ -s "$WORKDIR/registry.json" ]; then
-  rclone copyto "$WORKDIR/registry.json" "$RCLONE_REMOTE/registry.json"
+# Rebuild the bucket-wide catalog metadata (registry.json, per-genome
+# summary.json, signatures) from every published manifest with the same Go code
+# a full mirror uses, so the web portal lists all genomes with full metadata,
+# not just the last one uploaded. Segments are already in the bucket.
+echo "rebuilding catalog metadata from $(ls "$WORKDIR/manifests"/*.manifest.json 2>/dev/null | wc -l | tr -d ' ') manifest(s)"
+meta="$WORKDIR/meta"
+rm -rf "$meta"
+if [ -n "$SIGN_KEY" ]; then
+  "$BIN" mirror --catalog "$WORKDIR/manifests" --out "$meta" --metadata-only --sign-key "$SIGN_KEY"
+else
+  "$BIN" mirror --catalog "$WORKDIR/manifests" --out "$meta" --metadata-only
 fi
+rclone copy --transfers 8 "$meta" "$RCLONE_REMOTE"
 
 echo
 echo "published: $ok   skipped: $skip   failed: $fail   bucket now: $(( $(used)/1000/1000 )) MB"

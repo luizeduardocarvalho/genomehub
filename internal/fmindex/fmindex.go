@@ -26,14 +26,14 @@
 //
 // NOTES ON COMPLEXITY
 // ─────────────────────────────────────────────────────────────────────────────
-// • Each backwardSearch call is O(r), so the LCE loop at position j is O(lce²).
-//   Total: O(qLen · lce²). For genomic data with minLen ≥ 50 and SNP density
-//   ~1/115 bp, typical lce ≈ 115, giving ~qLen · 13000 ops.
-// • For a true O(qLen · lce) implementation, use a bi-directional FM-index.
-// • filterMaximal is O(k²) in the MEM count k. Use an interval tree for k > 100k.
-// • buildSuffixArray uses pure-Go linear-time SA-IS (O(n) time and space).
-// • - strand MEMs require reverse-complementing the query and re-running FindMEMs.
-//   NativeFinder.FindMEMs searches only the forward strand.
+//   - Each backwardSearch call is O(r), so the LCE loop at position j is O(lce²).
+//     Total: O(qLen · lce²). For genomic data with minLen ≥ 50 and SNP density
+//     ~1/115 bp, typical lce ≈ 115, giving ~qLen · 13000 ops.
+//   - For a true O(qLen · lce) implementation, use a bi-directional FM-index.
+//   - filterMaximal is O(k²) in the MEM count k. Use an interval tree for k > 100k.
+//   - buildSuffixArray uses pure-Go linear-time SA-IS (O(n) time and space).
+//   - - strand MEMs require reverse-complementing the query and re-running FindMEMs.
+//     NativeFinder.FindMEMs searches only the forward strand.
 package fmindex
 
 import (
