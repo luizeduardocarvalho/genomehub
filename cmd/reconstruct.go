@@ -24,7 +24,7 @@ var (
 
 func init() {
 	reconstructCmd.Flags().StringVar(&reconstructManifest, "manifest", "", "manifest JSON file (required)")
-	reconstructCmd.Flags().StringVar(&reconstructOutput, "output", "", "output FASTA file (required)")
+	reconstructCmd.Flags().StringVar(&reconstructOutput, "output", "", "output FASTA file (required; '-' streams to stdout)")
 	reconstructCmd.MarkFlagRequired("manifest")
 	reconstructCmd.MarkFlagRequired("output")
 	rootCmd.AddCommand(reconstructCmd)
@@ -48,9 +48,10 @@ func runReconstruct(_ *cobra.Command, _ []string) error {
 	if err != nil {
 		return fmt.Errorf("write fasta: %w", err)
 	}
-	fmt.Printf("wrote %s\n", reconstructOutput)
+	out := statusOut(reconstructOutput)
+	fmt.Fprintf(out, "wrote %s\n", reconstructOutput)
 	if faiPath != "" {
-		fmt.Printf("wrote %s\n", faiPath)
+		fmt.Fprintf(out, "wrote %s\n", faiPath)
 	}
 	return nil
 }

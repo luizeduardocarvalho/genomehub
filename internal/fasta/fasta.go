@@ -26,6 +26,11 @@ func Read(path string) ([]Chromosome, error) {
 	return readReader(f)
 }
 
+// ReadFrom parses a FASTA stream from src, auto-detecting gzip/BGZF magic bytes.
+func ReadFrom(src io.Reader) ([]Chromosome, error) {
+	return readReader(src)
+}
+
 func readReader(src io.Reader) ([]Chromosome, error) {
 	br := bufio.NewReaderSize(src, 1024*1024)
 	r := br
@@ -88,6 +93,26 @@ func isGzipPath(path string) bool {
 	return strings.HasSuffix(low, ".gz") || strings.HasSuffix(low, ".bgz")
 }
 
+// WriteTo serialises chromosomes in 60-column FASTA format directly to dst.
+func WriteTo(dst io.Writer, chroms []Chromosome) error {
+	w := bufio.NewWriterSize(dst, 4*1024*1024)
+	for _, c := range chroms {
+		if _, err := fmt.Fprintf(w, ">%s\n", c.Name); err != nil {
+			return err
+		}
+		for i := 0; i < len(c.Sequence); i += 60 {
+			end := min(i+60, len(c.Sequence))
+			if _, err := w.Write(c.Sequence[i:end]); err != nil {
+				return err
+			}
+			if err := w.WriteByte('\n'); err != nil {
+				return err
+			}
+		}
+	}
+	return w.Flush()
+}
+
 // Write serialises chromosomes in 60-column FASTA format. Paths ending in .bgz
 // are written as BGZF (block gzip); paths ending in .gz are gzip-compressed.
 func Write(path string, chroms []Chromosome) (retErr error) {
@@ -114,22 +139,7 @@ func Write(path string, chroms []Chromosome) (retErr error) {
 		closer = gz
 	}
 
-	w := bufio.NewWriterSize(dst, 4*1024*1024)
-	for _, c := range chroms {
-		if _, err := fmt.Fprintf(w, ">%s\n", c.Name); err != nil {
-			return err
-		}
-		for i := 0; i < len(c.Sequence); i += 60 {
-			end := min(i+60, len(c.Sequence))
-			if _, err := w.Write(c.Sequence[i:end]); err != nil {
-				return err
-			}
-			if err := w.WriteByte('\n'); err != nil {
-				return err
-			}
-		}
-	}
-	if err := w.Flush(); err != nil {
+	if err := WriteTo(dst, chroms); err != nil {
 		return err
 	}
 	if closer != nil {
