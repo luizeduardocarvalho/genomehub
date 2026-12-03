@@ -68,6 +68,7 @@ func runStream(_ *cobra.Command, args []string) error {
 	}
 
 	server, tracker, verifyKey := resolveNetwork(streamServer, streamTracker, streamVerifyKey, streamNoVerify)
+	checkServerCompat(server)
 
 	s, err := store.Open(storeDir)
 	if err != nil {
@@ -99,14 +100,15 @@ func runStream(_ *cobra.Command, args []string) error {
 		}
 		fmt.Fprintf(os.Stderr, "[%d/%d] streaming %s...\n", i+1, len(args), assembly)
 		d := &downloader{
-			server:     server,
-			tracker:    tracker,
-			store:      s,
-			parallel:   streamParallel,
-			verifyPubs: pubs,
-			chroms:     chromFilter,
-			regions:    regions,
-			quiet:      true,
+			server:      server,
+			tracker:     tracker,
+			store:       s,
+			parallel:    streamParallel,
+			verifyPubs:  pubs,
+			trustSource: verifyKeySource(streamVerifyKey),
+			chroms:      chromFilter,
+			regions:     regions,
+			quiet:       true,
 		}
 		chroms, err := d.fetchGenome(assembly)
 		if err != nil {

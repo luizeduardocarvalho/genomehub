@@ -7,7 +7,7 @@ import { INSTALL_CMD, ORIGIN_KEY, PUBLIC_MIRROR } from '../../shared/config';
 import { formatBp, formatCount, formatDate, plural } from '../../shared/format';
 import { LINEAGE_RANKS } from '../../shared/types';
 import type { GenomeSummary, RegistryEntry, SequenceSummary } from '../../shared/types';
-import { getRegistry, useAsync, useTitle } from '../data';
+import { getRegistry, useAsync, useClientCompat, useTitle } from '../data';
 import { Badge, CommandLine, EmptyState, ErrorState } from '../components/ui';
 
 interface GenomeData {
@@ -225,6 +225,7 @@ function DownloadBuilder({
   const [fai, setFai] = useState(false);
   const [annotation, setAnnotation] = useState(false);
   const [noVerify, setNoVerify] = useState(false);
+  const compat = useClientCompat();
 
   // With a sequence list, --chrom comes from the table's checkboxes; without
   // one, the user types names.
@@ -361,6 +362,12 @@ function DownloadBuilder({
               <>Streams FASTA to stdout, e.g. pipe into <code>samtools</code> or <code>blastn</code>.</>
             )}{' '}
             {entry.signed && 'Signature and every segment hash are verified before anything is written.'}
+          </p>
+        )}
+        {compat && (
+          <p class="cmd-note requires" data-testid="cli-requirement">
+            Needs genomehub <strong>v{compat.minVersion}</strong> or newer.{compat.message && <> {compat.message}</>} Check with{' '}
+            <code>genomehub version</code>, upgrade with <code>genomehub update</code> (or <code>brew upgrade genomehub</code>).
           </p>
         )}
       </div>

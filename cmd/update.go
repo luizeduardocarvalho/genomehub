@@ -51,6 +51,15 @@ func init() {
 }
 
 func runUpdate(_ *cobra.Command, _ []string) error {
+	// Replacing a binary that a package manager owns would desync it (the
+	// next upgrade or uninstall would clobber or orphan our copy).
+	switch detectInstall() {
+	case installHomebrew:
+		return fmt.Errorf("genomehub was installed with Homebrew; update it with: %s", brewUpgradeCmd)
+	case installConda:
+		return fmt.Errorf("genomehub was installed with conda; update it with: %s", condaUpgradeCmd)
+	}
+
 	client := updateHTTPClient()
 
 	// Latest release tag.
@@ -124,6 +133,7 @@ func runUpdate(_ *cobra.Command, _ []string) error {
 		return err
 	}
 	fmt.Printf("updated to v%s at %s\n", latest, exe)
+	saveVersionCheckState(versionCheckState{CheckedAt: time.Now().UTC(), Latest: latest})
 	return nil
 }
 

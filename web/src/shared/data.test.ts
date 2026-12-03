@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeNodes, decodeRegistry, decodeSummary, nodeStatusUrl } from './api';
+import { decodeClientCompat, decodeNodes, decodeRegistry, decodeSummary, nodeStatusUrl } from './api';
 import { formatBp, formatBytes, formatDuration } from './format';
 import { filterCatalog, taxonFacets, levelFacets, queryFromSearch, searchFromQuery, EMPTY_QUERY } from './search';
 import type { RegistryEntry } from './types';
@@ -45,6 +45,18 @@ describe('decodeRegistry', () => {
   it('treats a null tracker response as no nodes', () => {
     expect(decodeNodes(null)).toEqual([]);
     expect(decodeNodes([{ node_id: 'n1', address: 'https://a', held: 3, age_seconds: 4, online: true }, { address: 'x' }])).toHaveLength(1);
+  });
+});
+
+describe('decodeClientCompat', () => {
+  it('reads the minimum version and optional message', () => {
+    expect(decodeClientCompat({ min_version: '0.6.1' })).toEqual({ minVersion: '0.6.1' });
+    expect(decodeClientCompat({ min_version: 'v0.7.0', message: ' Key rotated. ' })).toEqual({ minVersion: '0.7.0', message: 'Key rotated.' });
+  });
+  it('treats anything malformed as no requirement', () => {
+    for (const bad of [null, 'x', [], {}, { min_version: 'soon' }, { min_version: '0.6' }, { min_version: 61 }, { min_version: '0.6.1-rc1' }]) {
+      expect(decodeClientCompat(bad)).toBeUndefined();
+    }
   });
 });
 

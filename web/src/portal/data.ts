@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { loadRegistry } from '../shared/api';
-import type { RegistryEntry } from '../shared/types';
+import { loadClientCompat, loadRegistry } from '../shared/api';
+import type { ClientCompat, RegistryEntry } from '../shared/types';
 
 export type AsyncState<T> =
   | { status: 'loading'; data?: undefined; error?: undefined }
@@ -50,6 +50,21 @@ export function getRegistry(): Promise<RegistryEntry[]> {
 /** Test hook: forget the cached registry. */
 export function resetRegistryCache() {
   registryPromise = undefined;
+}
+
+// The mirror's client requirement changes only on key rotations: one fetch per page load.
+let compatPromise: Promise<ClientCompat | undefined> | undefined;
+
+export function useClientCompat(): ClientCompat | undefined {
+  const [compat, setCompat] = useState<ClientCompat | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    (compatPromise ??= loadClientCompat()).then(c => live && setCompat(c));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return compat;
 }
 
 export function useRegistry() {

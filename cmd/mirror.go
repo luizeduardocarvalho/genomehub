@@ -25,6 +25,8 @@ var (
 	mirrorPrune    bool
 	mirrorForce    bool
 	mirrorMetaOnly bool
+	mirrorMinCli   string
+	mirrorCliNote  string
 )
 
 var mirrorCmd = &cobra.Command{
@@ -39,6 +41,7 @@ var mirrorCmd = &cobra.Command{
   deltas/{assembly}               delta blob or recipe
   pubkey                          signing public key (with --sign-key)
   registry.json                   catalog listing of every genome (for web browsing)
+  client.json                     oldest client release that works (with --min-client-version)
 
 Mirrors incrementally by default: existing segment files with matching size are
 skipped without reading BadgerDB or rewriting disk, and unchanged manifests /
@@ -50,6 +53,11 @@ rewrite everything unconditionally.
 summaries, registry.json, pubkey) straight from the catalog, without opening
 the segment store. Use it to re-sign manifests or publish refreshed metadata
 (e.g. after 'enrich') for a bucket whose segments are already uploaded.
+
+--min-client-version tells clients which release they need, e.g. after
+rotating the signing key. Clients from v0.6.1 on read it before downloading
+and tell outdated users to update. Without the flag an existing client.json
+in --out is kept, never removed.
 
 Examples:
   genomehub mirror --catalog ./catalog --out ./static --sign-key origin.key
@@ -66,6 +74,8 @@ func init() {
 	mirrorCmd.Flags().BoolVar(&mirrorPrune, "prune", false, "delete stale segments, manifests, and deltas in --out no longer in the catalog")
 	mirrorCmd.Flags().BoolVar(&mirrorForce, "force", false, "rewrite all files even when unchanged files already exist in --out")
 	mirrorCmd.Flags().BoolVar(&mirrorMetaOnly, "metadata-only", false, "write manifests, signatures, summaries and registry.json only; skip segments and the store")
+	mirrorCmd.Flags().StringVar(&mirrorMinCli, "min-client-version", "", "write client.json: oldest genomehub release (X.Y.Z) that works with this mirror")
+	mirrorCmd.Flags().StringVar(&mirrorCliNote, "client-notice", "", "one-sentence reason shown to outdated clients (with --min-client-version)")
 	mirrorCmd.MarkFlagsMutuallyExclusive("metadata-only", "prune")
 	mirrorCmd.MarkFlagRequired("out")
 	rootCmd.AddCommand(mirrorCmd)
@@ -74,6 +84,10 @@ func init() {
 func runMirror(_ *cobra.Command, _ []string) error {
 	if mirrorMetaOnly && mirrorPrune {
 		return fmt.Errorf("--metadata-only cannot be combined with --prune (it would delete every segment)")
+	}
+	compatJSON, err := mirrorClientCompat(mirrorMinCli, mirrorCliNote)
+	if err != nil {
+		return err
 	}
 	var s *store.Store
 	if !mirrorMetaOnly {
@@ -250,6 +264,15 @@ func runMirror(_ *cobra.Command, _ []string) error {
 			return err
 		}
 	}
+	if compatJSON != nil {
+		if err := putFile(clientCompatFile, compatJSON); err != nil {
+			return err
+		}
+	} else {
+		// Keep a previously published requirement: dropping it silently would
+		// stop warning outdated clients.
+		liveKeys[clientCompatFile] = struct{}{}
+	}
 
 	pruned := 0
 	if mirrorPrune {
@@ -275,6 +298,9 @@ func runMirror(_ *cobra.Command, _ []string) error {
 	}
 	if signer != nil {
 		fmt.Printf("  signed with %s\n", signer.PublicHex())
+	}
+	if compatJSON != nil {
+		fmt.Printf("  clients must be v%s or newer (client.json)\n", strings.TrimPrefix(strings.TrimSpace(mirrorMinCli), "v"))
 	}
 	fmt.Printf("upload with e.g.: rclone copy %s r2:your-bucket\n", mirrorOut)
 	return nil
@@ -376,4 +402,21 @@ func pruneMirror(outDir string, liveKeys map[string]struct{}) (int, error) {
 		}
 	}
 	return pruned, nil
+}
+
+// mirrorClientCompat validates the --min-client-version / --client-notice pair
+// and renders client.json, or returns nil when no requirement was given.
+func mirrorClientCompat(minVersion, notice string) ([]byte, error) {
+	minVersion = strings.TrimPrefix(strings.TrimSpace(minVersion), "v")
+	notice = strings.TrimSpace(notice)
+	if minVersion == "" {
+		if notice != "" {
+			return nil, fmt.Errorf("--client-notice needs --min-client-version")
+		}
+		return nil, nil
+	}
+	if _, ok := parseSemverCore(minVersion); !ok || strings.ContainsAny(minVersion, "-+") {
+		return nil, fmt.Errorf("--min-client-version %q: want a release version like 0.6.1", minVersion)
+	}
+	return json.MarshalIndent(ClientCompat{MinVersion: minVersion, Message: notice}, "", "  ")
 }

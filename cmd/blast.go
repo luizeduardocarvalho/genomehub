@@ -122,6 +122,7 @@ func runBlast(_ *cobra.Command, args []string) error {
 	}
 
 	server, tracker, verifyKey := resolveNetwork(blastServer, blastTracker, blastVerifyKey, blastNoVerify)
+	checkServerCompat(server)
 
 	s, err := store.Open(storeDir)
 	if err != nil {
@@ -142,13 +143,14 @@ func runBlast(_ *cobra.Command, args []string) error {
 	}
 
 	d := &downloader{
-		server:     server,
-		tracker:    tracker,
-		store:      s,
-		parallel:   blastParallel,
-		verifyPubs: pubs,
-		chroms:     parseChromFilter(blastChroms),
-		quiet:      true,
+		server:      server,
+		tracker:     tracker,
+		store:       s,
+		parallel:    blastParallel,
+		verifyPubs:  pubs,
+		trustSource: verifyKeySource(blastVerifyKey),
+		chroms:      parseChromFilter(blastChroms),
+		quiet:       true,
 	}
 
 	// In auto or dedup mode, attempt to load all manifests first so we can search

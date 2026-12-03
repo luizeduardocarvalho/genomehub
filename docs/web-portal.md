@@ -23,6 +23,7 @@ uploads, so the portal needs no server of its own:
 | --- | --- | --- |
 | `registry.json` | `mirror` | One `httpapi.RegistryEntry` per genome: organism, accession, taxid, assembly level, lineage, sizes, `signed` |
 | `genomes/<assembly>/summary.json` | `mirror` | `httpapi.GenomeSummary`: the registry entry plus every sequence's name, length and segment count (no segment hashes) |
+| `client.json` | `mirror --min-client-version` | Oldest CLI release that works with the mirror, shown next to every download command (optional) |
 | `<tracker>/nodes` | tracker | Peers announcing to the tracker |
 | `<peer>/status` | node | A peer's uptime, throughput and per-genome coverage (HTTPS peers only; a secure page cannot fetch plain HTTP) |
 
@@ -30,8 +31,8 @@ A node serves the same documents at `/registry.json` and
 `/genomes/<assembly>/summary.json`, so a node can stand in for the mirror.
 
 The public `r2.dev` URL sends no CORS headers, so the browser reads catalog
-files through a same-origin Netlify proxy at `/r2/...`. Only `registry.json`
-and `summary.json` are proxied; segments never pass through Netlify. Once a
+files through a same-origin Netlify proxy at `/r2/...`. Only `registry.json`,
+`client.json` and `summary.json` are proxied; segments never pass through Netlify. Once a
 custom domain with CORS fronts the bucket ([custom-domain.md](custom-domain.md)),
 build with `VITE_DATA_BASE=https://<domain>` and drop the proxy rules.
 

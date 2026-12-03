@@ -1,6 +1,6 @@
 import { DATA_BASE, TRACKER } from './config';
 import { LINEAGE_RANKS } from './types';
-import type { GenomeSummary, Lineage, NodeStatus, NodeView, RegistryEntry, SequenceSummary } from './types';
+import type { ClientCompat, GenomeSummary, Lineage, NodeStatus, NodeView, RegistryEntry, SequenceSummary } from './types';
 
 export class HttpError extends Error {
   constructor(public readonly status: number, url: string) {
@@ -160,12 +160,30 @@ export function decodeStatus(v: unknown): NodeStatus | undefined {
   };
 }
 
+/** client.json → the minimum CLI version, or undefined when absent or malformed. */
+export function decodeClientCompat(v: unknown): ClientCompat | undefined {
+  const o = obj(v);
+  const min = str(o?.min_version)?.trim().replace(/^v/, '');
+  if (!min || !/^\d+\.\d+\.\d+$/.test(min)) return undefined;
+  const message = str(o?.message)?.trim();
+  return message ? { minVersion: min, message } : { minVersion: min };
+}
+
 // ── Endpoints ───────────────────────────────────────────────────────────
 
 export const registryUrl = () => `${DATA_BASE}/registry.json`;
 export const summaryUrl = (assembly: string) => `${DATA_BASE}/genomes/${encodeURIComponent(assembly)}/summary.json`;
 
 export const loadRegistry = async (signal?: AbortSignal) => decodeRegistry(await fetchJSON(registryUrl(), { signal }));
+/** The mirror's client requirement; any failure means "none published". */
+export async function loadClientCompat(signal?: AbortSignal): Promise<ClientCompat | undefined> {
+  try {
+    return decodeClientCompat(await fetchJSON(`${DATA_BASE}/client.json`, { signal }));
+  } catch {
+    return undefined;
+  }
+}
+
 export const loadNodes = async (signal?: AbortSignal) => decodeNodes(await fetchJSON(`${TRACKER}/nodes`, { signal }));
 
 /** Fetch a genome's summary; resolves undefined when the mirror has not published one yet. */
