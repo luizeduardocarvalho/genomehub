@@ -20,6 +20,12 @@
   force = true
 
 [[redirects]]
+  from = "/r2/client.json"
+  to = "https://pub-0d606518eb99438ea971b92f0721f593.r2.dev/client.json"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/r2/genomes/:assembly/summary.json"
   to = "https://pub-0d606518eb99438ea971b92f0721f593.r2.dev/genomes/:assembly/summary.json"
   status = 200

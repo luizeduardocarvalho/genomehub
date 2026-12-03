@@ -154,7 +154,7 @@ func TestVerifyKeyAcceptsSignedDeltaAndRejectsTamperedSig(t *testing.T) {
 	// Wrong public key must fail.
 	other, _ := sign.Generate()
 	dl.verifyPub = other.PublicHex()
-	if _, err := dl.fetchGenome("ALT"); err == nil || !strings.Contains(err.Error(), "does not match") {
+	if _, err := dl.fetchGenome("ALT"); err == nil || !strings.Contains(err.Error(), "does not trust") {
 		t.Fatalf("expected signature mismatch error, got err=%v", err)
 	}
 }

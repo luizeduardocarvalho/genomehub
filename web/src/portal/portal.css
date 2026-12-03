@@ -245,6 +245,8 @@ a.grow-row:hover .g-asm-name { color:var(--cyan); }
 .problems li::before { content:'✗ '; }
 .cmd-note { color:var(--dim); font-size:11px; line-height:1.7; margin:0; }
 .cmd-note.warn { color:var(--amber); }
+.cmd-note.requires { border-left:2px solid var(--cyan-line); padding-left:10px; }
+.cmd-note.requires strong { color:var(--text-strong); font-weight:500; }
 
 .install-hint { border-top:1px solid var(--line-soft); padding-top:14px; }
 .install-hint summary { color:var(--muted); font-size:11px; cursor:pointer; letter-spacing:.04em; }

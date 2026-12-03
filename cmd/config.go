@@ -17,9 +17,13 @@ import (
 // -ldflags (see Makefile and docs/custom-domain.md). Users can also override
 // any of them via CLI flags, GENOMEHUB_* env vars, or `genomehub config set`.
 var (
-	defaultTracker   = "https://genomehub.duckdns.org:9000"
-	defaultRegistry  = "https://pub-0d606518eb99438ea971b92f0721f593.r2.dev"
-	defaultVerifyKey = "f6208cf8aceecaab4bda26f254e714f646e22b5a3209070f08701f756df31d29"
+	defaultTracker  = "https://genomehub.duckdns.org:9000"
+	defaultRegistry = "https://pub-0d606518eb99438ea971b92f0721f593.r2.dev"
+	// The public mirror's origin key, then an offline backup key. Trusting the
+	// backup in every release means a lost origin key is recovered by signing
+	// with the backup, with no client update (docs/custom-domain.md).
+	defaultVerifyKey = "96ce13dea10cac4446b5ce45222186f76cda7254b45f0f400cf2eb233728764a," +
+		"65e6372c3568e6202a4b8e55a93ab46be3efbe97482a91276d2b442bb57bab70"
 )
 
 // cliConfig is the persisted user config (~/.genomehub/config.json). It supplies

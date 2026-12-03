@@ -68,3 +68,9 @@ export interface NodeStatus {
   bytes_per_sec: number;
   seeding: { assembly: string; organism?: string; have: number; total: number }[] | null;
 }
+
+/** Mirrors the mirror's client.json (cmd.ClientCompat): the oldest CLI release that works. */
+export interface ClientCompat {
+  minVersion: string;
+  message?: string;
+}

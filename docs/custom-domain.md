@@ -74,11 +74,28 @@ Verify the baked-in defaults:
 ./genomehub config defaults
 ```
 
-## 4. Zero-Downtime Key Rotation
+## 4. Key Rotation
 
-When rotating signing keys during a domain or institutional handover:
+Clients verify manifests against the key(s) built into their release (or set
+with `--verify-key` / `genomehub config set verify-key`). Planned rotation
+without breaking anyone:
 
-1. Generate the new keypair (`genomehub keygen --out next.key`).
-2. Publish a multi-line trust bundle containing both the old and new public keys (one 64-hex key per line, `#` comments allowed) and point clients' `verify-key` to it.
-3. Re-mirror with `--sign-key next.key` (`genomehub mirror --catalog ./catalog --out ./static --sign-key next.key`).
-4. Once all clients trust the new key, remove the retired key from the trust bundle.
+1. Generate the new keypair (`genomehub keygen --out next`).
+2. Ship a release whose built-in `defaultVerifyKey` (`cmd/config.go`) lists both
+   keys, comma-separated, and give users time to update. Self-hosted clients can
+   instead point `verify-key` at a trust bundle (one 64-hex key per line, `#`
+   comments allowed).
+3. Re-mirror with the new key and tell outdated clients what they need:
+   `genomehub mirror --catalog ./catalog --out ./meta --metadata-only --sign-key next.key --min-client-version X.Y.Z --client-notice "The signing key was rotated; older releases cannot verify downloads."`
+   Clients from v0.6.1 on read `client.json` before every download, warn when
+   they are older, and repeat the reason if verification then fails. The portal
+   shows the same requirement next to every download command.
+4. Once clients trust the new key, drop the retired key from the next release.
+
+**Lost origin key.** Every release since v0.6.1 also trusts an offline backup
+key (the second entry of `defaultVerifyKey`). Re-sign the catalog with the
+backup (`mirror --metadata-only --sign-key backup.key`) and upload: clients keep
+working with no update. Then generate a new backup, ship it in the next release,
+and keep it offline. Only if both keys are lost does the catalog need a
+release-gated rotation: release with the new key, re-sign, and publish
+`client.json` with that release as the minimum.

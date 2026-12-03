@@ -10,6 +10,8 @@ export interface Mocks {
   registryStatus?: number;
   /** Tracker /nodes payload; a number makes it fail with that status. */
   nodes?: unknown;
+  /** The mirror's client.json; absent means 404 (no requirement published). */
+  clientCompat?: unknown;
 }
 
 /** Serve the catalog and tracker from fixtures instead of the network. */
@@ -26,6 +28,11 @@ export async function mockNetwork(page: Page, mocks: Mocks = {}) {
       ? route.fulfill({ contentType: 'application/json', body: readFileSync(file) })
       : route.fulfill({ status: 404, body: 'not found' });
   });
+  await page.route('**/r2/client.json', route =>
+    mocks.clientCompat === undefined
+      ? route.fulfill({ status: 404, body: 'not found' })
+      : route.fulfill({ contentType: 'application/json', body: JSON.stringify(mocks.clientCompat) }),
+  );
   await page.route('**/nodes', route =>
     typeof mocks.nodes === 'number'
       ? route.fulfill({ status: mocks.nodes, body: 'down' })

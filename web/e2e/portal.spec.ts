@@ -149,6 +149,18 @@ test.describe('genome page', () => {
     await expect(cmd).toHaveText('$ genomehub download ASM1142v1 --region NC_066257.1:1-1,000 --output ASM1142v1.subset.fa.gz');
   });
 
+  test('names the minimum CLI version when the mirror publishes one', async ({ page }) => {
+    await page.goto('/genomes/ASM1142v1');
+    await expect(page.getByRole('button', { name: /copy/i }).first()).toBeVisible();
+    await expect(page.getByTestId('cli-requirement')).toHaveCount(0);
+
+    await mockNetwork(page, { clientCompat: { min_version: '0.6.1', message: 'The signing key was rotated; older releases cannot verify downloads.' } });
+    await page.reload();
+    const req = page.getByTestId('cli-requirement');
+    await expect(req).toContainText('Needs genomehub v0.6.1 or newer. The signing key was rotated; older releases cannot verify downloads.');
+    await expect(req).toContainText('genomehub update');
+  });
+
   test('sequence table filters', async ({ page }) => {
     await page.goto('/genomes/ASM1142v1');
     await expect(page.locator('.seqs tbody tr')).toHaveCount(8);

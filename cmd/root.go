@@ -98,6 +98,7 @@ var rootCmd = &cobra.Command{
 		// reprinting the whole usage text would bury the actual message.
 		cmd.SilenceUsage = true
 		cmdStart = time.Now()
+		startReleaseCheck(cmd.Name())
 		useJSON := logJSON || os.Getenv("GENOMEHUB_LOG_JSON") == "1" || strings.EqualFold(os.Getenv("GENOMEHUB_LOG_JSON"), "true")
 		if _, err := logging.Configure(os.Stderr, useJSON, logLevel); err != nil {
 			fmt.Fprintf(os.Stderr, "warning: %v (using info)\n", err)
@@ -137,7 +138,17 @@ var rootCmd = &cobra.Command{
 }
 
 func Execute() {
-	if err := rootCmd.Execute(); err != nil {
+	c, err := rootCmd.ExecuteC()
+	switch {
+	case outdatedFor != nil:
+		// The mirror already said this binary is too old; one message is enough.
+		if err != nil && !strings.Contains(err.Error(), upgradeCommand()) {
+			printCompatFailureHint()
+		}
+	case c != nil:
+		printReleaseNotice(c.Name())
+	}
+	if err != nil {
 		os.Exit(1)
 	}
 }

@@ -78,6 +78,7 @@ func fetchRegistry(baseURL string) ([]httpapi.RegistryEntry, error) {
 
 func runSearch(_ *cobra.Command, args []string) error {
 	server, _, _ := resolveNetwork(searchServer, "", "", true)
+	checkServerCompat(server)
 	entries, err := fetchRegistry(server)
 	if err != nil {
 		return fmt.Errorf("fetch registry from %s: %w", server, err)

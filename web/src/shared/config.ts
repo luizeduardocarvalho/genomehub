@@ -9,7 +9,7 @@ export const TRACKER = (import.meta.env.VITE_TRACKER ?? 'https://genomehub.duckd
 
 /** The public mirror and its signing key: the CLI's built-in defaults (cmd/config.go). */
 export const PUBLIC_MIRROR = 'https://pub-0d606518eb99438ea971b92f0721f593.r2.dev';
-export const ORIGIN_KEY = 'f6208cf8aceecaab4bda26f254e714f646e22b5a3209070f08701f756df31d29';
+export const ORIGIN_KEY = '96ce13dea10cac4446b5ce45222186f76cda7254b45f0f400cf2eb233728764a';
 
 export const REPO_URL = 'https://github.com/luizeduardocarvalho/genomehub';
 export const INSTALL_CMD = 'curl -fsSL https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/install.sh | sh';

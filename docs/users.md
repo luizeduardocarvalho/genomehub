@@ -9,8 +9,10 @@ no origin process); the tracker coordinates the optional peer swarm:
 
 - mirror (read backbone): `https://pub-0d606518eb99438ea971b92f0721f593.r2.dev`
 - tracker: `https://genomehub.duckdns.org:9000`
-- verify key (origin's signing public key):
-  `f6208cf8aceecaab4bda26f254e714f646e22b5a3209070f08701f756df31d29`
+- verify keys (origin's signing public key, then its offline backup; built
+  into the CLI, so you never pass them by hand):
+  `96ce13dea10cac4446b5ce45222186f76cda7254b45f0f400cf2eb233728764a`
+  `65e6372c3568e6202a4b8e55a93ab46be3efbe97482a91276d2b442bb57bab70`
 
 > Replace these with your own mirror/tracker values if you run a different network.
 
@@ -98,7 +100,7 @@ genomehub download \
   --server https://pub-0d606518eb99438ea971b92f0721f593.r2.dev \
   --tracker https://genomehub.duckdns.org:9000 \
   --assembly Phypa_V3 --output ppatens.fa \
-  --verify-key f6208cf8aceecaab4bda26f254e714f646e22b5a3209070f08701f756df31d29
+  --verify-key 96ce13dea10cac4446b5ce45222186f76cda7254b45f0f400cf2eb233728764a,65e6372c3568e6202a4b8e55a93ab46be3efbe97482a91276d2b442bb57bab70
 ```
 
 What happens: peers are tried first (the mirror as fallback), only segments you
@@ -145,12 +147,46 @@ transport (see [ADR 0004](adr/0004-p2p-transport-libp2p.md)) — future work.
 
 ---
 
+## Staying up to date
+
+genomehub tells you when to update, so you don't have to watch releases:
+
+- **Before a download**, it reads the mirror's `client.json`. If the mirror
+  needs a newer release (for example after the origin's signing key was
+  rotated), you get a warning naming the version you need before anything is
+  fetched. If the download then fails, it repeats why.
+- **About once a day**, it checks GitHub for a newer release and prints a
+  one-line notice after the command finishes. This only happens in an
+  interactive terminal, never in scripts, pipes or CI (`CI` set), and never for
+  long-running `serve`/`node`/`tracker`. Turn it off with
+  `GENOMEHUB_NO_UPDATE_CHECK=1`.
+
+Both checks are best effort: offline or blocked, they stay silent and never
+slow down or fail a command. To update, use the command the notice prints:
+
+| Installed with | Update with |
+| --- | --- |
+| install script / release archive | `genomehub update` |
+| Homebrew | `brew upgrade genomehub` |
+| conda (Bioconda) | `conda update -c conda-forge -c bioconda genomehub` |
+
+`genomehub update` refuses to overwrite a Homebrew or conda install, since that
+would leave the package manager out of sync.
+
+---
+
 ## Troubleshooting
 
 - **`tls: ... timeout` / connection hangs** — the tracker runs on a small VM that
   can stall under load; downloads still work from the mirror (`--server`), so
   retry, or drop `--tracker` to read straight from the mirror.
-- **`signature does not match`** — wrong `--verify-key`, or you're pointed at the
-  wrong mirror. Use the origin's published public key (above).
+- **`signature does not match`** or **`is not signed`** — usually an outdated
+  genomehub after the origin rotated its signing key: run `genomehub version`
+  and update (see above). Otherwise you passed the wrong `--verify-key` or are
+  pointed at the wrong mirror; use the origin's published public key (above).
+  The error names the key it trusted, where that came from, and the key the
+  mirror advertises. Releases before v0.6.1 do not know the current key; if you
+  cannot update yet, pass
+  `--verify-key 96ce13dea10cac4446b5ce45222186f76cda7254b45f0f400cf2eb233728764a,65e6372c3568e6202a4b8e55a93ab46be3efbe97482a91276d2b442bb57bab70`.
 - **Windows TUI looks garbled** — use Windows Terminal / PowerShell 7, not legacy
   `cmd.exe`.
