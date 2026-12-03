@@ -14,6 +14,7 @@ import (
 	"github.com/dustin/go-humanize"
 	"github.com/luizeduardocarvalho/genomehub/internal/httpapi"
 	"github.com/luizeduardocarvalho/genomehub/internal/tracker"
+	"github.com/luizeduardocarvalho/genomehub/internal/vault"
 	"github.com/spf13/cobra"
 )
 
@@ -127,12 +128,18 @@ type coverageMsg struct {
 	total    int
 	err      error
 }
+type vaultStatusMsg struct {
+	summary string
+}
 
 // ── model ────────────────────────────────────────────────────────────────────
 
 type dashModel struct {
 	base, tracker, id string
 	outDir            string
+	vaultServer       string
+	vaultIdentity     string
+	vaultSummary      string
 	interval          time.Duration
 	width, height     int
 
@@ -166,11 +173,35 @@ func newDashModel(base, trk, id string, interval time.Duration) dashModel {
 	ti.Placeholder = "filter genomes…"
 	ti.Prompt = "/"
 	ti.CharLimit = 64
-	return dashModel{base: base, tracker: trk, id: id, outDir: dashOutDir, interval: interval, search: ti}
+	return dashModel{
+		base:          base,
+		tracker:       trk,
+		id:            id,
+		outDir:        dashOutDir,
+		vaultServer:   strings.TrimRight(dashVaultServer, "/"),
+		vaultIdentity: dashVaultIdentity,
+		interval:      interval,
+		search:        ti,
+	}
 }
 
 func (m dashModel) Init() tea.Cmd {
-	return tea.Batch(m.fetchStatus(), m.fetchNodes(), m.fetchDiscover(), tick(m.interval))
+	return tea.Batch(m.fetchStatus(), m.fetchNodes(), m.fetchDiscover(), m.fetchVaultStatus(), tick(m.interval))
+}
+
+func (m dashModel) fetchVaultStatus() tea.Cmd {
+	vsrv := m.vaultServer
+	vid := m.vaultIdentity
+	if vsrv == "" {
+		return nil
+	}
+	return func() tea.Msg {
+		var id *vault.Identity
+		if strings.TrimSpace(vid) != "" {
+			id, _ = vault.LoadIdentity(vid)
+		}
+		return vaultStatusMsg{summary: formatVaultDashSummary(vsrv, id)}
+	}
 }
 
 func tick(d time.Duration) tea.Cmd {
@@ -214,7 +245,11 @@ func (m dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tickMsg:
-		return m, tea.Batch(m.fetchStatus(), m.fetchNodes(), m.fetchDiscover(), tick(m.interval))
+		return m, tea.Batch(m.fetchStatus(), m.fetchNodes(), m.fetchDiscover(), m.fetchVaultStatus(), tick(m.interval))
+
+	case vaultStatusMsg:
+		m.vaultSummary = msg.summary
+		return m, nil
 
 	case statusMsg:
 		m.st, m.stErr, m.lastAt = msg.st, msg.err, time.Now()
@@ -604,6 +639,9 @@ func (m dashModel) viewOverview() string {
 			stAmber.Render(fmt.Sprintf("%d", s.partial)),
 			stDim.Render(fmt.Sprintf("%d", s.delta)),
 			len(m.st.Seeding))},
+	}
+	if m.vaultSummary != "" {
+		rows = append(rows, [2]string{"VAULT", stAmber.Render(m.vaultSummary)})
 	}
 	var b strings.Builder
 	for _, r := range rows {

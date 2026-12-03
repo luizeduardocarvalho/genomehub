@@ -66,12 +66,12 @@ and manual browser downloads:
 | --- | --- | --- |
 | **Section 1** | `#53` `--region`/`--bed`, `#54` `--output -` stdout streaming, `#55` paired GFF3/GTF annotations | ✅ Merged on `main` |
 | **ADR 0005** | `#56` `docs/adr/0005-labs-and-vaults.md` (including FASTA + raw FASTQ/blob vaults) | ✅ Merged on `main` |
-| **PR A** | CLI command groups (`z_groups.go`), `README.md` pitch refresh, `docs/ROADMAP.md` | 🔄 In progress |
-| **PR B** | `genomehub viz` Naive vs. GenomeHub + BLAST laptop disk comparison (`--markdown`, `--svg`, `--json`) | ⏳ Next |
-| **PR C** | `genomehub stream` (bounded `--cache-max`) and `genomehub blast` (`dedup` + `stream` modes) | ⏳ Next |
-| **PR D** | `internal/vault` core crypto (identity, X25519 wrap, 4 KB pad, keyed convergent AES-256-GCM, `vault.json` roster, `SealPackage`, `embargo_until`) | ⏳ Planned |
-| **PR E** | `cmd/vault*.go` CLI (`init`, `add-member`, `remove-member`, `rotate`, `import`, `download`, `seal`, `unseal`, `publish`, `list`) | ⏳ Planned |
-| **PR F** | `genomehub vault serve` (Ed25519 member auth) & opaque `🔒` display in `dash` | ⏳ Planned |
+| **PR A** | `#57` CLI command groups (`z_groups.go`), `README.md` pitch refresh, `docs/ROADMAP.md` | ✅ Merged on `main` |
+| **PR B** | `#58` `genomehub viz` Naive vs. GenomeHub + BLAST laptop disk comparison (`--markdown`, `--svg`, `--json`) | ✅ Merged on `main` |
+| **PR C** | `#59` `genomehub stream` (bounded `--cache-max`) and `genomehub blast` (`dedup` + `stream` modes) | ✅ Merged on `main` |
+| **PR D** | `#60` `internal/vault` core crypto (identity, X25519 wrap, 4 KB pad, keyed convergent AES-256-GCM, `vault.json` roster, `SealPackage`, `embargo_until`) | ✅ Merged on `main` |
+| **PR E** | `#61` `cmd/vault.go` CLI (`keygen`, `init`, `add-member`, `remove-member`, `import`, `extract`, `seal`, `unseal`, `publish`, `list`) | ✅ Open (ready to merge) |
+| **PR F** | `genomehub vault serve` (Ed25519 member auth), `genomehub vault pull` (streaming decrypt), and `🔒 opaque` / unlocked `dash` integration | ✅ Open (ready to merge) |
 
 ## Backlog Tracked in GitHub Issues
 
