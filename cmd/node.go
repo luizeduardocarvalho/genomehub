@@ -35,9 +35,10 @@ var (
 	nodeRate         float64
 	nodeCacheMax     string
 	nodeIdentity     string
-	nodeMaxBandwidth string
-	nodeMaxCPU       string
-	nodeSchedule     string
+	nodeMaxBandwidth   string
+	nodeMaxCPU         string
+	nodeSchedule       string
+	nodeBloomThreshold int
 )
 
 var nodeCmd = &cobra.Command{
@@ -71,6 +72,7 @@ func init() {
 	nodeCmd.Flags().StringVar(&nodeMaxBandwidth, "max-bandwidth", "", "aggregate upload bandwidth cap, e.g. 10MB/s (empty = unlimited)")
 	nodeCmd.Flags().StringVar(&nodeMaxCPU, "max-cpu", "", "CPU cap as percent or core count, e.g. 50% or 2 (empty = unlimited)")
 	nodeCmd.Flags().StringVar(&nodeSchedule, "schedule", "", "active local-time window, e.g. \"22:00-06:00\" or \"weekdays 22:00-06:00\" (empty = always)")
+	nodeCmd.Flags().IntVar(&nodeBloomThreshold, "bloom-threshold", 5000, "switch to compact 1% FP Bloom filter announces above this many segments (0 = always send exact hash list)")
 	nodeCmd.MarkFlagRequired("tracker")
 	rootCmd.AddCommand(nodeCmd)
 }
@@ -169,8 +171,7 @@ func runNode(_ *cobra.Command, _ []string) error {
 			fmt.Fprintf(os.Stderr, "list hashes: %v\n", err)
 			return
 		}
-		body := announceBody{NodeID: id, Address: advertise, Kind: "node", Hashes: hashes}
-		signBody("announce", &body, idSigner)
+		body := buildAnnounceBody(id, advertise, "node", hashes, nodeBloomThreshold, idSigner)
 		if err := trackerPost(tracker, "/announce", body); err != nil {
 			fmt.Fprintf(os.Stderr, "announce failed: %v\n", err)
 			return
@@ -178,7 +179,11 @@ func runNode(_ *cobra.Command, _ []string) error {
 		announced = true
 		// log only when the held count changes, so re-announces are quiet
 		if len(hashes) != prevHeld {
-			fmt.Fprintf(os.Stderr, "announced %d held segments\n", len(hashes))
+			if body.Bloom != nil {
+				fmt.Fprintf(os.Stderr, "announced %d held segments (bloom filter, %d bytes)\n", len(hashes), len(body.Bloom.Bits))
+			} else {
+				fmt.Fprintf(os.Stderr, "announced %d held segments\n", len(hashes))
+			}
 			prevHeld = len(hashes)
 		}
 	}
@@ -270,12 +275,35 @@ func runNode(_ *cobra.Command, _ []string) error {
 }
 
 type announceBody struct {
-	NodeID    string   `json:"node_id"`
-	Address   string   `json:"address"`
-	Kind      string   `json:"kind,omitempty"`
-	Hashes    []string `json:"hashes,omitempty"`
-	Timestamp int64    `json:"ts,omitempty"`
-	Signature string   `json:"sig,omitempty"`
+	NodeID    string                   `json:"node_id"`
+	Address   string                   `json:"address"`
+	Kind      string                   `json:"kind,omitempty"`
+	Hashes    []string                 `json:"hashes,omitempty"`
+	Bloom     *trackerpkg.BloomPayload `json:"bloom,omitempty"`
+	Timestamp int64                    `json:"ts,omitempty"`
+	Signature string                   `json:"sig,omitempty"`
+}
+
+// buildAnnounceBody builds an announce payload, switching to a compact 1% FP
+// Bloom filter when bloomThreshold > 0 and len(hashes) > bloomThreshold.
+func buildAnnounceBody(nodeID, advertise, kind string, hashes []string, bloomThreshold int, sg *sign.Signer) announceBody {
+	body := announceBody{
+		NodeID:  nodeID,
+		Address: advertise,
+		Kind:    kind,
+	}
+	if bloomThreshold > 0 && len(hashes) > bloomThreshold {
+		bf := trackerpkg.NewBloom(len(hashes), 0.01)
+		for _, h := range hashes {
+			bf.Add(h)
+		}
+		payload := bf.Encode()
+		body.Bloom = &payload
+	} else {
+		body.Hashes = hashes
+	}
+	signBody("announce", &body, sg)
+	return body
 }
 
 // signBody fills the timestamp and ed25519 signature over the tracker's
@@ -286,7 +314,7 @@ func signBody(op string, b *announceBody, sg *sign.Signer) {
 		return
 	}
 	b.Timestamp = time.Now().Unix()
-	msg := trackerpkg.CanonicalMessage(op, b.NodeID, b.Address, b.Timestamp, trackerpkg.HashesDigest(b.Hashes))
+	msg := trackerpkg.CanonicalMessage(op, b.NodeID, b.Address, b.Timestamp, trackerpkg.AnnounceDigest(b.Hashes, b.Bloom))
 	b.Signature = hex.EncodeToString(sg.Sign(msg))
 }
 
