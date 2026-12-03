@@ -2,8 +2,11 @@ package cmd
 
 import (
 	"fmt"
+	"math"
+	"os"
 	"strings"
 
+	"github.com/dustin/go-humanize"
 	"github.com/luizeduardocarvalho/genomehub/internal/index"
 	"github.com/luizeduardocarvalho/genomehub/internal/manifest"
 	"github.com/spf13/cobra"
@@ -44,11 +47,72 @@ func init() {
 }
 
 func runViz(_ *cobra.Command, args []string) error {
+	var cacheCap int64
+	if strings.TrimSpace(vizCacheMax) != "" && strings.TrimSpace(vizCacheMax) != "0" {
+		b, err := humanize.ParseBytes(strings.TrimSpace(vizCacheMax))
+		if err != nil || b > math.MaxInt64 {
+			return fmt.Errorf("invalid --cache-max %q: %v", vizCacheMax, err)
+		}
+		cacheCap = int64(b)
+	}
+
+	// Machine-readable / export modes can run directly from manifest files
+	// without needing an open BadgerDB index.
+	if len(args) > 0 && (vizMarkdown || vizJSON || vizSVG != "") {
+		rep, err := buildVizReportFromManifests(args, cacheCap)
+		if err != nil {
+			return err
+		}
+		if vizSVG != "" {
+			if err := writeVizSVGFile(vizSVG, rep); err != nil {
+				return fmt.Errorf("write svg: %w", err)
+			}
+			fmt.Fprintf(os.Stderr, "wrote %s\n", vizSVG)
+		}
+		if vizJSON {
+			return writeVizJSON(os.Stdout, rep)
+		}
+		if vizMarkdown {
+			writeVizMarkdown(os.Stdout, rep)
+			return nil
+		}
+	}
+
 	idx, err := index.Open(indexDir())
 	if err != nil {
 		return fmt.Errorf("open index: %w", err)
 	}
 	defer idx.Close()
+
+	// ── 3-tier summary from index ─────────────────────────────
+	stats, err := idx.Summary()
+	if err != nil {
+		return fmt.Errorf("index summary: %w", err)
+	}
+
+	var rep vizReport
+	if len(args) > 0 {
+		rep, err = buildVizReportFromManifests(args, cacheCap)
+		if err != nil {
+			return err
+		}
+	} else {
+		rep = buildVizReportFromIndex(stats, cacheCap)
+	}
+
+	if vizSVG != "" {
+		if err := writeVizSVGFile(vizSVG, rep); err != nil {
+			return fmt.Errorf("write svg: %w", err)
+		}
+		fmt.Fprintf(os.Stderr, "wrote %s\n", vizSVG)
+	}
+	if vizJSON {
+		return writeVizJSON(os.Stdout, rep)
+	}
+	if vizMarkdown {
+		writeVizMarkdown(os.Stdout, rep)
+		return nil
+	}
 
 	// ── Bar chart (only when manifests are provided) ──────────
 	if len(args) > 0 {
@@ -57,12 +121,8 @@ func runViz(_ *cobra.Command, args []string) error {
 		}
 	}
 
-	// ── 3-tier summary from index ─────────────────────────────
-	stats, err := idx.Summary()
-	if err != nil {
-		return fmt.Errorf("index summary: %w", err)
-	}
 	printSummary(stats)
+	printBLASTComparison(os.Stdout, rep)
 
 	// ── Verbose segment table ─────────────────────────────────
 	if vizVerbose && len(args) > 0 {
@@ -273,6 +333,8 @@ func pad(s string, width int) string {
 
 func fmtBytes(b int64) string {
 	switch {
+	case b >= 1<<30:
+		return fmt.Sprintf("%.1f GB", float64(b)/float64(1<<30))
 	case b >= 1<<20:
 		return fmt.Sprintf("%.1f MB", float64(b)/float64(1<<20))
 	case b >= 1<<10:
