@@ -1,0 +1,21 @@
+# GenomeHub Snakemake starter configuration.
+# Point `store` at a shared scratch/cluster directory so every Snakemake run
+# deduplicates shared segments across assemblies and never re-downloads them.
+
+store: ""          # e.g. /scratch/shared/genomehub/segments (empty = ~/.genomehub/segments)
+server: ""         # empty = default public GenomeHub mirror or `genomehub config`
+tracker: ""        # empty = default tracker ('none' to disable P2P)
+verify_key: ""     # empty = default pinned Ed25519 key
+
+assemblies:
+  - TAIR10
+
+chroms: ""         # optional comma-separated subset, e.g. "chr1,chr2"
+with_annotation: false
+
+# Optional exact-interval extractions (only overlapping segments are fetched):
+regions: {}
+# Example:
+# regions:
+#   TAIR10:
+#     flc_locus: "chr5:3173382-3179448"

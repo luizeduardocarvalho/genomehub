@@ -1,0 +1,73 @@
+# Reusable Snakemake rules for fetching cryptographically verified,
+# content-addressed genomes and genomic intervals with GenomeHub.
+#
+# Run:
+#   snakemake -s integrations/snakemake/Snakefile \
+#     --configfile integrations/snakemake/config.yaml --cores 4
+
+configfile: "integrations/snakemake/config.yaml"
+
+STORE = config.get("store", "")
+SERVER = config.get("server", "")
+TRACKER = config.get("tracker", "")
+VERIFY_KEY = config.get("verify_key", "")
+ASSEMBLIES = config.get("assemblies", ["TAIR10"])
+CHROMS = config.get("chroms", "")
+WITH_ANNOTATION = config.get("with_annotation", False)
+REGIONS = config.get("regions", {})
+
+
+def _common_flags():
+    flags = []
+    if STORE:
+        flags.append(f"--store '{STORE}'")
+    if SERVER:
+        flags.append(f"--server '{SERVER}'")
+    if TRACKER:
+        flags.append(f"--tracker '{TRACKER}'")
+    if VERIFY_KEY:
+        flags.append(f"--verify-key '{VERIFY_KEY}'")
+    return " ".join(flags)
+
+
+rule all:
+    input:
+        expand("genomes/{assembly}.fa", assembly=ASSEMBLIES),
+        expand("genomes/{assembly}.fa.fai", assembly=ASSEMBLIES),
+        [f"regions/{asm}_{name}.fa" for asm, rmap in REGIONS.items() for name in rmap],
+
+
+rule genomehub_download:
+    output:
+        fasta="genomes/{assembly}.fa",
+        fai="genomes/{assembly}.fa.fai",
+    params:
+        common=_common_flags(),
+        chrom_flag=f"--chrom '{CHROMS}'" if CHROMS else "",
+        ann_flag="--with-annotation" if WITH_ANNOTATION else "",
+    shell:
+        """
+        mkdir -p genomes
+        genomehub download '{wildcards.assembly}' \
+            --output '{output.fasta}' \
+            --fai \
+            {params.common} \
+            {params.chrom_flag} \
+            {params.ann_flag}
+        """
+
+
+rule genomehub_region:
+    output:
+        fasta="regions/{assembly}_{region_name}.fa",
+    params:
+        common=_common_flags(),
+        interval=lambda wc: REGIONS[wc.assembly][wc.region_name],
+    shell:
+        """
+        mkdir -p regions
+        genomehub download '{wildcards.assembly}' \
+            --region '{params.interval}' \
+            --output '{output.fasta}' \
+            {params.common}
+        """
