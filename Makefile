@@ -15,6 +15,16 @@ LDFLAGS     := -s -w \
 	-X $(PKG).commit=$(COMMIT) \
 	-X $(PKG).date=$(DATE)
 
+ifneq ($(strip $(DEFAULT_REGISTRY)),)
+LDFLAGS += -X $(PKG).defaultRegistry=$(DEFAULT_REGISTRY)
+endif
+ifneq ($(strip $(DEFAULT_TRACKER)),)
+LDFLAGS += -X $(PKG).defaultTracker=$(DEFAULT_TRACKER)
+endif
+ifneq ($(strip $(DEFAULT_VERIFY_KEY)),)
+LDFLAGS += -X $(PKG).defaultVerifyKey=$(DEFAULT_VERIFY_KEY)
+endif
+
 .PHONY: all build install uninstall test vet fmt clean release-snapshot version
 
 all: build

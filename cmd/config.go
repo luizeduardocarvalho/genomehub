@@ -12,9 +12,11 @@ import (
 )
 
 // Reference network defaults so `genomehub download <assembly>`, `search`, and
-// `seed` work out of the box with no flags. Users can override any of them via
-// CLI flags, GENOMEHUB_* env vars, or `genomehub config set`.
-const (
+// `seed` work out of the box with no flags. These are vars (not consts) so
+// institutional or custom-domain builds can override them at compile time via
+// -ldflags (see Makefile and docs/custom-domain.md). Users can also override
+// any of them via CLI flags, GENOMEHUB_* env vars, or `genomehub config set`.
+var (
 	defaultTracker   = "https://genomehub.duckdns.org:9000"
 	defaultRegistry  = "https://pub-0d606518eb99438ea971b92f0721f593.r2.dev"
 	defaultVerifyKey = "f6208cf8aceecaab4bda26f254e714f646e22b5a3209070f08701f756df31d29"
@@ -30,6 +32,9 @@ type cliConfig struct {
 }
 
 func configPath() string {
+	if p := strings.TrimSpace(os.Getenv("GENOMEHUB_CONFIG")); p != "" {
+		return p
+	}
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
 		return ""
@@ -80,9 +85,10 @@ func saveCLIConfig(c cliConfig) error {
 func resolveNetwork(flagServer, flagTracker, flagVerifyKey string, noVerify bool) (server, tracker, verifyKey string) {
 	cfg := loadCLIConfig()
 
-	server = firstNonEmpty(flagServer, os.Getenv("GENOMEHUB_SERVER"), cfg.Server, defaultRegistry)
+	normDefaultReg := strings.TrimRight(strings.TrimSpace(defaultRegistry), "/")
+	server = firstNonEmpty(flagServer, os.Getenv("GENOMEHUB_SERVER"), cfg.Server, normDefaultReg)
 	server = strings.TrimRight(strings.TrimSpace(server), "/")
-	usingDefault := server == defaultRegistry
+	usingDefault := server == normDefaultReg
 
 	defaultTr := ""
 	defaultVK := ""
