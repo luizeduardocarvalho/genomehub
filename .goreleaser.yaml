@@ -42,6 +42,7 @@ archives:
     files:
       - README.md
       - LICENSE
+      - NOTICE
 
 checksum:
   name_template: checksums.txt

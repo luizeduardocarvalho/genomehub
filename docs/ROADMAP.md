@@ -52,12 +52,11 @@ and manual browser downloads:
   (`crypto/ecdh` X25519, hardware-accelerated `AES-256-GCM`, `crypto/ed25519`)
   plus existing `github.com/zeebo/blake3` (`BLAKE3_Keyed`) with 4 KB padding.
 
-## Open Decisions to Revisit
+## Decisions & Status
 
-- **Core CLI license**: Currently `PolyForm Noncommercial 1.0.0` (`LICENSE`).
-  Because commercial sequencing vendors (`vault seal`), hospitals, and Bioconda
-  prefer OSI-approved licenses, consider whether to relicense the core CLI &
-  protocol under **Apache-2.0** or **MIT** before broad lab/vendor rollout.
+- **Core CLI license**: Relicensed to **Apache-2.0** (`LICENSE` + `NOTICE`) for
+  unrestricted academic, hospital, commercial sequencing vendor (`vault seal`),
+  and Bioconda adoption.
 - **Web Portal v2**: Explicitly on hold (tracked in GitHub issue #52).
 
 ## Active Build Plan (Post-`v0.3.0`)
