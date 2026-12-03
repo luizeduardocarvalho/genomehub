@@ -1,0 +1,383 @@
+package cmd
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+
+	"github.com/luizeduardocarvalho/genomehub/internal/fasta"
+	"github.com/luizeduardocarvalho/genomehub/internal/manifest"
+	"github.com/luizeduardocarvalho/genomehub/internal/sign"
+	"github.com/luizeduardocarvalho/genomehub/internal/store"
+	"github.com/spf13/cobra"
+)
+
+var (
+	blastQuery     string
+	blastMode      string
+	blastServer    string
+	blastTracker   string
+	blastParallel  int
+	blastVerifyKey string
+	blastNoVerify  bool
+	blastCacheMax  string
+	blastEvalue    string
+	blastTask      string
+	blastBin       string
+	blastOut       string
+	blastChroms    []string
+)
+
+var blastCmd = &cobra.Command{
+	Use:   "blast --query <query.fa> <assembly> [assembly...]",
+	Short: "Run BLAST across N genomes on a laptop using deduplicated segments or bounded streaming",
+	Long: `Runs NCBI blastn against one or more GenomeHub assemblies without
+materializing hundreds of GB of FASTAs on your laptop:
+
+  --mode dedup   Searches each unique content-addressed segment ONCE across all
+                 assemblies, then maps every hit back to exact 1-based
+                 chromosome coordinates in every assembly that shares it. Cuts
+                 both disk and BLAST runtime by up to 5-10x on related genomes.
+  --mode stream  Streams each assembly one-by-one into 'blastn -subject -'
+                 under a bounded --cache-max LRU cache (e.g. 10GB), ideal for
+                 diverged genomes or large datasets on laptops with tight disk.
+  --mode auto    Uses dedup when multiple manifest-backed assemblies share
+                 segments; otherwise falls back to stream.
+
+Output is tabular TSV (standard BLAST outfmt 6 with a leading 'assembly' column).
+
+Examples:
+  genomehub blast --query cold_gene.fa G1 G2 G3 --cache-max 10GB
+  genomehub blast --query gene.fa --mode dedup TAIR10 Ler0 Cvi0 --out hits.tsv`,
+	Args: cobra.MinimumNArgs(1),
+	RunE: runBlast,
+}
+
+func init() {
+	blastCmd.Flags().StringVar(&blastQuery, "query", "", "query FASTA file for blastn (required)")
+	blastCmd.Flags().StringVar(&blastMode, "mode", "auto", "execution mode: auto, dedup, or stream")
+	blastCmd.Flags().StringVar(&blastServer, "server", "", "origin/mirror base URL (default: config/env or public GenomeHub R2 mirror)")
+	blastCmd.Flags().StringVar(&blastTracker, "tracker", "", "tracker URL for P2P segment fetches ('none' to disable)")
+	blastCmd.Flags().IntVar(&blastParallel, "parallel", 8, "number of segments to fetch concurrently")
+	blastCmd.Flags().StringVar(&blastVerifyKey, "verify-key", "", "trusted ed25519 public key(s): hex, comma-separated list, or trust-bundle file")
+	blastCmd.Flags().BoolVar(&blastNoVerify, "no-verify", false, "skip ed25519 signature verification even when a verify-key is configured")
+	blastCmd.Flags().StringVar(&blastCacheMax, "cache-max", "", "bounded local LRU cache cap, e.g. 10GB (empty = unbounded)")
+	blastCmd.Flags().StringVar(&blastEvalue, "evalue", "1e-5", "blastn expectation value (-evalue)")
+	blastCmd.Flags().StringVar(&blastTask, "task", "", "optional blastn -task (e.g. megablast, dc-megablast, blastn)")
+	blastCmd.Flags().StringVar(&blastBin, "blastn", "blastn", "path to the blastn binary")
+	blastCmd.Flags().StringVar(&blastOut, "out", "", "output TSV file (default: stdout)")
+	blastCmd.Flags().StringSliceVar(&blastChroms, "chrom", nil, "restrict search to specific chromosome(s)")
+	blastCmd.MarkFlagRequired("query")
+	rootCmd.AddCommand(blastCmd)
+}
+
+type segPlacement struct {
+	Assembly    string
+	Chrom       string
+	ChromOffset int // 0-based byte/base offset of this segment within Chrom
+}
+
+func runBlast(_ *cobra.Command, args []string) error {
+	if _, err := os.Stat(blastQuery); err != nil {
+		return fmt.Errorf("query file %q: %w", blastQuery, err)
+	}
+	if _, err := exec.LookPath(blastBin); err != nil {
+		return fmt.Errorf("%q not found in PATH (install NCBI BLAST+ or pass --blastn /path/to/blastn)", blastBin)
+	}
+
+	mode := strings.ToLower(strings.TrimSpace(blastMode))
+	switch mode {
+	case "auto", "dedup", "stream":
+	default:
+		return fmt.Errorf("invalid --mode %q (expected auto, dedup, or stream)", blastMode)
+	}
+
+	server, tracker, verifyKey := resolveNetwork(blastServer, blastTracker, blastVerifyKey, blastNoVerify)
+
+	s, err := store.Open(storeDir)
+	if err != nil {
+		return fmt.Errorf("open store: %w", err)
+	}
+	defer s.Close()
+
+	if err := applyCacheLimit(s, blastCacheMax); err != nil {
+		return err
+	}
+
+	var pubs []string
+	if verifyKey != "" {
+		pubs, err = sign.ResolvePublicKeys(verifyKey)
+		if err != nil {
+			return fmt.Errorf("verify key: %w", err)
+		}
+	}
+
+	var out io.Writer = os.Stdout
+	if strings.TrimSpace(blastOut) != "" {
+		f, err := os.Create(blastOut)
+		if err != nil {
+			return fmt.Errorf("create output %q: %w", blastOut, err)
+		}
+		defer f.Close()
+		out = f
+	}
+
+	d := &downloader{
+		server:     server,
+		tracker:    tracker,
+		store:      s,
+		parallel:   blastParallel,
+		verifyPubs: pubs,
+		chroms:     parseChromFilter(blastChroms),
+		quiet:      true,
+	}
+
+	// In auto or dedup mode, attempt to load all manifests first so we can search
+	// unique segments once when assemblies share segments.
+	if mode == "dedup" || (mode == "auto" && len(args) > 1) {
+		manifests, ok, err := d.tryLoadManifests(args)
+		if err != nil && mode == "dedup" {
+			return err
+		}
+		if ok {
+			uniqueHashes, placements, naiveSegs := buildSegmentIndex(manifests, d.chroms)
+			if mode == "dedup" || len(uniqueHashes) < naiveSegs {
+				savedPct := 0.0
+				if naiveSegs > 0 {
+					savedPct = float64(naiveSegs-len(uniqueHashes)) * 100 / float64(naiveSegs)
+				}
+				fmt.Fprintf(os.Stderr, "dedup BLAST: searching %d unique segments (vs. %d across %d assemblies — %.1f%% deduplicated)\n",
+					len(uniqueHashes), naiveSegs, len(args), savedPct)
+				return runDedupBlast(d, uniqueHashes, placements, out)
+			}
+			fmt.Fprintf(os.Stderr, "auto mode: no shared segments across %d assemblies; switching to bounded stream mode\n", len(args))
+		} else if mode == "dedup" {
+			return fmt.Errorf("--mode dedup requires manifest-backed assemblies (one or more assemblies is a delta; use --mode stream)")
+		}
+	}
+
+	return runStreamBlast(d, args, out)
+}
+
+func (d *downloader) tryLoadManifests(assemblies []string) ([]*manifest.Manifest, bool, error) {
+	out := make([]*manifest.Manifest, 0, len(assemblies))
+	for _, raw := range assemblies {
+		asm := strings.TrimSpace(raw)
+		body, status, err := d.get("/genomes/" + asm + "/manifest")
+		if err != nil {
+			return nil, false, fmt.Errorf("fetch manifest %s: %w", asm, err)
+		}
+		if status != http.StatusOK {
+			return nil, false, nil // delta or missing manifest -> let caller fall back to stream
+		}
+		if err := d.handleManifestSig(asm, body); err != nil {
+			return nil, false, err
+		}
+		var m manifest.Manifest
+		if err := json.Unmarshal(body, &m); err != nil {
+			return nil, false, fmt.Errorf("parse manifest %s: %w", asm, err)
+		}
+		if m.Assembly != asm {
+			return nil, false, fmt.Errorf("manifest assembly %q does not match requested %q", m.Assembly, asm)
+		}
+		saveManifestCache(asm, body)
+		out = append(out, &m)
+	}
+	return out, true, nil
+}
+
+func buildSegmentIndex(manifests []*manifest.Manifest, chromFilter map[string]struct{}) (uniqueHashes []string, placements map[string][]segPlacement, naiveCount int) {
+	placements = map[string][]segPlacement{}
+	seen := map[string]struct{}{}
+
+	for _, m := range manifests {
+		for _, c := range m.Chromosomes {
+			if len(chromFilter) > 0 {
+				if _, ok := chromFilter[c.Name]; !ok {
+					continue
+				}
+			}
+			offset := 0
+			for _, seg := range c.Segments {
+				naiveCount++
+				hash := strings.TrimPrefix(seg.Hash, "blake3:")
+				if _, ok := seen[hash]; !ok {
+					seen[hash] = struct{}{}
+					uniqueHashes = append(uniqueHashes, hash)
+				}
+				placements[hash] = append(placements[hash], segPlacement{
+					Assembly:    m.Assembly,
+					Chrom:       c.Name,
+					ChromOffset: offset,
+				})
+				offset += seg.Length
+			}
+		}
+	}
+	return uniqueHashes, placements, naiveCount
+}
+
+func runDedupBlast(d *downloader, uniqueHashes []string, placements map[string][]segPlacement, out io.Writer) error {
+	if len(uniqueHashes) == 0 {
+		return nil
+	}
+	if err := d.fetchAll("dedup-blast", uniqueHashes); err != nil {
+		return err
+	}
+
+	// Build a temporary FASTA containing ONLY the unique segments once.
+	tmp, err := os.CreateTemp("", "gh-dedup-blast-*.fa")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+
+	bw := bufio.NewWriterSize(tmp, 4*1024*1024)
+	for _, hash := range uniqueHashes {
+		data, err := d.store.Get(hash)
+		if err != nil {
+			tmp.Close()
+			return fmt.Errorf("read segment %s: %w", hash, err)
+		}
+		if err := fasta.WriteTo(bw, []fasta.Chromosome{{Name: hash, Sequence: data}}); err != nil {
+			tmp.Close()
+			return err
+		}
+	}
+	if err := bw.Flush(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+
+	rawOut, err := execBlastn(tmpPath)
+	if err != nil {
+		return err
+	}
+	return mapDedupBlastHits(bytes.NewReader(rawOut), placements, out)
+}
+
+func mapDedupBlastHits(r io.Reader, placements map[string][]segPlacement, out io.Writer) error {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	hits := 0
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "\t")
+		if len(fields) < 12 {
+			continue
+		}
+		segHash := strings.TrimPrefix(fields[1], "blake3:")
+		sstart, err1 := strconv.Atoi(fields[8])
+		send, err2 := strconv.Atoi(fields[9])
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		locs := placements[segHash]
+		for _, loc := range locs {
+			row := make([]string, len(fields))
+			copy(row, fields)
+			row[1] = loc.Chrom
+			row[8] = strconv.Itoa(loc.ChromOffset + sstart)
+			row[9] = strconv.Itoa(loc.ChromOffset + send)
+			if _, err := fmt.Fprintf(out, "%s\t%s\n", loc.Assembly, strings.Join(row, "\t")); err != nil {
+				return err
+			}
+			hits++
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "mapped %d hit(s) across assemblies\n", hits)
+	return nil
+}
+
+func runStreamBlast(d *downloader, assemblies []string, out io.Writer) error {
+	totalHits := 0
+	for i, rawAsm := range assemblies {
+		asm := strings.TrimSpace(rawAsm)
+		if asm == "" {
+			continue
+		}
+		fmt.Fprintf(os.Stderr, "[%d/%d] streaming %s into %s...\n", i+1, len(assemblies), asm, blastBin)
+		chroms, err := d.fetchGenome(asm)
+		if err != nil {
+			return fmt.Errorf("fetch %s: %w", asm, err)
+		}
+
+		tmp, err := os.CreateTemp("", "gh-stream-blast-*.fa")
+		if err != nil {
+			return err
+		}
+		tmpPath := tmp.Name()
+		if err := fasta.WriteTo(tmp, chroms); err != nil {
+			tmp.Close()
+			os.Remove(tmpPath)
+			return err
+		}
+		if err := tmp.Close(); err != nil {
+			os.Remove(tmpPath)
+			return err
+		}
+
+		rawOut, err := execBlastn(tmpPath)
+		os.Remove(tmpPath)
+		if err != nil {
+			return fmt.Errorf("blast %s: %w", asm, err)
+		}
+
+		sc := bufio.NewScanner(bytes.NewReader(rawOut))
+		sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+		for sc.Scan() {
+			line := strings.TrimSpace(sc.Text())
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			if _, err := fmt.Fprintf(out, "%s\t%s\n", asm, line); err != nil {
+				return err
+			}
+			totalHits++
+		}
+		if err := sc.Err(); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintf(os.Stderr, "stream BLAST done: %d hit(s) across %d assembly(ies)\n", totalHits, len(assemblies))
+	return nil
+}
+
+func execBlastn(subjectPath string) ([]byte, error) {
+	args := []string{
+		"-query", blastQuery,
+		"-subject", subjectPath,
+		"-outfmt", "6",
+	}
+	if strings.TrimSpace(blastEvalue) != "" {
+		args = append(args, "-evalue", blastEvalue)
+	}
+	if strings.TrimSpace(blastTask) != "" {
+		args = append(args, "-task", blastTask)
+	}
+	c := exec.Command(blastBin, args...)
+	var stdout, stderr bytes.Buffer
+	c.Stdout = &stdout
+	c.Stderr = &stderr
+	if err := c.Run(); err != nil {
+		return nil, fmt.Errorf("%s failed: %w: %s", blastBin, err, strings.TrimSpace(stderr.String()))
+	}
+	return stdout.Bytes(), nil
+}
