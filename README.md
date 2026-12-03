@@ -329,7 +329,7 @@ distributed MEM-finding, and the empirical findings behind these choices — is 
 | [docs/demo-lab-vault.md](docs/demo-lab-vault.md) | 5-minute Lab Demo: NDA Encrypted Vaults, vendor drop-box & laptop BLAST |
 | [integrations/](integrations/README.md) | Nextflow (DSL2) & Snakemake starter modules with shared `--store` caching |
 | [docs/adr/](docs/adr/) | Architecture Decision Records (including [ADR 0005: Labs & Vaults](docs/adr/0005-labs-and-vaults.md)) |
-| [web/](web/) | Static landing page & live catalog UI (deployed via [netlify.toml](netlify.toml)) |
+| [web/](web/) | Landing page and web portal: genome catalog, download command builder, live swarm view ([docs](docs/web-portal.md), deployed via [netlify.toml](netlify.toml)) |
 
 ---
 

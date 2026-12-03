@@ -95,13 +95,25 @@ rclone copy ./static r2:genomehub --progress
 Only new content-addressed objects upload. Old ones are immutable, so nothing
 re-transfers.
 
+To fill in NCBI metadata (accession, taxonomy, lineage, assembly level) for the
+web portal, and to publish it without re-uploading segments:
+
+```bash
+genomehub enrich --catalog ./catalog --sign-key origin.key
+genomehub mirror --catalog ./catalog --out ./meta --sign-key origin.key --metadata-only
+rclone copy ./meta r2:genomehub --progress
+```
+
+See [web-portal.md](web-portal.md) for details, including accession pins for
+genomes whose names NCBI does not index.
+
 ### Automated seeding (many genomes)
 
 `scripts/seed-r2.sh` runs the whole pipeline one genome at a time (download →
 import → mirror → rclone → delete local), so peak disk stays at ~one genome —
 ideal for a small VM. It rebuilds a bucket-wide `registry.json` from every
-published manifest at the end (a single-genome mirror's registry lists only that
-genome). **Always pass `SIGN_KEY`** so manifests are signed:
+published manifest at the end with `mirror --metadata-only` (a single-genome
+mirror's registry lists only that genome). **Always pass `SIGN_KEY`** so manifests are signed:
 
 ```bash
 RCLONE_REMOTE=r2:genomehub SIGN_KEY=~/origin.key scripts/seed-r2.sh
