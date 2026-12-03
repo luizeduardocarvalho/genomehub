@@ -485,6 +485,24 @@ func importFileIntoVault(vaultID, inputPath, formatFlag, assemblyFlag, organism,
 }
 
 func importFileIntoVaultWithOpts(vaultID, inputPath, formatFlag, assemblyFlag, organism, embargoStr, notes string, stripQual bool) error {
+	format, err := detectVaultFormat(inputPath, formatFlag)
+	if err != nil {
+		return err
+	}
+	f, err := os.Open(inputPath)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	assembly := strings.TrimSpace(assemblyFlag)
+	if assembly == "" {
+		assembly = defaultAssemblyFromPath(inputPath)
+	}
+	return importReaderIntoVault(vaultID, f, filepath.Base(inputPath), format, assembly, organism, embargoStr, notes, stripQual)
+}
+
+func importReaderIntoVault(vaultID string, input io.Reader, streamName, format, assemblyFlag, organism, embargoStr, notes string, stripQual bool) error {
 	vDir, err := vaultDir(vaultID)
 	if err != nil {
 		return err
@@ -501,10 +519,6 @@ func importFileIntoVaultWithOpts(vaultID, inputPath, formatFlag, assemblyFlag, o
 	if err != nil {
 		return err
 	}
-	format, err := detectVaultFormat(inputPath, formatFlag)
-	if err != nil {
-		return err
-	}
 	if stripQual && format != vault.FormatFASTQ {
 		return fmt.Errorf("--strip-qual is only supported for FASTQ inputs (detected format %q)", format)
 	}
@@ -512,11 +526,7 @@ func importFileIntoVaultWithOpts(vaultID, inputPath, formatFlag, assemblyFlag, o
 	if err != nil {
 		return err
 	}
-	assembly := strings.TrimSpace(assemblyFlag)
-	if assembly == "" {
-		assembly = defaultAssemblyFromPath(inputPath)
-	}
-	assembly = sanitizeAssemblyName(assembly)
+	assembly := sanitizeAssemblyName(strings.TrimSpace(assemblyFlag))
 	if assembly == "" {
 		return fmt.Errorf("could not derive dataset name; pass --assembly explicitly")
 	}
@@ -533,7 +543,7 @@ func importFileIntoVaultWithOpts(vaultID, inputPath, formatFlag, assemblyFlag, o
 	totalSegs := 0
 
 	if format == vault.FormatFASTA {
-		chroms, err := fasta.Read(inputPath)
+		chroms, err := fasta.ReadFrom(input)
 		if err != nil {
 			return fmt.Errorf("read fasta: %w", err)
 		}
@@ -572,13 +582,7 @@ func importFileIntoVaultWithOpts(vaultID, inputPath, formatFlag, assemblyFlag, o
 		}
 	} else {
 		// Streaming chunked encryption for raw Nanopore/PacBio FASTQ or arbitrary blobs.
-		f, err := os.Open(inputPath)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-
-		var src io.Reader = f
+		var src io.Reader = input
 		var stripErrCh chan error
 		var stripStats vault.FASTQStripStats
 		storedFormat := format
@@ -588,7 +592,7 @@ func importFileIntoVaultWithOpts(vaultID, inputPath, formatFlag, assemblyFlag, o
 			stripErrCh = make(chan error, 1)
 			go func() {
 				var serr error
-				stripStats, serr = vault.StripFASTQQuality(f, pw)
+				stripStats, serr = vault.StripFASTQQuality(input, pw)
 				_ = pw.CloseWithError(serr)
 				stripErrCh <- serr
 			}()
@@ -636,8 +640,11 @@ func importFileIntoVaultWithOpts(vaultID, inputPath, formatFlag, assemblyFlag, o
 			fmt.Fprintf(os.Stderr, "stripped FASTQ quality scores: %d read(s), %d bp → %s FASTA\n",
 				stripStats.Reads, stripStats.Bases, fmtBytes(totalPlain))
 		}
+		if streamName == "" {
+			streamName = assembly
+		}
 		streams = append(streams, vault.VaultStream{
-			Name:     filepath.Base(inputPath),
+			Name:     streamName,
 			Length:   totalPlain,
 			Hash:     "blake3:" + hex.EncodeToString(hPlain.Sum(nil)),
 			Segments: segs,
@@ -950,23 +957,23 @@ func runVaultUnseal(_ *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	tmpDir, err := os.MkdirTemp("", "gh-unseal-*")
+	// Stream decrypted chunks straight from .ghseal into the vault encryptor in
+	// memory so zero plaintext ever touches /tmp.
+	hdr, rc, err := vault.OpenSealedReader(id, vaultUnsealIn)
 	if err != nil {
 		return err
 	}
-	_ = os.Chmod(tmpDir, 0o700)
-	defer os.RemoveAll(tmpDir)
+	defer rc.Close()
 
-	tmpPlain := filepath.Join(tmpDir, "unsealed.bin")
-	hdr, err := vault.OpenSealedFile(id, vaultUnsealIn, tmpPlain)
-	if err != nil {
-		return err
-	}
 	asm := strings.TrimSpace(vaultUnsealAssembly)
 	if asm == "" && hdr.FileName != "" {
 		asm = defaultAssemblyFromPath(hdr.FileName)
 	}
-	return importFileIntoVault(vaultUnsealVault, tmpPlain, hdr.Format, asm, vaultUnsealOrganism, vaultUnsealEmbargo, hdr.Notes)
+	format := hdr.Format
+	if format == "" {
+		format = vault.FormatBlob
+	}
+	return importReaderIntoVault(vaultUnsealVault, rc, hdr.FileName, format, asm, vaultUnsealOrganism, vaultUnsealEmbargo, hdr.Notes, false)
 }
 
 func runVaultPublish(_ *cobra.Command, _ []string) error {

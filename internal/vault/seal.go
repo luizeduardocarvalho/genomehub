@@ -144,58 +144,156 @@ func SealFile(recipientBoxPubHex, srcPath, dstPath, format, notes string) error 
 	return out.Close()
 }
 
-// OpenSealedFile decrypts and authenticates a .ghseal vendor package using id's
-// private X25519 key and writes the recovered plaintext to dstPath (mode 0600).
-func OpenSealedFile(id *Identity, sealPath, dstPath string) (SealHeader, error) {
+// OpenSealedReader authenticates the .ghseal header, unwraps the package key,
+// and returns a streaming io.ReadCloser that authenticates and unpads chunks
+// on-the-fly without writing any plaintext temporary files to disk.
+// Callers must read until io.EOF (or error) and Close() the returned reader;
+// truncated archives return an error instead of clean io.EOF.
+func OpenSealedReader(id *Identity, sealPath string) (SealHeader, io.ReadCloser, error) {
 	in, err := os.Open(sealPath)
 	if err != nil {
-		return SealHeader{}, err
+		return SealHeader{}, nil, err
 	}
-	defer in.Close()
 
 	br := bufio.NewReaderSize(in, 256*1024)
 	var magic [8]byte
 	if _, err := io.ReadFull(br, magic[:]); err != nil {
-		return SealHeader{}, fmt.Errorf("read seal magic: %w", err)
+		in.Close()
+		return SealHeader{}, nil, fmt.Errorf("read seal magic: %w", err)
 	}
 	if magic != sealMagic {
-		return SealHeader{}, fmt.Errorf("not a valid .ghseal archive")
+		in.Close()
+		return SealHeader{}, nil, fmt.Errorf("not a valid .ghseal archive")
 	}
 	var hdrLenBuf [4]byte
 	if _, err := io.ReadFull(br, hdrLenBuf[:]); err != nil {
-		return SealHeader{}, fmt.Errorf("read seal header len: %w", err)
+		in.Close()
+		return SealHeader{}, nil, fmt.Errorf("read seal header len: %w", err)
 	}
 	hdrLen := binary.LittleEndian.Uint32(hdrLenBuf[:])
 	if hdrLen == 0 || hdrLen > 1<<20 {
-		return SealHeader{}, fmt.Errorf("invalid seal header length %d", hdrLen)
+		in.Close()
+		return SealHeader{}, nil, fmt.Errorf("invalid seal header length %d", hdrLen)
 	}
 	hdrBytes := make([]byte, hdrLen)
 	if _, err := io.ReadFull(br, hdrBytes); err != nil {
-		return SealHeader{}, fmt.Errorf("read seal header: %w", err)
+		in.Close()
+		return SealHeader{}, nil, fmt.Errorf("read seal header: %w", err)
 	}
 	var hdr SealHeader
 	if err := json.Unmarshal(hdrBytes, &hdr); err != nil {
-		return SealHeader{}, fmt.Errorf("parse seal header: %w", err)
+		in.Close()
+		return SealHeader{}, nil, fmt.Errorf("parse seal header: %w", err)
 	}
 	if hdr.Version != 1 {
-		return SealHeader{}, fmt.Errorf("unsupported seal version %d", hdr.Version)
+		in.Close()
+		return SealHeader{}, nil, fmt.Errorf("unsupported seal version %d", hdr.Version)
 	}
 	pkgKey, err := UnwrapKey(id, hdr.WrappedKey)
 	if err != nil {
-		return SealHeader{}, fmt.Errorf("unwrap package key: %w", err)
+		in.Close()
+		return SealHeader{}, nil, fmt.Errorf("unwrap package key: %w", err)
 	}
 	if len(pkgKey) != 32 {
-		return SealHeader{}, fmt.Errorf("invalid unwrapped package key length %d", len(pkgKey))
+		in.Close()
+		return SealHeader{}, nil, fmt.Errorf("invalid unwrapped package key length %d", len(pkgKey))
 	}
 
 	blk, err := aes.NewCipher(pkgKey)
 	if err != nil {
-		return SealHeader{}, err
+		in.Close()
+		return SealHeader{}, nil, err
 	}
 	gcm, err := cipher.NewGCM(blk)
 	if err != nil {
+		in.Close()
+		return SealHeader{}, nil, err
+	}
+
+	return hdr, &sealedStreamReader{
+		f:   in,
+		br:  br,
+		gcm: gcm,
+	}, nil
+}
+
+type sealedStreamReader struct {
+	f        *os.File
+	br       *bufio.Reader
+	gcm      cipher.AEAD
+	seq      uint64
+	sawFinal bool
+	eof      bool
+	buf      []byte
+}
+
+func (r *sealedStreamReader) Read(p []byte) (int, error) {
+	for len(r.buf) == 0 {
+		if r.eof {
+			return 0, io.EOF
+		}
+		var frameLenBuf [4]byte
+		_, err := io.ReadFull(r.br, frameLenBuf[:])
+		if err == io.EOF {
+			if !r.sawFinal {
+				return 0, fmt.Errorf("truncated .ghseal archive (missing authenticated final chunk)")
+			}
+			r.eof = true
+			return 0, io.EOF
+		}
+		if err != nil {
+			return 0, fmt.Errorf("read chunk %d length: %w", r.seq, err)
+		}
+		if r.sawFinal {
+			return 0, fmt.Errorf("unexpected trailing data after final chunk")
+		}
+		frameLen := binary.LittleEndian.Uint32(frameLenBuf[:])
+		if frameLen < 1+12+16 || frameLen > 16<<20 {
+			return 0, fmt.Errorf("invalid chunk %d frame length %d", r.seq, frameLen)
+		}
+		frame := make([]byte, frameLen)
+		if _, err := io.ReadFull(r.br, frame); err != nil {
+			return 0, fmt.Errorf("read chunk %d frame: %w", r.seq, err)
+		}
+		final := frame[0] == 1
+		if frame[0] != 0 && frame[0] != 1 {
+			return 0, fmt.Errorf("invalid final flag in chunk %d", r.seq)
+		}
+		nonce := frame[1:13]
+		ct := frame[13:]
+
+		padded, err := r.gcm.Open(nil, nonce, ct, sealChunkAAD(r.seq, final))
+		if err != nil {
+			return 0, fmt.Errorf("decrypt chunk %d: authentication failed", r.seq)
+		}
+		plain, err := Unpad4K(padded)
+		if err != nil {
+			return 0, fmt.Errorf("unpad chunk %d: %w", r.seq, err)
+		}
+		r.seq++
+		if final {
+			r.sawFinal = true
+		}
+		r.buf = plain
+	}
+
+	n := copy(p, r.buf)
+	r.buf = r.buf[n:]
+	return n, nil
+}
+
+func (r *sealedStreamReader) Close() error {
+	return r.f.Close()
+}
+
+// OpenSealedFile decrypts and authenticates a .ghseal vendor package using id's
+// private X25519 key and writes the recovered plaintext to dstPath (mode 0600).
+func OpenSealedFile(id *Identity, sealPath, dstPath string) (SealHeader, error) {
+	hdr, rc, err := OpenSealedReader(id, sealPath)
+	if err != nil {
 		return SealHeader{}, err
 	}
+	defer rc.Close()
 
 	if err := os.MkdirAll(filepath.Dir(dstPath), 0o700); err != nil {
 		return SealHeader{}, err
@@ -213,55 +311,8 @@ func OpenSealedFile(id *Identity, sealPath, dstPath string) (SealHeader, error) 
 	}()
 
 	bw := bufio.NewWriterSize(out, 256*1024)
-	var seq uint64
-	sawFinal := false
-	for {
-		var frameLenBuf [4]byte
-		_, err := io.ReadFull(br, frameLenBuf[:])
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return SealHeader{}, fmt.Errorf("read chunk %d length: %w", seq, err)
-		}
-		if sawFinal {
-			return SealHeader{}, fmt.Errorf("unexpected trailing data after final chunk")
-		}
-		frameLen := binary.LittleEndian.Uint32(frameLenBuf[:])
-		if frameLen < 1+12+16 || frameLen > 16<<20 {
-			return SealHeader{}, fmt.Errorf("invalid chunk %d frame length %d", seq, frameLen)
-		}
-		frame := make([]byte, frameLen)
-		if _, err := io.ReadFull(br, frame); err != nil {
-			return SealHeader{}, fmt.Errorf("read chunk %d frame: %w", seq, err)
-		}
-		final := frame[0] == 1
-		if frame[0] != 0 && frame[0] != 1 {
-			return SealHeader{}, fmt.Errorf("invalid final flag in chunk %d", seq)
-		}
-		nonce := frame[1:13]
-		ct := frame[13:]
-
-		padded, err := gcm.Open(nil, nonce, ct, sealChunkAAD(seq, final))
-		if err != nil {
-			return SealHeader{}, fmt.Errorf("decrypt chunk %d: authentication failed", seq)
-		}
-		plain, err := Unpad4K(padded)
-		if err != nil {
-			return SealHeader{}, fmt.Errorf("unpad chunk %d: %w", seq, err)
-		}
-		if len(plain) > 0 {
-			if _, err := bw.Write(plain); err != nil {
-				return SealHeader{}, err
-			}
-		}
-		seq++
-		if final {
-			sawFinal = true
-		}
-	}
-	if !sawFinal {
-		return SealHeader{}, fmt.Errorf("truncated .ghseal archive (missing authenticated final chunk)")
+	if _, err := io.Copy(bw, rc); err != nil {
+		return SealHeader{}, err
 	}
 	if err := bw.Flush(); err != nil {
 		return SealHeader{}, err

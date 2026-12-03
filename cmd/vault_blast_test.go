@@ -176,8 +176,15 @@ while [ $# -gt 0 ]; do
   fi
   shift
 done
-grep -c '^>' "$subj" >> "` + countFile + `"
-awk '/^>/{name=substr($0,2); next} /CCCCCGGGGG/{pos=index($0,"CCCCCGGGGG"); printf "cold_gene\t%s\t100.0\t10\t0\t0\t1\t10\t%d\t%d\t1e-20\t50.0\n", name, pos, pos+9}' "$subj"
+if [ "$subj" != "-" ]; then
+  echo "expected zero-disk stdin subject '-', got $subj" >&2
+  exit 2
+fi
+awk -v cf="` + countFile + `" '
+  /^>/ { count++; name=substr($0,2); next }
+  /CCCCCGGGGG/ { pos=index($0,"CCCCCGGGGG"); printf "cold_gene\t%s\t100.0\t10\t0\t0\t1\t10\t%d\t%d\t1e-20\t50.0\n", name, pos, pos+9 }
+  END { print count >> cf }
+'
 `
 	if err := os.WriteFile(fakeBlast, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
