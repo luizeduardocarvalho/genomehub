@@ -82,3 +82,16 @@ homebrew_casks:
       branch: main
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     skip_upload: "{{ if .Env.HOMEBREW_TAP_TOKEN }}auto{{ else }}true{{ end }}"
+    # Strip macOS quarantine attribute on unsigned binaries so users can run
+    # `brew install --cask luizeduardocarvalho/tap/genomehub` without Gatekeeper
+    # warnings. Explicit zap.trash avoids `zap :not_required` (Homebrew 7.0.11+
+    # only) while never touching ~/.genomehub/vaults/ or researcher keys.
+    hooks:
+      post:
+        install: |
+          if OS.mac?
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/genomehub"]
+          end
+    zap:
+      trash:
+        - "~/Library/Caches/genomehub"
