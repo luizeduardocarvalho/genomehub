@@ -143,6 +143,9 @@ func runDownload(_ *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	if _, err := maybeDownloadAnnotation(assembly, outPath); err != nil {
+		return err
+	}
 
 	note := ""
 	if d.tracker != "" {

@@ -96,12 +96,13 @@ type ncbiDatasetReport struct {
 }
 
 type ingestMeta struct {
-	Assembly   string
-	Organism   string
-	Accession  string
-	TaxonomyID int
-	Source     string
-	Notes      string
+	Assembly      string
+	Organism      string
+	Accession     string
+	TaxonomyID    int
+	Source        string
+	AnnotationURL string
+	Notes         string
 }
 
 func runIngest(_ *cobra.Command, args []string) error {
@@ -138,8 +139,14 @@ func runIngest(_ *cobra.Command, args []string) error {
 			return fmt.Errorf("fetch NCBI metadata for %s: %w", acc, merr)
 		}
 		meta = fetched
-		downloadURL = fmt.Sprintf("%s/genome/accession/%s/download?include_annotation_type=GENOME_FASTA",
-			apiBase, url.PathEscape(acc))
+		incTypes := "GENOME_FASTA"
+		if ingestWithAnnotation {
+			incTypes = "GENOME_FASTA,GENOME_GFF"
+			meta.AnnotationURL = fmt.Sprintf("%s/genome/accession/%s/download?include_annotation_type=GENOME_GFF",
+				apiBase, url.PathEscape(acc))
+		}
+		downloadURL = fmt.Sprintf("%s/genome/accession/%s/download?include_annotation_type=%s",
+			apiBase, url.PathEscape(acc), incTypes)
 	} else {
 		u, err := url.Parse(srcURL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -165,6 +172,9 @@ func runIngest(_ *cobra.Command, args []string) error {
 	}
 	if ingestNotes != "" {
 		meta.Notes = ingestNotes
+	}
+	if ingestAnnotationURL != "" {
+		meta.AnnotationURL = ingestAnnotationURL
 	}
 	meta.Assembly = sanitizeAssemblyName(meta.Assembly)
 	if meta.Assembly == "" {
@@ -263,7 +273,7 @@ func runIngest(_ *cobra.Command, args []string) error {
 		TaxonomyID:    meta.TaxonomyID,
 		Source:        meta.Source,
 		License:       ingestLicense,
-		AnnotationURL: ingestAnnotationURL,
+		AnnotationURL: meta.AnnotationURL,
 		Notes:         meta.Notes,
 		TotalBases:    totalBases,
 		Encoding:      "raw-ascii",
@@ -280,6 +290,14 @@ func runIngest(_ *cobra.Command, args []string) error {
 	manifestPath := filepath.Join(ingestCatalog, meta.Assembly+".manifest.json")
 	if err := m.Write(manifestPath); err != nil {
 		return fmt.Errorf("write manifest: %w", err)
+	}
+	if isZip && ingestWithAnnotation {
+		annPath := filepath.Join(ingestCatalog, meta.Assembly+".gff3")
+		if n, aerr := extractAnnotationFromZip(rawFile, annPath); aerr == nil {
+			fmt.Printf("  annotation: %s (%s)\n", annPath, fmtBytesInt(n))
+		} else {
+			fmt.Fprintf(os.Stderr, "warning: --with-annotation set but no GFF3 found in package: %v\n", aerr)
+		}
 	}
 
 	if err := persistSketch(meta.Assembly, chromosomes); err != nil {
