@@ -57,7 +57,7 @@ func init() {
 	downloadCmd.Flags().StringVar(&downloadServer, "server", "", "origin/mirror base URL (default: config/env or public GenomeHub R2 mirror)")
 	downloadCmd.Flags().StringVar(&downloadTracker, "tracker", "", "tracker URL for P2P segment fetches ('none' to disable)")
 	downloadCmd.Flags().StringVar(&downloadAssembly, "assembly", "", "assembly to download (or pass as positional argument)")
-	downloadCmd.Flags().StringVar(&downloadOutput, "output", "", "output FASTA path (default: <assembly>.fa)")
+	downloadCmd.Flags().StringVar(&downloadOutput, "output", "", "output FASTA path (default: <assembly>.fa; '-' streams to stdout)")
 	downloadCmd.Flags().IntVar(&downloadParallel, "parallel", 8, "number of segments to fetch concurrently (across peers)")
 	downloadCmd.Flags().StringVar(&downloadVerifyKey, "verify-key", "", "trusted ed25519 public key(s): hex, comma-separated list, or trust-bundle file")
 	downloadCmd.Flags().BoolVar(&downloadNoVerify, "no-verify", false, "skip ed25519 signature verification even when a verify-key is configured")
@@ -146,15 +146,16 @@ func runDownload(_ *cobra.Command, args []string) error {
 		Note:     note,
 	})
 
-	fmt.Printf("\ndownloaded %s → %s\n", assembly, outPath)
+	out := statusOut(outPath)
+	fmt.Fprintf(out, "\ndownloaded %s → %s\n", assembly, outPath)
 	if faiPath != "" {
-		fmt.Printf("  index:    %s\n", faiPath)
+		fmt.Fprintf(out, "  index:    %s\n", faiPath)
 	}
-	fmt.Printf("  segments: %d fetched, %d already local\n", d.fetched.Load(), d.skipped.Load())
+	fmt.Fprintf(out, "  segments: %d fetched, %d already local\n", d.fetched.Load(), d.skipped.Load())
 	if d.tracker != "" {
-		fmt.Printf("  sources: %d from peers, %d from origin\n", d.fromPeer.Load(), d.fromOrigin.Load())
+		fmt.Fprintf(out, "  sources: %d from peers, %d from origin\n", d.fromPeer.Load(), d.fromOrigin.Load())
 	}
-	fmt.Printf("  over the wire: %s\n", fmtBytesInt(d.wire.Load()))
+	fmt.Fprintf(out, "  over the wire: %s\n", fmtBytesInt(d.wire.Load()))
 	return nil
 }
 
