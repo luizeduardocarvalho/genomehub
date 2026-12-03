@@ -5,12 +5,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/luizeduardocarvalho/genomehub/internal/store"
@@ -21,7 +23,9 @@ const (
 	HeaderTimestamp = "X-GH-Timestamp"
 	HeaderSignature = "X-GH-Signature"
 
-	httpAuthSkew = 5 * time.Minute
+	httpAuthSkew        = 5 * time.Minute
+	authFailWindow      = time.Minute
+	defaultMaxAuthFails = 10
 )
 
 // VaultStatus is the strictly opaque status payload exposed by GET /status on
@@ -98,11 +102,17 @@ func VerifyRequest(r *Roster, req *http.Request, now time.Time) (*Member, error)
 }
 
 // Server serves an isolated vault directory over HTTP. In ModePrivate (default),
-// every route except /healthz requires a valid Ed25519 member signature.
+// every route except /healthz requires a valid Ed25519 member signature, and
+// repeated unauthorized attempts from the same IP are automatically throttled
+// with HTTP 429.
 type Server struct {
-	vDir  string
-	store *store.Store
-	now   func() time.Time
+	vDir         string
+	store        *store.Store
+	now          func() time.Time
+	maxAuthFails int
+
+	failMu    sync.Mutex
+	authFails map[string][]time.Time
 }
 
 // NewServer constructs a vault HTTP server for vDir and its isolated segment store.
@@ -111,10 +121,64 @@ func NewServer(vDir string, vs *store.Store) (*Server, error) {
 		return nil, err
 	}
 	return &Server{
-		vDir:  vDir,
-		store: vs,
-		now:   time.Now,
+		vDir:         vDir,
+		store:        vs,
+		now:          time.Now,
+		maxAuthFails: defaultMaxAuthFails,
+		authFails:    map[string][]time.Time{},
 	}, nil
+}
+
+func clientIP(remoteAddr string) string {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		return remoteAddr
+	}
+	return host
+}
+
+func (s *Server) isAuthThrottled(ip string, now time.Time) (bool, int) {
+	if s.maxAuthFails <= 0 {
+		return false, 0
+	}
+	s.failMu.Lock()
+	defer s.failMu.Unlock()
+	cutoff := now.Add(-authFailWindow)
+	recent := s.authFails[ip][:0]
+	for _, ts := range s.authFails[ip] {
+		if ts.After(cutoff) {
+			recent = append(recent, ts)
+		}
+	}
+	if len(recent) == 0 {
+		delete(s.authFails, ip)
+		return false, 0
+	}
+	s.authFails[ip] = recent
+	if len(recent) >= s.maxAuthFails {
+		retryAfter := int(recent[0].Add(authFailWindow).Sub(now).Seconds()) + 1
+		if retryAfter < 1 {
+			retryAfter = 1
+		}
+		return true, retryAfter
+	}
+	return false, 0
+}
+
+func (s *Server) recordAuthFailure(ip string, now time.Time) {
+	if s.maxAuthFails <= 0 {
+		return
+	}
+	s.failMu.Lock()
+	defer s.failMu.Unlock()
+	cutoff := now.Add(-authFailWindow)
+	recent := s.authFails[ip][:0]
+	for _, ts := range s.authFails[ip] {
+		if ts.After(cutoff) {
+			recent = append(recent, ts)
+		}
+	}
+	s.authFails[ip] = append(recent, now)
 }
 
 // Handler returns the HTTP handler for this vault.
@@ -140,7 +204,15 @@ func (s *Server) withAuth(next func(http.ResponseWriter, *http.Request, *Roster)
 			return
 		}
 		if r.Mode != ModeRelay {
-			if _, err := VerifyRequest(r, req, s.now()); err != nil {
+			now := s.now()
+			ip := clientIP(req.RemoteAddr)
+			if throttled, retryAfter := s.isAuthThrottled(ip, now); throttled {
+				w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+				http.Error(w, "too many unauthorized requests", http.StatusTooManyRequests)
+				return
+			}
+			if _, err := VerifyRequest(r, req, now); err != nil {
+				s.recordAuthFailure(ip, now)
 				http.Error(w, "unauthorized: "+err.Error(), http.StatusUnauthorized)
 				return
 			}

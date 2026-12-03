@@ -148,3 +148,52 @@ func TestVaultHTTPRelayModeAllowsOpaqueReads(t *testing.T) {
 		t.Fatalf("unexpected relay status: %+v", st)
 	}
 }
+
+func TestVaultHTTPAuthFailureThrottling(t *testing.T) {
+	dir := t.TempDir()
+	admin, _ := GenerateIdentity("PI")
+	r, _, err := InitRoster("moss-throttle", "MossLab", ModePrivate, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveRoster(filepath.Join(dir, "vault.json"), r); err != nil {
+		t.Fatal(err)
+	}
+	vs, err := store.Open(filepath.Join(dir, "segments"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer vs.Close()
+
+	srvImpl, err := NewServer(dir, vs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srvImpl.maxAuthFails = 3
+	srv := httptest.NewServer(srvImpl.Handler())
+	defer srv.Close()
+
+	for i := 0; i < 3; i++ {
+		resp, err := http.Get(srv.URL + "/status")
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("attempt %d: status = %d, want 401", i+1, resp.StatusCode)
+		}
+	}
+
+	// 4th attempt from same IP must be throttled with 429 + Retry-After.
+	resp, err := http.Get(srv.URL + "/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("throttled attempt status = %d, want 429", resp.StatusCode)
+	}
+	if resp.Header.Get("Retry-After") == "" {
+		t.Fatalf("expected Retry-After header on 429 response")
+	}
+}
