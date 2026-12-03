@@ -45,6 +45,7 @@ func assignCommandGroups(root *cobra.Command) {
 		"serve":       groupInfra,
 		"tracker":     groupInfra,
 		"mirror":      groupInfra,
+		"enrich":      groupInfra,
 		"publish":     groupInfra,
 		"dash":        groupInfra,
 		"status":      groupInfra,

@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"archive/zip"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,12 +16,13 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/fasta"
 	"github.com/luizeduardocarvalho/genomehub/internal/index"
 	"github.com/luizeduardocarvalho/genomehub/internal/manifest"
+	"github.com/luizeduardocarvalho/genomehub/internal/ncbi"
 	"github.com/luizeduardocarvalho/genomehub/internal/sign"
 	"github.com/luizeduardocarvalho/genomehub/internal/store"
 	"github.com/spf13/cobra"
 )
 
-const defaultNCBIAPIBase = "https://api.ncbi.nlm.nih.gov/datasets/v2"
+const defaultNCBIAPIBase = ncbi.DefaultBase
 
 var (
 	ingestAccession     string
@@ -80,21 +80,6 @@ func init() {
 
 var ingestHTTP = &http.Client{Timeout: 30 * time.Minute}
 
-type ncbiDatasetReport struct {
-	Reports []struct {
-		Accession string `json:"accession"`
-		Organism  struct {
-			TaxID        int    `json:"tax_id"`
-			OrganismName string `json:"organism_name"`
-		} `json:"organism"`
-		AssemblyInfo struct {
-			AssemblyName  string `json:"assembly_name"`
-			AssemblyLevel string `json:"assembly_level"`
-			Submitter     string `json:"submitter"`
-		} `json:"assembly_info"`
-	} `json:"reports"`
-}
-
 type ingestMeta struct {
 	Assembly      string
 	Organism      string
@@ -103,6 +88,8 @@ type ingestMeta struct {
 	Source        string
 	AnnotationURL string
 	Notes         string
+	AssemblyLevel string
+	Lineage       *manifest.Lineage
 }
 
 func runIngest(_ *cobra.Command, args []string) error {
@@ -275,6 +262,8 @@ func runIngest(_ *cobra.Command, args []string) error {
 		License:       ingestLicense,
 		AnnotationURL: meta.AnnotationURL,
 		Notes:         meta.Notes,
+		AssemblyLevel: meta.AssemblyLevel,
+		Lineage:       meta.Lineage,
 		TotalBases:    totalBases,
 		Encoding:      "raw-ascii",
 		Chunking: manifest.Chunking{
@@ -350,51 +339,42 @@ func runIngest(_ *cobra.Command, args []string) error {
 	return nil
 }
 
+// fetchNCBIMeta resolves an accession's assembly metadata. The taxonomic
+// lineage is best-effort: a lookup failure is reported but never blocks ingest.
 func fetchNCBIMeta(apiBase, accession string) (ingestMeta, error) {
-	u := fmt.Sprintf("%s/genome/accession/%s/dataset_report", apiBase, url.PathEscape(accession))
-	resp, err := ingestHTTP.Get(u)
+	c := ncbi.New(apiBase)
+	a, err := c.AssemblyByAccession(accession)
 	if err != nil {
 		return ingestMeta{}, err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return ingestMeta{}, fmt.Errorf("NCBI API status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
-	}
-	var report ncbiDatasetReport
-	if err := json.NewDecoder(resp.Body).Decode(&report); err != nil {
-		return ingestMeta{}, fmt.Errorf("decode NCBI report: %w", err)
-	}
-	if len(report.Reports) == 0 {
-		return ingestMeta{}, fmt.Errorf("accession %q not found in NCBI Datasets", accession)
-	}
-	r := report.Reports[0]
-	source := "NCBI Datasets"
-	switch {
-	case strings.HasPrefix(strings.ToUpper(accession), "GCF_"):
-		source = "NCBI RefSeq"
-	case strings.HasPrefix(strings.ToUpper(accession), "GCA_"):
-		source = "NCBI GenBank"
-	}
-	asm := r.AssemblyInfo.AssemblyName
+	asm := a.AssemblyName
 	if asm == "" {
 		asm = accession
 	}
 	var notes []string
-	if r.AssemblyInfo.AssemblyLevel != "" {
-		notes = append(notes, r.AssemblyInfo.AssemblyLevel+" level")
+	if a.AssemblyLevel != "" {
+		notes = append(notes, a.AssemblyLevel+" level")
 	}
-	if r.AssemblyInfo.Submitter != "" {
-		notes = append(notes, r.AssemblyInfo.Submitter)
+	if a.Submitter != "" {
+		notes = append(notes, a.Submitter)
 	}
-	return ingestMeta{
-		Assembly:   asm,
-		Organism:   r.Organism.OrganismName,
-		Accession:  accession,
-		TaxonomyID: r.Organism.TaxID,
-		Source:     source,
-		Notes:      strings.Join(notes, "; "),
-	}, nil
+	meta := ingestMeta{
+		Assembly:      asm,
+		Organism:      a.Organism,
+		Accession:     accession,
+		TaxonomyID:    a.TaxonomyID,
+		Source:        a.Source(),
+		Notes:         strings.Join(notes, "; "),
+		AssemblyLevel: a.AssemblyLevel,
+	}
+	if a.TaxonomyID > 0 {
+		if l, lerr := c.Lineage(a.TaxonomyID); lerr == nil {
+			meta.Lineage = l
+		} else {
+			fmt.Fprintf(os.Stderr, "warning: taxonomy lineage for taxid %d unavailable: %v\n", a.TaxonomyID, lerr)
+		}
+	}
+	return meta, nil
 }
 
 func downloadToFile(rawURL, dstPath string) error {

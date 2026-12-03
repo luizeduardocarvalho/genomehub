@@ -93,7 +93,10 @@ func allowAuthFor(baseURL string) {
 var rootCmd = &cobra.Command{
 	Use:   "genomehub",
 	Short: "Content-addressable genomic data protocol",
-	PersistentPreRun: func(_ *cobra.Command, _ []string) {
+	PersistentPreRun: func(cmd *cobra.Command, _ []string) {
+		// Flags parsed fine; from here a failure is an operational error, and
+		// reprinting the whole usage text would bury the actual message.
+		cmd.SilenceUsage = true
 		cmdStart = time.Now()
 		useJSON := logJSON || os.Getenv("GENOMEHUB_LOG_JSON") == "1" || strings.EqualFold(os.Getenv("GENOMEHUB_LOG_JSON"), "true")
 		if _, err := logging.Configure(os.Stderr, useJSON, logLevel); err != nil {

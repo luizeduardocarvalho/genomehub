@@ -19,11 +19,12 @@ import (
 )
 
 var (
-	mirrorCatalog string
-	mirrorOut     string
-	mirrorSignKey string
-	mirrorPrune   bool
-	mirrorForce   bool
+	mirrorCatalog  string
+	mirrorOut      string
+	mirrorSignKey  string
+	mirrorPrune    bool
+	mirrorForce    bool
+	mirrorMetaOnly bool
 )
 
 var mirrorCmd = &cobra.Command{
@@ -34,8 +35,10 @@ var mirrorCmd = &cobra.Command{
   segments/{hash}                 segment bytes
   genomes/{assembly}/manifest     manifest JSON
   genomes/{assembly}/manifest.sig detached signature (with --sign-key)
+  genomes/{assembly}/summary.json metadata + sequence names/lengths (for web browsing)
   deltas/{assembly}               delta blob or recipe
   pubkey                          signing public key (with --sign-key)
+  registry.json                   catalog listing of every genome (for web browsing)
 
 Mirrors incrementally by default: existing segment files with matching size are
 skipped without reading BadgerDB or rewriting disk, and unchanged manifests /
@@ -43,9 +46,15 @@ registry.json keep their mtime so rclone/aws s3 sync transfers only new files.
 Pass --prune to remove obsolete files from the output directory, or --force to
 rewrite everything unconditionally.
 
+--metadata-only writes everything except segments (manifests, signatures,
+summaries, registry.json, pubkey) straight from the catalog, without opening
+the segment store. Use it to re-sign manifests or publish refreshed metadata
+(e.g. after 'enrich') for a bucket whose segments are already uploaded.
+
 Examples:
   genomehub mirror --catalog ./catalog --out ./static --sign-key origin.key
   genomehub mirror --catalog ./catalog --out ./static --sign-key origin.key --prune
+  genomehub mirror --catalog ./catalog --out ./meta --sign-key origin.key --metadata-only
   rclone copy ./static r2:my-bucket`,
 	RunE: runMirror,
 }
@@ -56,16 +65,24 @@ func init() {
 	mirrorCmd.Flags().StringVar(&mirrorSignKey, "sign-key", "", "ed25519 private key (from `keygen`); sign manifests into the tree")
 	mirrorCmd.Flags().BoolVar(&mirrorPrune, "prune", false, "delete stale segments, manifests, and deltas in --out no longer in the catalog")
 	mirrorCmd.Flags().BoolVar(&mirrorForce, "force", false, "rewrite all files even when unchanged files already exist in --out")
+	mirrorCmd.Flags().BoolVar(&mirrorMetaOnly, "metadata-only", false, "write manifests, signatures, summaries and registry.json only; skip segments and the store")
+	mirrorCmd.MarkFlagsMutuallyExclusive("metadata-only", "prune")
 	mirrorCmd.MarkFlagRequired("out")
 	rootCmd.AddCommand(mirrorCmd)
 }
 
 func runMirror(_ *cobra.Command, _ []string) error {
-	s, err := store.Open(storeDir)
-	if err != nil {
-		return fmt.Errorf("open store: %w", err)
+	if mirrorMetaOnly && mirrorPrune {
+		return fmt.Errorf("--metadata-only cannot be combined with --prune (it would delete every segment)")
 	}
-	defer s.Close()
+	var s *store.Store
+	if !mirrorMetaOnly {
+		var err error
+		if s, err = store.Open(storeDir); err != nil {
+			return fmt.Errorf("open store: %w", err)
+		}
+		defer s.Close()
+	}
 
 	cat, err := httpapi.ScanCatalog(mirrorCatalog)
 	if err != nil {
@@ -91,6 +108,9 @@ func runMirror(_ *cobra.Command, _ []string) error {
 	}
 
 	writeSeg := func(hash string, expectedLen int) error {
+		if mirrorMetaOnly {
+			return nil
+		}
 		hash = strings.TrimPrefix(hash, "blake3:")
 		if _, ok := seen[hash]; ok {
 			return nil
@@ -140,7 +160,8 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		if err := putFile("genomes/"+a+"/manifest", raw); err != nil {
 			return err
 		}
-		if sig, ok := mirrorSig(signer, path, raw); ok {
+		sig, signed := mirrorSig(signer, path, raw)
+		if signed {
 			if err := putFile("genomes/"+a+"/manifest.sig", sig); err != nil {
 				return err
 			}
@@ -149,21 +170,23 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		if err != nil {
 			return fmt.Errorf("parse manifest %s: %w", a, err)
 		}
-		uniqSegs := map[string]struct{}{}
 		for _, c := range m.Chromosomes {
 			for _, seg := range c.Segments {
 				if err := writeSeg(seg.Hash, seg.Length); err != nil {
 					return err
 				}
-				uniqSegs[strings.TrimPrefix(seg.Hash, "blake3:")] = struct{}{}
 			}
 		}
-		registry = append(registry, httpapi.RegistryEntry{
-			Assembly: m.Assembly, Organism: m.Organism, Accession: m.Accession,
-			TaxonomyID: m.TaxonomyID, Source: m.Source, License: m.License,
-			AnnotationURL: m.AnnotationURL, Version: m.Version,
-			Segments: len(uniqSegs), Bases: m.TotalBases, Kind: "manifest",
-		})
+		summary := httpapi.NewGenomeSummary(m, httpapi.UniqueSegments(m))
+		summary.Signed = signed
+		sumBytes, err := json.MarshalIndent(summary, "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := putFile("genomes/"+a+"/summary.json", sumBytes); err != nil {
+			return err
+		}
+		registry = append(registry, summary.RegistryEntry)
 	}
 
 	// Raw delta blobs (skipped if superseded by a chunked recipe for the same assembly).
@@ -239,7 +262,9 @@ func runMirror(_ *cobra.Command, _ []string) error {
 	totalSegs := segWritten + segSkipped
 	totalBytes := segWrittenBytes + segSkippedBytes
 	fmt.Printf("mirrored %d manifests, %d deltas to %s\n", len(cat.Manifests), len(cat.Deltas)+len(cat.Recipes), mirrorOut)
-	if segSkipped > 0 {
+	if mirrorMetaOnly {
+		fmt.Println("  metadata only: segments skipped")
+	} else if segSkipped > 0 {
 		fmt.Printf("  %d unique segments, %s (%d written / %s, %d unchanged / %s skipped)\n",
 			totalSegs, fmtBytes(totalBytes), segWritten, fmtBytes(segWrittenBytes), segSkipped, fmtBytes(segSkippedBytes))
 	} else {

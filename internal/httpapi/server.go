@@ -130,17 +130,22 @@ type Status struct {
 // RegistryEntry is a genome summary for browsing — no segment hashes, so it is
 // cheap to list even for huge genomes. Served by /registry.
 type RegistryEntry struct {
-	Assembly      string `json:"assembly"`
-	Organism      string `json:"organism,omitempty"`
-	Accession     string `json:"accession,omitempty"`
-	TaxonomyID    int    `json:"taxonomy_id,omitempty"`
-	Source        string `json:"source,omitempty"`
-	License       string `json:"license,omitempty"`
-	AnnotationURL string `json:"annotation_url,omitempty"`
-	Version       int    `json:"version"`
-	Segments      int    `json:"segments"`
-	Bases         int    `json:"bases"`
-	Kind          string `json:"kind"` // "manifest" | "delta"
+	Assembly      string            `json:"assembly"`
+	Organism      string            `json:"organism,omitempty"`
+	Accession     string            `json:"accession,omitempty"`
+	TaxonomyID    int               `json:"taxonomy_id,omitempty"`
+	Source        string            `json:"source,omitempty"`
+	License       string            `json:"license,omitempty"`
+	AnnotationURL string            `json:"annotation_url,omitempty"`
+	AssemblyLevel string            `json:"assembly_level,omitempty"`
+	Lineage       *manifest.Lineage `json:"lineage,omitempty"`
+	Version       int               `json:"version"`
+	Segments      int               `json:"segments"`
+	Bases         int               `json:"bases"`
+	Chromosomes   int               `json:"chromosomes,omitempty"`
+	CreatedAt     *time.Time        `json:"created_at,omitempty"`
+	Signed        bool              `json:"signed,omitempty"` // a detached manifest.sig is published
+	Kind          string            `json:"kind"`             // "manifest" | "delta"
 }
 
 // DiscoverEntry is a registry genome plus this node's coverage of it — the basis
@@ -206,16 +211,10 @@ type server struct {
 // segset is a manifest's segment-hash set plus its total, cached so coverage is
 // recomputed each poll without re-parsing the manifest.
 type segset struct {
-	hashes        map[string]struct{}
-	total         int
-	organism      string
-	accession     string
-	taxonomyID    int
-	source        string
-	license       string
-	annotationURL string
-	version       int
-	bases         int
+	hashes  map[string]struct{}
+	total   int
+	entry   RegistryEntry  // registry listing for this genome (zero if unreadable)
+	summary *GenomeSummary // nil if the manifest could not be read
 }
 
 // NewHandler builds the HTTP handler for a node. eventsPath is the local activity
@@ -266,9 +265,11 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 
 	// Browsable summary of every genome this node knows (its catalog). Origin's
 	// is the network registry; a peer's lists what it can describe.
-	mux.HandleFunc("GET /registry", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, srv.registry())
-	})
+	registry := func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, srv.registry()) }
+	mux.HandleFunc("GET /registry", registry)
+	// Same document under the mirror's file name, so a node can stand in for
+	// the static mirror as a data source for the web portal.
+	mux.HandleFunc("GET /registry.json", registry)
 
 	// Discover: the upstream registry's genomes, each annotated with how much of
 	// it this node already holds — so a partial seeder learns "you have 60% of
@@ -445,6 +446,23 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 	mux.HandleFunc("HEAD /segments/{hash}", srv.hasSegment)
 	mux.HandleFunc("POST /segments/{hash}", srv.putSegment)
 	mux.HandleFunc("POST /genomes/{assembly}/manifest", srv.receiveManifest)
+
+	// Display summary: metadata + sequence names/lengths, no segment hashes.
+	mux.HandleFunc("GET /genomes/{assembly}/summary.json", func(w http.ResponseWriter, r *http.Request) {
+		a := r.PathValue("assembly")
+		if _, ok := srv.cur().Manifests[a]; !ok {
+			http.Error(w, "no manifest for assembly", http.StatusNotFound)
+			return
+		}
+		ss := srv.segsFor(a)
+		if ss.summary == nil {
+			http.Error(w, "manifest unreadable", http.StatusInternalServerError)
+			return
+		}
+		sum := *ss.summary
+		sum.Signed = srv.signed(a)
+		writeJSON(w, sum)
+	})
 
 	mux.HandleFunc("GET /genomes/{assembly}/manifest", func(w http.ResponseWriter, r *http.Request) {
 		p, ok := srv.cur().Manifests[r.PathValue("assembly")]
@@ -626,7 +644,7 @@ func (srv *server) seeding(held map[string]struct{}) []Seeding {
 				have++
 			}
 		}
-		out = append(out, Seeding{Assembly: a, Organism: ss.organism, Version: ss.version, Kind: "manifest", Have: have, Total: ss.total})
+		out = append(out, Seeding{Assembly: a, Organism: ss.entry.Organism, Version: ss.entry.Version, Kind: "manifest", Have: have, Total: ss.total})
 	}
 	// Recipe-backed deltas: coverage = chunks held / total chunks.
 	// Raw delta blobs: file-served from disk, always Have=1/Total=1 once tracked.
@@ -982,17 +1000,27 @@ func (srv *server) recipeSegsFor(assembly string) segset {
 
 // registry lists genome summaries for every genome in this node's catalog —
 // the browsable index. Cheap: no segment hashes, just counts and metadata.
+// signed reports whether a detached signature is published for a genome's
+// manifest. Checked per request, not cached with the parsed manifest: a
+// tracked manifest's .sig is relayed after the manifest itself is installed.
+func (srv *server) signed(assembly string) bool {
+	p, ok := srv.cur().Manifests[assembly]
+	if !ok {
+		return false
+	}
+	_, err := os.Stat(p + ".sig")
+	return err == nil
+}
+
 func (srv *server) registry() []RegistryEntry {
 	cur := srv.cur()
 	out := make([]RegistryEntry, 0, len(cur.Manifests)+len(cur.Recipes)+len(cur.Deltas))
 	for _, a := range keys(cur.Manifests) {
 		ss := srv.segsFor(a)
-		out = append(out, RegistryEntry{
-			Assembly: a, Organism: ss.organism, Accession: ss.accession,
-			TaxonomyID: ss.taxonomyID, Source: ss.source, License: ss.license,
-			AnnotationURL: ss.annotationURL, Version: ss.version,
-			Segments: ss.total, Bases: ss.bases, Kind: "manifest",
-		})
+		e := ss.entry
+		e.Assembly, e.Segments, e.Kind = a, ss.total, "manifest"
+		e.Signed = srv.signed(a)
+		out = append(out, e)
 	}
 	listed := map[string]struct{}{}
 	for _, a := range keys(cur.Recipes) {
@@ -1056,7 +1084,7 @@ func (srv *server) discover() []DiscoverEntry {
 		entry := DiscoverEntry{RegistryEntry: e, Local: local, Sources: sources[a]}
 		if local {
 			if _, isMan := cur.Manifests[a]; isMan {
-				entry.LocalVersion = srv.segsFor(a).version
+				entry.LocalVersion = srv.segsFor(a).entry.Version
 			}
 		}
 		// Exact coverage for genomes we already hold (free) or small enough to
@@ -1206,14 +1234,9 @@ func (srv *server) segsFor(assembly string) segset {
 				}
 			}
 			ss.total = len(ss.hashes)
-			ss.organism = m.Organism
-			ss.accession = m.Accession
-			ss.taxonomyID = m.TaxonomyID
-			ss.source = m.Source
-			ss.license = m.License
-			ss.annotationURL = m.AnnotationURL
-			ss.version = m.Version
-			ss.bases = m.TotalBases
+			sum := NewGenomeSummary(m, ss.total)
+			ss.entry = sum.RegistryEntry
+			ss.summary = &sum
 		}
 	}
 	srv.covCache[assembly] = ss

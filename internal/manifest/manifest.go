@@ -38,12 +38,30 @@ type Manifest struct {
 	License       string       `json:"license,omitempty"`
 	AnnotationURL string       `json:"annotation_url,omitempty"`
 	Notes         string       `json:"notes,omitempty"`
+	AssemblyLevel string       `json:"assembly_level,omitempty"` // NCBI level: Complete Genome, Chromosome, Scaffold, Contig
+	Lineage       *Lineage     `json:"lineage,omitempty"`
 	TotalBases    int          `json:"total_bases"`
 	Encoding      string       `json:"encoding"`
 	Chunking      Chunking     `json:"chunking"`
 	CreatedAt     time.Time    `json:"created_at"`
 	SegmentsRoot  string       `json:"segments_root"`
 	Chromosomes   []Chromosome `json:"chromosomes"`
+}
+
+// Lineage is the organism's NCBI taxonomic classification at the major ranks.
+// Every rank is optional: NCBI omits ranks a taxon does not have.
+type Lineage struct {
+	// Domain is the top-level group: Eukaryota, Bacteria or Archaea, and
+	// "Viruses" for acellular organisms, which NCBI files under an acellular
+	// root instead of a domain.
+	Domain  string `json:"domain,omitempty"`
+	Kingdom string `json:"kingdom,omitempty"`
+	Phylum  string `json:"phylum,omitempty"`
+	Class   string `json:"class,omitempty"`
+	Order   string `json:"order,omitempty"`
+	Family  string `json:"family,omitempty"`
+	Genus   string `json:"genus,omitempty"`
+	Species string `json:"species,omitempty"`
 }
 
 func (m *Manifest) Write(path string) error {
