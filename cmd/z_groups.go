@@ -27,6 +27,7 @@ func assignCommandGroups(root *cobra.Command) {
 		"ingest":      groupResearcher,
 		"reconstruct": groupResearcher,
 		"verify":      groupResearcher,
+		"diff":        groupResearcher,
 		"viz":         groupResearcher,
 		"info":        groupResearcher,
 		"gc":          groupResearcher,
