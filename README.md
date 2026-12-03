@@ -311,6 +311,7 @@ distributed MEM-finding, and the empirical findings behind these choices — is 
 | [DESIGN.md](DESIGN.md) | Full design document — concepts, architecture, internals |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Product positioning, architectural decisions, and active build roadmap |
 | [docs/custom-domain.md](docs/custom-domain.md) | Custom domain & institutional network build/deployment guide |
+| [integrations/](integrations/README.md) | Nextflow (DSL2) & Snakemake starter modules with shared `--store` caching |
 | [docs/adr/](docs/adr/) | Architecture Decision Records (including [ADR 0005: Labs & Vaults](docs/adr/0005-labs-and-vaults.md)) |
 | [web/](web/) | Static landing page & live catalog UI (deployed via [netlify.toml](netlify.toml)) |
 
