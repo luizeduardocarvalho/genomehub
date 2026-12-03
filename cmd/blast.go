@@ -397,9 +397,9 @@ func runVaultBlast(mode string, assemblies []string, out io.Writer) error {
 	if idPath == "" {
 		idPath = defaultResearcherKeyPath()
 	}
-	id, err := vault.LoadIdentity(idPath)
+	id, err := loadVaultIdentityFrom(idPath)
 	if err != nil {
-		return fmt.Errorf("load researcher identity %s: %w", idPath, err)
+		return err
 	}
 	sess, err := openRemoteVaultSession(blastVaultServer, id, blastCacheMax)
 	if err != nil {

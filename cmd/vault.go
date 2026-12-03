@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -25,7 +26,8 @@ import (
 )
 
 var (
-	vaultIdentityPath string
+	vaultIdentityPath   string
+	vaultPassphraseFile string
 
 	vaultKeygenName string
 	vaultKeygenOut  string
@@ -149,6 +151,7 @@ var vaultPublishCmd = &cobra.Command{
 
 func init() {
 	vaultCmd.PersistentFlags().StringVar(&vaultIdentityPath, "identity", "", "researcher private identity file (default: ~/.genomehub/researcher.key)")
+	vaultCmd.PersistentFlags().StringVar(&vaultPassphraseFile, "passphrase-file", "", "file containing passphrase to encrypt/unlock researcher.key (or set GENOMEHUB_VAULT_PASSPHRASE)")
 
 	vaultKeygenCmd.Flags().StringVar(&vaultKeygenName, "name", "", "human-readable researcher or lab name")
 	vaultKeygenCmd.Flags().StringVar(&vaultKeygenOut, "out", "", "private key output path (default: ~/.genomehub/researcher.key; writes sibling .pub)")
@@ -245,13 +248,34 @@ func defaultResearcherKeyPath() string {
 	return filepath.Join(filepath.Dir(storeDir), "researcher.key")
 }
 
-func loadVaultIdentity() (*vault.Identity, error) {
-	p := defaultResearcherKeyPath()
-	id, err := vault.LoadIdentity(p)
+func resolveVaultPassphrase() (string, error) {
+	if p := strings.TrimSpace(vaultPassphraseFile); p != "" {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return "", fmt.Errorf("read --passphrase-file %s: %w", p, err)
+		}
+		return strings.TrimRight(string(raw), "\r\n"), nil
+	}
+	return os.Getenv("GENOMEHUB_VAULT_PASSPHRASE"), nil
+}
+
+func loadVaultIdentityFrom(p string) (*vault.Identity, error) {
+	pass, err := resolveVaultPassphrase()
 	if err != nil {
+		return nil, err
+	}
+	id, err := vault.LoadIdentityWithPassphrase(p, pass)
+	if err != nil {
+		if errors.Is(err, vault.ErrPassphraseRequired) {
+			return nil, fmt.Errorf("identity %s is encrypted: set GENOMEHUB_VAULT_PASSPHRASE or pass --passphrase-file", p)
+		}
 		return nil, fmt.Errorf("load researcher identity %s (run `genomehub vault keygen` first): %w", p, err)
 	}
 	return id, nil
+}
+
+func loadVaultIdentity() (*vault.Identity, error) {
+	return loadVaultIdentityFrom(defaultResearcherKeyPath())
 }
 
 func appendVaultAudit(vDir, op, actor, note string) {
@@ -322,16 +346,24 @@ func runVaultKeygen(_ *cobra.Command, _ []string) error {
 	if _, err := os.Stat(privPath); err == nil {
 		return fmt.Errorf("identity already exists at %s (pass --out to write elsewhere)", privPath)
 	}
+	pass, err := resolveVaultPassphrase()
+	if err != nil {
+		return err
+	}
 	id, err := vault.GenerateIdentity(vaultKeygenName)
 	if err != nil {
 		return err
 	}
-	if err := vault.SaveIdentity(privPath, pubPath, id); err != nil {
+	if err := vault.SaveIdentityWithPassphrase(privPath, pubPath, id, pass); err != nil {
 		return err
 	}
 	pub := id.Public()
 	fmt.Printf("generated researcher identity:\n")
-	fmt.Printf("  private:  %s (mode 0600 — keep secret)\n", privPath)
+	if pass != "" {
+		fmt.Printf("  private:  %s (mode 0600, encrypted at rest with PBKDF2-SHA512 + AES-256-GCM)\n", privPath)
+	} else {
+		fmt.Printf("  private:  %s (mode 0600 — keep secret; set GENOMEHUB_VAULT_PASSPHRASE or --passphrase-file to encrypt at rest)\n", privPath)
+	}
 	fmt.Printf("  public:   %s (share with lab admins or sequencing vendors)\n", pubPath)
 	fmt.Printf("  sign_pub: %s\n", pub.SignPub)
 	fmt.Printf("  box_pub:  %s\n", pub.BoxPub)
