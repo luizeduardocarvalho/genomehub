@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -16,6 +18,7 @@ import (
 	"time"
 
 	"github.com/luizeduardocarvalho/genomehub/internal/fasta"
+	"github.com/luizeduardocarvalho/genomehub/internal/httpapi"
 	"github.com/luizeduardocarvalho/genomehub/internal/store"
 	"github.com/luizeduardocarvalho/genomehub/internal/vault"
 	"github.com/spf13/cobra"
@@ -27,6 +30,7 @@ var (
 	vaultServeAddr    string
 	vaultServeTLSCert string
 	vaultServeTLSKey  string
+	vaultServeRate    float64
 
 	vaultPullServer    string
 	vaultPullAssembly  string
@@ -69,6 +73,7 @@ func init() {
 	vaultServeCmd.Flags().StringVar(&vaultServeAddr, "addr", "127.0.0.1:8444", "listen address (default localhost; bind to LAN/VPN IP when sharing across lab)")
 	vaultServeCmd.Flags().StringVar(&vaultServeTLSCert, "tls-cert", "", "optional PEM certificate file for HTTPS")
 	vaultServeCmd.Flags().StringVar(&vaultServeTLSKey, "tls-key", "", "optional PEM private key file for HTTPS")
+	vaultServeCmd.Flags().Float64Var(&vaultServeRate, "rate", 20, "max requests/second per client IP (0 = unlimited)")
 	vaultServeCmd.MarkFlagRequired("vault")
 
 	vaultPullCmd.Flags().StringVar(&vaultPullServer, "server", "", "vault server base URL, e.g. http://lab-nas:8444 (required)")
@@ -112,7 +117,7 @@ func runVaultServe(_ *cobra.Command, _ []string) error {
 
 	httpSrv := &http.Server{
 		Addr:              vaultServeAddr,
-		Handler:           vsrv.Handler(),
+		Handler:           httpapi.RateLimit(vaultServeRate, vsrv.Handler()),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -132,6 +137,9 @@ func runVaultServe(_ *cobra.Command, _ []string) error {
 	fmt.Fprintf(os.Stderr, "vault %s serving on %s\n", r.VaultID, vaultServeAddr)
 	fmt.Fprintf(os.Stderr, "  mode:  %s (%s)\n", r.Mode, authDesc)
 	fmt.Fprintf(os.Stderr, "  store: %s (isolated 0700; never announced to public tracker)\n", vDir)
+	if vaultServeTLSCert == "" && !isLoopbackHost(listenAddrHost(vaultServeAddr)) {
+		fmt.Fprintf(os.Stderr, "  warning: serving vault over plain HTTP on non-loopback address %q — use --tls-cert/--tls-key or restrict to a WireGuard/Tailscale VPN\n", vaultServeAddr)
+	}
 
 	if err := listenAndServe(httpSrv, vaultServeTLSCert, vaultServeTLSKey); err != nil && err != http.ErrServerClosed {
 		return err
@@ -171,6 +179,35 @@ type remoteVaultSession struct {
 	wireBytes  int64
 }
 
+func isLoopbackHost(host string) bool {
+	h := strings.TrimSpace(strings.ToLower(host))
+	if h == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}
+
+func listenAddrHost(addr string) string {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return addr
+	}
+	return host
+}
+
+func warnIfPlainHTTPVault(w io.Writer, serverURL string) bool {
+	u, err := url.Parse(strings.TrimSpace(serverURL))
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(u.Scheme, "http") && !isLoopbackHost(u.Hostname()) {
+		fmt.Fprintf(w, "warning: connecting to vault %s over plain HTTP (non-loopback) — payloads remain E2E encrypted, but use https:// or a Tailscale/WireGuard VPN to protect auth headers and traffic metadata\n", serverURL)
+		return true
+	}
+	return false
+}
+
 func openRemoteVaultSession(serverURL string, id *vault.Identity, cacheMax string) (*remoteVaultSession, error) {
 	return openRemoteVaultSessionWithAdmin(serverURL, id, cacheMax, "")
 }
@@ -180,6 +217,7 @@ func openRemoteVaultSessionWithAdmin(serverURL string, id *vault.Identity, cache
 	if base == "" {
 		return nil, fmt.Errorf("--server is required")
 	}
+	warnIfPlainHTTPVault(os.Stderr, base)
 	rosterBytes, err := vaultSignedGET(base, "/vault.json", id)
 	if err != nil {
 		return nil, fmt.Errorf("fetch vault roster: %w", err)
