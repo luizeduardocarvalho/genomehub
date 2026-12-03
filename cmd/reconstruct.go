@@ -31,7 +31,16 @@ func init() {
 }
 
 func runReconstruct(_ *cobra.Command, _ []string) error {
-	chroms, err := reconstructFromManifest(reconstructManifest, true)
+	regions, err := loadRegions(reconstructRegions, reconstructBED)
+	if err != nil {
+		return err
+	}
+	var chroms []fasta.Chromosome
+	if len(regions) > 0 {
+		chroms, err = reconstructRegionsFromManifest(reconstructManifest, regions)
+	} else {
+		chroms, err = reconstructFromManifest(reconstructManifest, true)
+	}
 	if err != nil {
 		return err
 	}
