@@ -88,6 +88,6 @@ Once `#64` and `#65` (and any desired swarm-reliability PRs from `#42`/`#43`/`#4
 - **#47** — Store integrity scrubber (`genomehub fsck [--repair]`)
 - **#48** — Manifest comparison command (`genomehub diff <m1> <m2>`)
 - **#49** — Keyless SLSA build provenance & SPDX SBOM attestations
-- **#50** — Pure-Go linear-time SA-IS suffix array construction (`internal/fmindex`)
-- **#51** — `libp2p` transport & NAT hole-punching exploration
+- **#50** — Pure-Go linear-time SA-IS suffix array construction (`internal/fmindex`) — ✅ Merged (`#83`)
+- **#51** — `libp2p` transport & NAT hole-punching exploration — ✅ Completed ([ADR 0006](adr/0006-nat-traversal-and-p2p-transport.md) + `experiments/p2p-nat/`)
 - **#52** — Web Portal v2 (on hold)
