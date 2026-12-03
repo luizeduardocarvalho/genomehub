@@ -70,8 +70,14 @@ and manual browser downloads:
 | **PR B** | `#58` `genomehub viz` Naive vs. GenomeHub + BLAST laptop disk comparison (`--markdown`, `--svg`, `--json`) | ✅ Merged on `main` |
 | **PR C** | `#59` `genomehub stream` (bounded `--cache-max`) and `genomehub blast` (`dedup` + `stream` modes) | ✅ Merged on `main` |
 | **PR D** | `#60` `internal/vault` core crypto (identity, X25519 wrap, 4 KB pad, keyed convergent AES-256-GCM, `vault.json` roster, `SealPackage`, `embargo_until`) | ✅ Merged on `main` |
-| **PR E** | `#61` `cmd/vault.go` CLI (`keygen`, `init`, `add-member`, `remove-member`, `import`, `extract`, `seal`, `unseal`, `publish`, `list`) | ✅ Open (ready to merge) |
-| **PR F** | `genomehub vault serve` (Ed25519 member auth), `genomehub vault pull` (streaming decrypt), and `🔒 opaque` / unlocked `dash` integration | ✅ Open (ready to merge) |
+| **PR E** | `#61` `cmd/vault.go` CLI (`keygen`, `init`, `add-member`, `remove-member`, `import`, `extract`, `seal`, `unseal`, `publish`, `list`) | ✅ Merged on `main` |
+| **PR F** | `#63` `genomehub vault serve` (Ed25519 member auth), `genomehub vault pull` (streaming decrypt), and `🔒 opaque` / unlocked `dash` integration | ✅ Merged on `main` |
+| **Vault BLAST** | `#64` `genomehub blast --vault <server-url>` (dedup + streaming) and FASTQ `--strip-qual` on `vault import` / `vault pull` | 🔄 PR open |
+| **Key Epochs** | `#65` Multi-epoch key history (`prior_keys`) in signed `vault.json` so earlier-epoch datasets stay decryptable across member rotations | 🔄 PR open |
+
+### `v0.4.0` Release Readiness
+
+Once `#64` and `#65` (and any desired swarm-reliability PRs from `#42`/`#43`/`#47`/`#48`) are merged into `main`, tag and push `v0.4.0` to trigger `.github/workflows/release.yml` (GoReleaser binaries + multi-arch GHCR container image).
 
 ## Backlog Tracked in GitHub Issues
 
