@@ -449,6 +449,39 @@ func (r *Roster) RemoveMemberAndRotate(admin *Identity, removeSignPub string) ([
 	return newKey, nil
 }
 
+// RotateAndPurgePriorKeys generates a fresh K_vault at KeyEpoch+1, wraps it for
+// all current members, clears all PriorKeys entries, and re-signs the roster.
+// Intended to be paired with full dataset re-encryption (`genomehub vault rekey`)
+// after revoking a member when old epochs must be completely retired.
+func (r *Roster) RotateAndPurgePriorKeys(admin *Identity) ([32]byte, error) {
+	var newKey [32]byte
+	if err := r.Verify(); err != nil {
+		return newKey, err
+	}
+	if err := r.requireAdmin(admin); err != nil {
+		return newKey, err
+	}
+	if _, err := rand.Read(newKey[:]); err != nil {
+		return newKey, err
+	}
+	updated := make([]Member, len(r.Members))
+	for i, m := range r.Members {
+		w, err := WrapKey(m.BoxPub, newKey[:])
+		if err != nil {
+			return newKey, err
+		}
+		m.WrappedKey = w
+		m.PriorKeys = nil
+		updated[i] = m
+	}
+	r.Members = updated
+	r.KeyEpoch++
+	if err := r.sign(admin); err != nil {
+		return newKey, err
+	}
+	return newKey, nil
+}
+
 func (r *Roster) requireAdmin(id *Identity) error {
 	pub := id.Public().SignPub
 	for _, m := range r.Members {
