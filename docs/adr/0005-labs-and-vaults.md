@@ -172,9 +172,13 @@ keeping every segment blob indistinguishable from random bytes to outsiders:
    segments.
 
 4. **Encrypted Manifest (`<opaque-id>.manifest.enc`)**:
-   - The inner manifest JSON holds normal assembly metadata, `embargo_until`,
-     chromosome hashes, and per-segment `{hash: cipher_hash, key: K_seg,
-     plain_len: len(plaintext), cipher_len: len(blob)}`.
+   - Supports `format: "fasta" | "fastq" | "blob"` so a vault can hold both
+     assembled genomes (`fasta`) and raw sequencing deliveries (`fastq`, e.g.,
+     Nanopore/PacBio/Illumina runs) or annotations (`blob`) under the exact
+     same chunked encryption and access-control model.
+   - The inner manifest JSON holds normal dataset metadata, `format`,
+     `embargo_until`, chromosome/stream hashes, and per-segment `{hash:
+     cipher_hash, key: K_seg, plain_len: len(plaintext), cipher_len: len(blob)}`.
    - The manifest JSON is encrypted under `K_vault` using a fresh CSPRNG 96-bit
      nonce (`0x01 || nonce || AES-256-GCM`) and addressed by an opaque ID
      (`BLAKE3_Keyed(K_vault, "manifest-id:" || assembly)`), hiding assembly
@@ -197,15 +201,16 @@ To support external sequencing companies under NDA without granting them vault
 membership:
 
 ```bash
-# Sequencing vendor (needs ONLY the lab's public key):
-genomehub vault seal --to-pubkey lab.pub --fasta run042.fa --out run042.ghseal
+# Sequencing vendor (needs ONLY the lab's public key — works for FASTA or raw FASTQ):
+genomehub vault seal --to-pubkey lab.pub --input run042.fastq.gz --out run042.ghseal
 
 # Lab researcher (decrypts with researcher.key and imports into the vault):
-genomehub vault unseal --vault wheat-2026 --in run042.ghseal --embargo-until 2028-12-01
+genomehub vault unseal --vault antarctic-moss-2026 --in run042.ghseal --embargo-until 2028-12-01
 ```
 
 `vault seal` generates a fresh random 256-bit one-time key `K_pkg`, encrypts the
-FASTA in 4 KB-padded AES-256-GCM chunks, wraps `K_pkg` to the lab's X25519
+input file (FASTA, raw Nanopore/PacBio FASTQ, or any binary artifact) in
+4 KB-padded AES-256-GCM chunks, wraps `K_pkg` to the lab's X25519
 public key via ephemeral ECDH, and writes a self-contained authenticated archive
 (or streams to a lab drop-box endpoint). The vendor cannot read any existing
 vault data, and no intermediary in transit can inspect the delivery.
