@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/luizeduardocarvalho/genomehub/internal/httpapi"
+	"github.com/luizeduardocarvalho/genomehub/internal/schedule"
 	"github.com/luizeduardocarvalho/genomehub/internal/sign"
 	"github.com/luizeduardocarvalho/genomehub/internal/store"
 	trackerpkg "github.com/luizeduardocarvalho/genomehub/internal/tracker"
@@ -36,6 +37,7 @@ var (
 	nodeIdentity     string
 	nodeMaxBandwidth string
 	nodeMaxCPU       string
+	nodeSchedule     string
 )
 
 var nodeCmd = &cobra.Command{
@@ -68,6 +70,7 @@ func init() {
 	nodeCmd.Flags().StringVar(&nodeIdentity, "identity", "", "ed25519 private key file (from `keygen`); node id becomes its public key and announces are signed")
 	nodeCmd.Flags().StringVar(&nodeMaxBandwidth, "max-bandwidth", "", "aggregate upload bandwidth cap, e.g. 10MB/s (empty = unlimited)")
 	nodeCmd.Flags().StringVar(&nodeMaxCPU, "max-cpu", "", "CPU cap as percent or core count, e.g. 50% or 2 (empty = unlimited)")
+	nodeCmd.Flags().StringVar(&nodeSchedule, "schedule", "", "active local-time window, e.g. \"22:00-06:00\" or \"weekdays 22:00-06:00\" (empty = always)")
 	nodeCmd.MarkFlagRequired("tracker")
 	rootCmd.AddCommand(nodeCmd)
 }
@@ -138,12 +141,17 @@ func runNode(_ *cobra.Command, _ []string) error {
 	if bwLimit > 0 {
 		fmt.Fprintf(os.Stderr, "  upload:  capped to %s/s\n", fmtBytes(bwLimit))
 	}
+	schedWin, err := parseScheduleFlag(nodeSchedule)
+	if err != nil {
+		return err
+	}
+	logScheduleWindow(schedWin)
 
 	opts, err := signerOpts(cat, nodeSignKey)
 	if err != nil {
 		return err
 	}
-	h := httpapi.RateLimit(nodeRate, httpapi.CORS(httpapi.ControlAuth(authToken, httpapi.BandwidthLimit(bwLimit, httpapi.NewHandler(s, cat, eventsPath(), nodeRegistry, manifestCacheDir(), tracker, opts...)))))
+	h := httpapi.RateLimit(nodeRate, httpapi.CORS(httpapi.ControlAuth(authToken, schedule.Gate(schedWin, time.Now, httpapi.BandwidthLimit(bwLimit, httpapi.NewHandler(s, cat, eventsPath(), nodeRegistry, manifestCacheDir(), tracker, opts...))))))
 	warnIfControlPlaneOpen()
 	srv := &http.Server{Addr: nodeAddr, Handler: h}
 	go func() {
@@ -154,6 +162,7 @@ func runNode(_ *cobra.Command, _ []string) error {
 	fmt.Fprintf(os.Stderr, "node %s serving %s, tracker %s\n", id, advertise, tracker)
 
 	prevHeld := -1
+	announced := false
 	announce := func() {
 		hashes, err := s.ListHashes()
 		if err != nil {
@@ -166,15 +175,35 @@ func runNode(_ *cobra.Command, _ []string) error {
 			fmt.Fprintf(os.Stderr, "announce failed: %v\n", err)
 			return
 		}
+		announced = true
 		// log only when the held count changes, so re-announces are quiet
 		if len(hashes) != prevHeld {
 			fmt.Fprintf(os.Stderr, "announced %d held segments\n", len(hashes))
 			prevHeld = len(hashes)
 		}
 	}
-	if tracker != "" {
-		announce()
+	leaveTracker := func() {
+		if tracker == "" || !announced {
+			return
+		}
+		lb := announceBody{NodeID: id, Address: advertise}
+		signBody("leave", &lb, idSigner)
+		_ = trackerPost(tracker, "/leave", lb)
+		announced = false
+		prevHeld = -1
 	}
+	syncSchedule := func() {
+		if tracker == "" {
+			return
+		}
+		if schedWin.Active(time.Now()) {
+			announce()
+		} else if announced {
+			fmt.Fprintf(os.Stderr, "schedule paused (%s); leaving tracker until active window\n", schedWin.String())
+			leaveTracker()
+		}
+	}
+	syncSchedule()
 
 	// heartbeat loop + signal handling
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -186,26 +215,56 @@ func runNode(_ *cobra.Command, _ []string) error {
 	ticker := time.NewTicker(hb)
 	defer ticker.Stop()
 
+	var schedTimer *time.Timer
+	var schedCh <-chan time.Time
+	resetSchedTimer := func() {
+		if schedWin.AlwaysActive() {
+			return
+		}
+		d := schedWin.NextChange(time.Now())
+		if d <= 0 {
+			return
+		}
+		// Add 100ms cushion so time.Now() is strictly past the boundary.
+		d += 100 * time.Millisecond
+		if schedTimer == nil {
+			schedTimer = time.NewTimer(d)
+		} else {
+			if !schedTimer.Stop() {
+				select {
+				case <-schedTimer.C:
+				default:
+				}
+			}
+			schedTimer.Reset(d)
+		}
+		schedCh = schedTimer.C
+	}
+	resetSchedTimer()
+	defer func() {
+		if schedTimer != nil {
+			schedTimer.Stop()
+		}
+	}()
+
 	for {
 		select {
 		case <-ctx.Done():
-			if tracker != "" {
+			if tracker != "" && announced {
 				fmt.Fprintln(os.Stderr, "\nleaving network...")
-				lb := announceBody{NodeID: id, Address: advertise}
-				signBody("leave", &lb, idSigner)
-				_ = trackerPost(tracker, "/leave", lb)
+				leaveTracker()
 			}
 			shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			srv.Shutdown(shutCtx)
 			cancel()
 			return nil
+		case <-schedCh:
+			syncSchedule()
+			resetSchedTimer()
 		case <-ticker.C:
-			// re-announce content each tick so the tracker reflects segments
-			// gained since startup (a node that downloaded data becomes a seeder
-			// for it); announce also refreshes liveness.
-			if tracker != "" {
-				announce()
-			}
+			// re-announce content each tick while inside the schedule window so
+			// the tracker reflects segments gained since startup and stays fresh.
+			syncSchedule()
 		}
 	}
 }

@@ -28,6 +28,7 @@ var (
 	seedTunnel       bool
 	seedMaxBandwidth string
 	seedMaxCPU       string
+	seedSchedule     string
 )
 
 var seedCmd = &cobra.Command{
@@ -60,6 +61,7 @@ func init() {
 	seedCmd.Flags().BoolVar(&seedTunnel, "tunnel", false, "auto-create a Cloudflare quick tunnel for public reachability (needs cloudflared)")
 	seedCmd.Flags().StringVar(&seedMaxBandwidth, "max-bandwidth", "", "aggregate upload bandwidth cap, e.g. 10MB/s (empty = unlimited)")
 	seedCmd.Flags().StringVar(&seedMaxCPU, "max-cpu", "", "CPU cap as percent or core count, e.g. 50% or 2 (empty = unlimited)")
+	seedCmd.Flags().StringVar(&seedSchedule, "schedule", "", "active local-time window, e.g. \"22:00-06:00\" or \"weekdays 22:00-06:00\" (empty = always)")
 	rootCmd.AddCommand(seedCmd)
 }
 
@@ -132,6 +134,7 @@ func runSeed(cmd *cobra.Command, args []string) error {
 	nodeIdentity = idPath
 	nodeMaxBandwidth = seedMaxBandwidth
 	nodeMaxCPU = seedMaxCPU
+	nodeSchedule = seedSchedule
 	return runNode(cmd, args)
 }
 

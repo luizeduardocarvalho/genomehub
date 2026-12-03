@@ -28,6 +28,7 @@ var (
 	workID          string
 	workThreads     int
 	workMaxCPU      string
+	workSchedule    string
 	workOnce        bool
 	workPoll        time.Duration
 )
@@ -52,6 +53,7 @@ func init() {
 	workCmd.Flags().StringVar(&workID, "id", "", "worker id (default: hostname)")
 	workCmd.Flags().IntVar(&workThreads, "threads", 4, "minimap2 threads")
 	workCmd.Flags().StringVar(&workMaxCPU, "max-cpu", "", "CPU cap as percent or core count, e.g. 50% or 2 (caps GOMAXPROCS and minimap2 threads)")
+	workCmd.Flags().StringVar(&workSchedule, "schedule", "", "active local-time window, e.g. \"22:00-06:00\" or \"weekdays 22:00-06:00\" (empty = always)")
 	workCmd.Flags().BoolVar(&workOnce, "once", false, "process one job then exit")
 	workCmd.Flags().DurationVar(&workPoll, "poll", 5*time.Second, "how long to wait between empty claims")
 	workCmd.MarkFlagRequired("coordinator")
@@ -65,6 +67,11 @@ func runWork(_ *cobra.Command, _ []string) error {
 	} else if cpuCap > 0 && (workThreads <= 0 || workThreads > cpuCap) {
 		workThreads = cpuCap
 	}
+	schedWin, err := parseScheduleFlag(workSchedule)
+	if err != nil {
+		return err
+	}
+	logScheduleWindow(schedWin)
 	id := workID
 	if id == "" {
 		if h, err := os.Hostname(); err == nil {
@@ -101,6 +108,22 @@ func runWork(_ *cobra.Command, _ []string) error {
 	for {
 		if ctx.Err() != nil {
 			return nil
+		}
+		if !schedWin.Active(time.Now()) {
+			if workOnce {
+				fmt.Fprintf(os.Stderr, "outside active schedule window (%s); exiting\n", schedWin.String())
+				return nil
+			}
+			loggedPause := false
+			ok := waitForScheduleWindow(ctx, schedWin, time.Now, func(wait time.Duration) {
+				if !loggedPause {
+					fmt.Fprintf(os.Stderr, "outside schedule window (%s); waiting %s\n", schedWin.String(), formatScheduleWait(wait))
+					loggedPause = true
+				}
+			})
+			if !ok {
+				return nil
+			}
 		}
 		job, ok, err := claimJob(coord, id)
 		if err != nil {
