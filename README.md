@@ -23,8 +23,8 @@ A 32 GB genome, 90% similar to one you already have:
   with GenomeHub ........ ~3.2 GB   (only the 10% that's new)
 ```
 
-> [PolyForm Noncommercial 1.0.0](LICENSE) — free for research, education, and nonprofit
-> use. Commercial use requires a separate license. Source-available, not open source.
+> [Apache License 2.0](LICENSE) — OSI-approved open source. Free for academic labs,
+> hospitals, commercial sequencing vendors, and redistribution.
 
 ---
 
@@ -338,10 +338,8 @@ routing, server/client, peer swarm, and distributed MEM-finding (all verified on
 
 ## License
 
-[PolyForm Noncommercial License 1.0.0](LICENSE).
+[Apache License 2.0](LICENSE) (see also [`NOTICE`](NOTICE)).
 
-GenomeHub is **source-available, not open source**. Use, modify, fork, and redistribute
-freely **for any noncommercial purpose** — research, education, personal study, and use
-by academic, government, public-research, and nonprofit organizations all qualify. Forks
-must keep this same license. **Commercial / for-profit use is not granted** — contact the
-author for a separate commercial license.
+GenomeHub is **OSI-approved open source** with an explicit patent grant. Use, modify,
+fork, and redistribute freely across academic labs, hospitals, commercial sequencing
+vendors, and HPC clusters.

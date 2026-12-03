@@ -34,10 +34,9 @@ Files:
 
 Steps to submit:
 
-1. **Confirm licensing**: Check whether you want to keep `PolyForm Noncommercial 1.0.0` or move the core CLI/protocol to an OSI-approved license (`Apache-2.0` / `MIT`) — Bioconda requires redistributable terms and strongly prefers OSI-approved licenses.
-2. Fork `bioconda/bioconda-recipes` and copy `packaging/bioconda/` to `recipes/genomehub/`.
-3. Update `version` and `sha256` in `meta.yaml` if submitting a newer release tag:
+1. Fork `bioconda/bioconda-recipes` and copy `packaging/bioconda/` to `recipes/genomehub/`.
+2. Update `version` and `sha256` in `meta.yaml` to match the release tag you are submitting:
    ```bash
    curl -fsSL https://github.com/luizeduardocarvalho/genomehub/archive/refs/tags/v<VERSION>.tar.gz | shasum -a 256
    ```
-4. Open a PR on `bioconda/bioconda-recipes` — Bioconda CI builds and tests all platforms automatically.
+3. Open a PR on `bioconda/bioconda-recipes` — Bioconda CI builds and tests all platforms automatically (GenomeHub is licensed under `Apache-2.0`).

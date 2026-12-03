@@ -26,12 +26,8 @@ test:
 
 about:
   home: https://github.com/luizeduardocarvalho/genomehub
-  # NOTE: GenomeHub currently uses PolyForm Noncommercial 1.0.0. Bioconda
-  # prefers OSI-approved licenses (e.g. Apache-2.0 / MIT) or explicit
-  # redistributable permission; confirm license policy before submitting PR
-  # to bioconda/bioconda-recipes.
-  license: PolyForm-Noncommercial-1.0.0
-  license_family: OTHER
+  license: Apache-2.0
+  license_family: APACHE
   license_file: LICENSE
   summary: Content-addressable, deduplicating distribution and encrypted Lab Vaults for genomic data
   doc_url: https://github.com/luizeduardocarvalho/genomehub/blob/main/docs/users.md

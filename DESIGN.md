@@ -1257,13 +1257,8 @@ Deploy:
 
 ## License
 
-[PolyForm Noncommercial License 1.0.0](LICENSE) — see [`LICENSE`](LICENSE).
+[Apache License 2.0](LICENSE) — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
 
-GenomeHub is **source-available, not open source**. You may use, modify, fork,
-and redistribute it freely **for any noncommercial purpose** — research,
-education, personal study, and use by academic, government, public-research, and
-other nonprofit organizations all qualify. Forks must keep this same license.
-
-**Commercial / for-profit use is not granted** by this license. If you want to
-use GenomeHub in a commercial context, contact the author for a separate
-commercial license.
+GenomeHub is **OSI-approved open source** with an explicit patent grant. You may
+use, modify, fork, and redistribute it freely across academic, nonprofit, clinical,
+and commercial environments.
