@@ -1,0 +1,38 @@
+{
+ "assembly": "SARS-CoV-2",
+ "organism": "Severe acute respiratory syndrome coronavirus 2",
+ "accession": "GCF_009858895.2",
+ "taxonomy_id": 2697049,
+ "source": "NCBI RefSeq",
+ "assembly_level": "Complete Genome",
+ "lineage": {
+  "domain": "Viruses",
+  "kingdom": "Orthornavirae",
+  "phylum": "Pisuviricota",
+  "class": "Pisoniviricetes",
+  "order": "Nidovirales",
+  "family": "Coronaviridae",
+  "genus": "Betacoronavirus",
+  "species": "Betacoronavirus pandemicum"
+ },
+ "version": 1,
+ "segments": 1,
+ "bases": 29903,
+ "chromosomes": 1,
+ "created_at": "2026-06-15T11:34:53.336445977Z",
+ "signed": true,
+ "kind": "manifest",
+ "segments_root": "blake3:916b94386bc5f318ee3d63c201043afb6fbd73f33663dd96997e3b3b7d3dff13",
+ "chunking": {
+  "algorithm": "gear",
+  "min_size": 262144,
+  "max_size": 1048576
+ },
+ "sequences": [
+  {
+   "name": "NC_045512.2",
+   "length": 29903,
+   "segments": 1
+  }
+ ]
+}

@@ -1,0 +1,80 @@
+/* ══ GenomeHub design tokens: shared by the landing page and the portal ══ */
+:root {
+  color-scheme: dark;
+  --bg:#090c10; --bg-2:#0b0f16; --bg-card:#0e1420; --bg-deep:#0a0e14; --bg-input:#070b11; --bg-hover:#0f1824;
+  --line:#192230; --line-soft:#111e2c; --line-strong:#243447;
+  --text:#c4d4e2; --text-strong:#e2ecf5; --muted:#7a9abb; --dim:#5c86a0; --faint:#4a7090;
+  --cyan:#2bb8d0; --cyan-deep:#0c2538; --cyan-line:#1a4060;
+  --green:#1ed183; --amber:#ef9f1a; --violet:#9575f0; --red:#f24a6a;
+  --mono:'JetBrains Mono',ui-monospace,'Cascadia Code',Menlo,monospace;
+  --gutter:52px;
+}
+@media (max-width:900px) { :root { --gutter:24px; } }
+@media (max-width:480px) { :root { --gutter:16px; } }
+
+*, *::before, *::after { box-sizing:border-box; }
+html { scroll-behavior:smooth; -webkit-text-size-adjust:100%; }
+@media (prefers-reduced-motion:reduce) {
+  html { scroll-behavior:auto; }
+  *, *::before, *::after { animation-duration:.001ms !important; animation-iteration-count:1 !important; transition-duration:.001ms !important; }
+}
+body {
+  margin:0; background:var(--bg); color:var(--text);
+  font-family:var(--mono); min-height:100vh; overflow-x:hidden;
+}
+a { text-decoration:none; color:inherit; }
+:focus-visible { outline:2px solid var(--cyan); outline-offset:2px; }
+::selection { background:#1a4060; color:var(--text-strong); }
+code, kbd, pre { font-family:var(--mono); }
+
+.tnum { font-variant-numeric:tabular-nums; }
+.visually-hidden {
+  position:absolute !important; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden;
+  clip:rect(0 0 0 0); white-space:nowrap; border:0;
+}
+
+@keyframes pulse-dot { 0%,100%{opacity:1} 55%{opacity:.15} }
+.dot-online { color:var(--green); animation:pulse-dot 2s ease-in-out infinite; }
+
+/* ══ NAV (shared) ══ */
+.nav {
+  position:sticky; top:0; z-index:100; display:flex; align-items:center;
+  height:48px; padding:0 var(--gutter); background:rgba(9,12,16,.92);
+  backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line);
+}
+.nav .grow { flex:1; }
+.brand { color:var(--cyan); font-weight:700; letter-spacing:.12em; font-size:13px; }
+.sep { color:var(--line-strong); padding:0 10px; }
+.ver { color:var(--dim); font-size:11px; }
+.nav-links { display:flex; align-items:center; gap:28px; }
+.nav-links a { color:var(--muted); font-size:12px; letter-spacing:.06em; }
+.nav-links a:hover { color:var(--text-strong); }
+.btn-cta {
+  display:inline-flex; align-items:center; gap:6px; background:var(--cyan-deep);
+  border:1px solid var(--cyan-line); color:var(--cyan) !important; font-size:11px; padding:7px 16px;
+  letter-spacing:.06em;
+}
+.btn-cta:hover { border-color:var(--cyan); }
+.btn-cta span { font-size:9px; }
+
+/* ══ Buttons ══ */
+.btn {
+  display:inline-block; font:inherit; font-size:12px; padding:10px 22px; letter-spacing:.06em; cursor:pointer;
+}
+.btn-primary { background:var(--cyan-deep); border:1px solid var(--cyan); color:var(--cyan); }
+.btn-primary:hover { background:#0f2f46; }
+.btn-ghost { background:transparent; border:1px solid var(--line-strong); color:var(--muted); }
+.btn-ghost:hover { border-color:var(--dim); color:var(--text); }
+
+.kicker { color:var(--dim); font-size:10px; text-transform:uppercase; letter-spacing:.2em; margin-bottom:10px; }
+
+/* ══ FOOTER (shared) ══ */
+.footer { padding:28px var(--gutter); display:flex; align-items:center; flex-wrap:wrap; gap:8px 0; border-top:1px solid var(--line-soft); }
+.footer .brand { font-size:12px; }
+.footer .desc { color:var(--dim); font-size:11px; }
+.footer .grow { flex:1; }
+.footer .lic { color:var(--dim); font-size:10px; letter-spacing:.06em; }
+@media (max-width:600px) {
+  .footer .grow { flex-basis:100%; height:0; }
+}

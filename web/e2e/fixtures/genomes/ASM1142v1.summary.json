@@ -1,0 +1,73 @@
+{
+ "assembly": "ASM1142v1",
+ "organism": "Aspergillus nidulans FGSC A4",
+ "accession": "GCF_000011425.1",
+ "taxonomy_id": 227321,
+ "source": "NCBI RefSeq",
+ "assembly_level": "Chromosome",
+ "lineage": {
+  "domain": "Eukaryota",
+  "kingdom": "Fungi",
+  "phylum": "Ascomycota",
+  "class": "Eurotiomycetes",
+  "order": "Eurotiales",
+  "family": "Aspergillaceae",
+  "genus": "Aspergillus",
+  "species": "Aspergillus nidulans"
+ },
+ "version": 1,
+ "segments": 34,
+ "bases": 29828291,
+ "chromosomes": 8,
+ "created_at": "2026-06-15T11:36:32.809267239Z",
+ "signed": true,
+ "kind": "manifest",
+ "segments_root": "blake3:9e439a61d402237e38f9b13217122424d2a4db122f8d6fcddbb681a9b35bd100",
+ "chunking": {
+  "algorithm": "gear",
+  "min_size": 262144,
+  "max_size": 1048576
+ },
+ "sequences": [
+  {
+   "name": "NC_066257.1",
+   "length": 3704807,
+   "segments": 4
+  },
+  {
+   "name": "NC_066258.1",
+   "length": 4011161,
+   "segments": 5
+  },
+  {
+   "name": "NC_066259.1",
+   "length": 3412996,
+   "segments": 4
+  },
+  {
+   "name": "NC_066260.1",
+   "length": 2831538,
+   "segments": 3
+  },
+  {
+   "name": "NC_066261.1",
+   "length": 3145033,
+   "segments": 3
+  },
+  {
+   "name": "NC_066262.1",
+   "length": 3354444,
+   "segments": 4
+  },
+  {
+   "name": "NC_066263.1",
+   "length": 4492219,
+   "segments": 5
+  },
+  {
+   "name": "NC_066264.1",
+   "length": 4876093,
+   "segments": 6
+  }
+ ]
+}

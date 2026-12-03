@@ -1,0 +1,31 @@
+{
+  "name": "genomehub-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "preact": "^11.2.0",
+    "preact-iso": "^2.12.2"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.17",
+    "@playwright/test": "^1.65.2",
+    "@preact/preset-vite": "^2.10.6",
+    "@testing-library/preact": "^3.2.6",
+    "@testing-library/user-event": "^14.6.14",
+    "@types/node": "^26.6.11",
+    "jsdom": "^31.0.1",
+    "preact-render-to-string": "^6.8.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

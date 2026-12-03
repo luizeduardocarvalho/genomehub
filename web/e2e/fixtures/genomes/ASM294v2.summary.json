@@ -1,0 +1,48 @@
+{
+ "assembly": "ASM294v2",
+ "organism": "Schizosaccharomyces pombe",
+ "version": 1,
+ "segments": 17,
+ "bases": 12631379,
+ "chromosomes": 6,
+ "created_at": "2026-06-15T11:36:20.502790012Z",
+ "kind": "manifest",
+ "segments_root": "blake3:0a9ffdb5437960c9335856538ea66c298cf50c184a40ee71b855a8f2f454bb6b",
+ "chunking": {
+  "algorithm": "gear",
+  "min_size": 262144,
+  "max_size": 1048576
+ },
+ "sequences": [
+  {
+   "name": "I",
+   "length": 5579133,
+   "segments": 6
+  },
+  {
+   "name": "II",
+   "length": 4539804,
+   "segments": 5
+  },
+  {
+   "name": "III",
+   "length": 2452883,
+   "segments": 3
+  },
+  {
+   "name": "MT",
+   "length": 19431,
+   "segments": 1
+  },
+  {
+   "name": "MTR",
+   "length": 20128,
+   "segments": 1
+  },
+  {
+   "name": "AB325691",
+   "length": 20000,
+   "segments": 1
+  }
+ ]
+}
