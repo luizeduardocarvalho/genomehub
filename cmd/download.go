@@ -79,11 +79,25 @@ type downloader struct {
 	regions    []fasta.Region      // optional genomic interval extractions (empty = full chromosomes)
 	quiet      bool                // suppress stderr logs and TTY progress bar (for TUI callers)
 
-	wire       atomic.Int64 // bytes received over the network
-	fetched    atomic.Int64 // segments fetched
-	skipped    atomic.Int64 // segments already local
-	fromPeer   atomic.Int64 // segments fetched from a peer (not origin)
-	fromOrigin atomic.Int64 // segments fetched from origin
+	wire          atomic.Int64 // bytes received over the network
+	fetched       atomic.Int64 // segments fetched
+	skipped       atomic.Int64 // segments already local
+	fromPeer      atomic.Int64 // segments fetched from a peer (not origin)
+	fromOrigin    atomic.Int64 // segments fetched from origin
+	peerFallbacks atomic.Int64 // peer retries/fallbacks (404, error, or corrupt hash)
+	bloomMisses   atomic.Int64 // peer 404s (e.g. Bloom filter false positives)
+
+	healthOnce sync.Once
+	peerHealth *peerHealthTracker
+}
+
+func (d *downloader) health() *peerHealthTracker {
+	d.healthOnce.Do(func() {
+		if d.peerHealth == nil {
+			d.peerHealth = newPeerHealthTracker()
+		}
+	})
+	return d.peerHealth
 }
 
 func runDownload(_ *cobra.Command, args []string) error {
@@ -166,7 +180,12 @@ func runDownload(_ *cobra.Command, args []string) error {
 	}
 	fmt.Fprintf(out, "  segments: %d fetched, %d already local\n", d.fetched.Load(), d.skipped.Load())
 	if d.tracker != "" {
-		fmt.Fprintf(out, "  sources: %d from peers, %d from origin\n", d.fromPeer.Load(), d.fromOrigin.Load())
+		if fb := d.peerFallbacks.Load(); fb > 0 {
+			fmt.Fprintf(out, "  sources: %d from peers, %d from origin (%d fallback(s), %d Bloom 404(s))\n",
+				d.fromPeer.Load(), d.fromOrigin.Load(), fb, d.bloomMisses.Load())
+		} else {
+			fmt.Fprintf(out, "  sources: %d from peers, %d from origin\n", d.fromPeer.Load(), d.fromOrigin.Load())
+		}
 	}
 	fmt.Fprintf(out, "  over the wire: %s\n", fmtBytesInt(d.wire.Load()))
 	return nil
@@ -739,16 +758,37 @@ func (d *downloader) ensureSegment(hashWithPrefix string) ([]byte, error) {
 		return d.store.Get(hash)
 	}
 
-	// Try peers from the tracker first.
+	// Try healthy peers from the tracker first, ordered by EWMA latency and
+	// skipping peers currently in cooldown after errors/repeated 404s.
 	if d.tracker != "" {
-		for _, peer := range d.trackerPeers(hash) {
+		h := d.health()
+		for _, peer := range h.RankPeers(d.trackerPeers(hash)) {
+			t0 := time.Now()
 			body, status, err := d.getURL(strings.TrimRight(peer, "/") + "/segments/" + hash)
-			if err != nil || status != http.StatusOK {
+			if err != nil {
+				h.RecordFailure(peer)
+				d.peerFallbacks.Add(1)
+				continue
+			}
+			if status == http.StatusNotFound {
+				// Expected occasionally under compact Bloom filter announces;
+				// fall back cleanly to the next peer or origin.
+				h.RecordNotFound(peer)
+				d.bloomMisses.Add(1)
+				d.peerFallbacks.Add(1)
+				continue
+			}
+			if status != http.StatusOK {
+				h.RecordFailure(peer)
+				d.peerFallbacks.Add(1)
 				continue
 			}
 			if store.HashBytes(body) != hash {
+				h.RecordFailure(peer)
+				d.peerFallbacks.Add(1)
 				continue // bad bytes from a peer — try the next source
 			}
+			h.RecordSuccess(peer, time.Since(t0))
 			if _, err := d.store.Put(body); err != nil {
 				return nil, err
 			}
