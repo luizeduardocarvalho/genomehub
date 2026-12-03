@@ -2,8 +2,11 @@ package vault
 
 import (
 	"bytes"
+	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -58,6 +61,50 @@ func TestIdentityPersistenceAndKeyWrap(t *testing.T) {
 	}
 	if _, err := UnwrapKey(bob, wrapped); err == nil {
 		t.Fatalf("expected UnwrapKey(bob) to fail")
+	}
+}
+
+func TestPassphraseEncryptedIdentityAtRest(t *testing.T) {
+	dir := t.TempDir()
+	alice, err := GenerateIdentity("Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	privPath := filepath.Join(dir, "alice-enc.key")
+	pubPath := filepath.Join(dir, "alice-enc.pub")
+	pass := "antarctic-moss-strong-passphrase!"
+
+	if err := SaveIdentityWithPassphrase(privPath, pubPath, alice, pass); err != nil {
+		t.Fatal(err)
+	}
+
+	// Verify raw private key hex does NOT appear anywhere in the on-disk JSON.
+	raw, err := os.ReadFile(privPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), hex.EncodeToString(alice.SignPriv)) ||
+		strings.Contains(string(raw), hex.EncodeToString(alice.BoxPriv.Bytes())) {
+		t.Fatalf("encrypted identity leaked plaintext key bytes on disk")
+	}
+
+	// Loading without passphrase returns ErrPassphraseRequired.
+	if _, err := LoadIdentity(privPath); !errors.Is(err, ErrPassphraseRequired) {
+		t.Fatalf("LoadIdentity without passphrase = %v, want ErrPassphraseRequired", err)
+	}
+
+	// Wrong passphrase fails authentication.
+	if _, err := LoadIdentityWithPassphrase(privPath, "wrong-pass"); err == nil {
+		t.Fatalf("expected error on wrong passphrase")
+	}
+
+	// Correct passphrase restores exact Ed25519 + X25519 keys.
+	loaded, err := LoadIdentityWithPassphrase(privPath, pass)
+	if err != nil {
+		t.Fatalf("LoadIdentityWithPassphrase failed: %v", err)
+	}
+	if loaded.Public() != alice.Public() {
+		t.Fatalf("public key mismatch after decrypt")
 	}
 }
 

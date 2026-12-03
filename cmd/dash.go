@@ -198,7 +198,7 @@ func (m dashModel) fetchVaultStatus() tea.Cmd {
 	return func() tea.Msg {
 		var id *vault.Identity
 		if strings.TrimSpace(vid) != "" {
-			id, _ = vault.LoadIdentity(vid)
+			id, _ = loadVaultIdentityFrom(vid)
 		}
 		return vaultStatusMsg{summary: formatVaultDashSummary(vsrv, id)}
 	}
