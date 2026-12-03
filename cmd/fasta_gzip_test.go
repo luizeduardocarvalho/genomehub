@@ -10,11 +10,11 @@ import (
 
 func TestDefaultAssemblyFromPathStripsGzip(t *testing.T) {
 	cases := map[string]string{
-		"/tmp/TAIR10.fna.gz":  "TAIR10",
-		"Ler0.fasta.GZ":       "Ler0",
-		"Cvi0.fa.bgz":         "Cvi0",
-		"plain.fa":            "plain",
-		"noext":               "noext",
+		"/tmp/TAIR10.fna.gz": "TAIR10",
+		"Ler0.fasta.GZ":      "Ler0",
+		"Cvi0.fa.bgz":        "Cvi0",
+		"plain.fa":           "plain",
+		"noext":              "noext",
 	}
 	for in, want := range cases {
 		if got := defaultAssemblyFromPath(in); got != want {

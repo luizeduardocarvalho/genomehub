@@ -167,7 +167,7 @@ func (w *BGZFWriter) writeChunk(chunk []byte) error {
 	hdr[2] = 0x08 // CM = deflate
 	hdr[3] = 0x04 // FLG = FEXTRA
 	// MTIME[4..7] = 0, XFL[8] = 0
-	hdr[9] = 0xff // OS = unknown
+	hdr[9] = 0xff                                // OS = unknown
 	binary.LittleEndian.PutUint16(hdr[10:12], 6) // XLEN = 6
 	hdr[12] = 'B'                                // SI1
 	hdr[13] = 'C'                                // SI2

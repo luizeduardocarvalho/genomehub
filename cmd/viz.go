@@ -21,10 +21,10 @@ const (
 )
 
 var uniqueColors = []string{
-	"\033[41m\033[97m", // red
-	"\033[44m\033[97m", // blue
-	"\033[45m\033[97m", // magenta
-	"\033[46m\033[30m", // cyan
+	"\033[41m\033[97m",  // red
+	"\033[44m\033[97m",  // blue
+	"\033[45m\033[97m",  // magenta
+	"\033[46m\033[30m",  // cyan
 	"\033[101m\033[30m", // bright red
 }
 

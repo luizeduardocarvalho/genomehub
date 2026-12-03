@@ -8,12 +8,12 @@ import (
 )
 
 const (
-	peerEWMAAlpha          = 0.3
-	peerUnmeasuredScoreMs  = 50.0
-	peerBaseCooldown       = 5 * time.Second
-	peerMaxCooldown        = 60 * time.Second
-	peerMaxNotFoundStreak  = 5
-	peerNotFoundPenaltyMs  = 25.0
+	peerEWMAAlpha         = 0.3
+	peerUnmeasuredScoreMs = 50.0
+	peerBaseCooldown      = 5 * time.Second
+	peerMaxCooldown       = 60 * time.Second
+	peerMaxNotFoundStreak = 5
+	peerNotFoundPenaltyMs = 25.0
 )
 
 type peerStats struct {

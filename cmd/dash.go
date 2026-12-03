@@ -673,9 +673,9 @@ func (m dashModel) viewSeeding() string {
 			} else {
 				// Recipe-backed delta: show real chunk coverage.
 				pct := 0
-		if s.Total > 0 {
-			pct = s.Have * 100 / s.Total
-		}
+				if s.Total > 0 {
+					pct = s.Have * 100 / s.Total
+				}
 				st := stAmber
 				role := "delta partial"
 				switch {

@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"text/tabwriter"
-	"os"
 
 	"github.com/luizeduardocarvalho/genomehub/internal/httpapi"
 	"github.com/spf13/cobra"
