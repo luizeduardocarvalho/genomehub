@@ -1,5 +1,5 @@
 {% set name = "genomehub" %}
-{% set version = "0.5.1" %}
+{% set version = "0.6.1" %}
 
 package:
   name: {{ name }}
@@ -7,7 +7,7 @@ package:
 
 source:
   url: https://github.com/luizeduardocarvalho/genomehub/archive/refs/tags/v{{ version }}.tar.gz
-  sha256: 0f29171c203c3a9e7276b8c6f618b8c513a3f680b4183632a1ef62d5f00b9f3e
+  sha256: f588bdbeeffe30e8afb9c5e2ae8266fb9b1dd04b8ed575b4faaa73c88f2e5e4b
 
 build:
   number: 0
