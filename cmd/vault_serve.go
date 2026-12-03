@@ -28,10 +28,11 @@ var (
 	vaultServeTLSCert string
 	vaultServeTLSKey  string
 
-	vaultPullServer   string
-	vaultPullAssembly string
-	vaultPullOutput   string
-	vaultPullCacheMax string
+	vaultPullServer    string
+	vaultPullAssembly  string
+	vaultPullOutput    string
+	vaultPullCacheMax  string
+	vaultPullStripQual bool
 
 	dashVaultServer   string
 	dashVaultIdentity string
@@ -73,6 +74,7 @@ func init() {
 	vaultPullCmd.Flags().StringVar(&vaultPullAssembly, "assembly", "", "dataset/assembly name to pull (required)")
 	vaultPullCmd.Flags().StringVar(&vaultPullOutput, "output", "", "output file path (required; '-' streams to stdout)")
 	vaultPullCmd.Flags().StringVar(&vaultPullCacheMax, "cache-max", "", "optional bounded local cache cap for encrypted segments (e.g. 10GB)")
+	vaultPullCmd.Flags().BoolVar(&vaultPullStripQual, "strip-qual", false, "convert pulled FASTQ stream into BLAST-ready FASTA on-the-fly by stripping quality scores")
 	vaultPullCmd.MarkFlagRequired("server")
 	vaultPullCmd.MarkFlagRequired("assembly")
 	vaultPullCmd.MarkFlagRequired("output")
@@ -158,94 +160,118 @@ func vaultSignedGET(base, path string, id *vault.Identity) ([]byte, error) {
 	return body, nil
 }
 
-func runVaultPull(_ *cobra.Command, _ []string) error {
-	id, err := loadVaultIdentity()
-	if err != nil {
-		return err
-	}
-	base := strings.TrimRight(strings.TrimSpace(vaultPullServer), "/")
-	if base == "" {
-		return fmt.Errorf("--server is required")
-	}
+type remoteVaultSession struct {
+	base       string
+	id         *vault.Identity
+	roster     *vault.Roster
+	vaultKey   [32]byte
+	cacheStore *store.Store
+	wireBytes  int64
+}
 
+func openRemoteVaultSession(serverURL string, id *vault.Identity, cacheMax string) (*remoteVaultSession, error) {
+	base := strings.TrimRight(strings.TrimSpace(serverURL), "/")
+	if base == "" {
+		return nil, fmt.Errorf("--server is required")
+	}
 	rosterBytes, err := vaultSignedGET(base, "/vault.json", id)
 	if err != nil {
-		return fmt.Errorf("fetch vault roster: %w", err)
+		return nil, fmt.Errorf("fetch vault roster: %w", err)
 	}
 	var r vault.Roster
 	if err := json.Unmarshal(rosterBytes, &r); err != nil {
-		return fmt.Errorf("parse vault roster: %w", err)
+		return nil, fmt.Errorf("parse vault roster: %w", err)
 	}
 	vKey, err := r.UnwrapVaultKey(id)
 	if err != nil {
-		return fmt.Errorf("unlock vault %q: %w", r.VaultID, err)
+		return nil, fmt.Errorf("unlock vault %q: %w", r.VaultID, err)
 	}
 
-	opaqueID := vault.OpaqueManifestID(vKey, vaultPullAssembly)
-	encManifest, err := vaultSignedGET(base, "/manifests/"+opaqueID, id)
-	if err != nil {
-		return fmt.Errorf("fetch opaque manifest for %q: %w", vaultPullAssembly, err)
-	}
-	vm, err := vault.OpenManifest(vKey, encManifest)
-	if err != nil {
-		return fmt.Errorf("decrypt manifest for %q: %w", vaultPullAssembly, err)
-	}
-
-	// Optional bounded local encrypted cache (kept strictly isolated inside vaults/<id>/cache/).
 	var cacheStore *store.Store
-	if strings.TrimSpace(vaultPullCacheMax) != "" {
+	if strings.TrimSpace(cacheMax) != "" {
 		vDir, err := vaultDir(r.VaultID)
-		if err != nil {
-			return err
-		}
-		cachePath := filepath.Join(vDir, "cache")
-		if err := os.MkdirAll(cachePath, 0o700); err != nil {
-			return err
-		}
-		cacheStore, err = store.Open(cachePath)
-		if err != nil {
-			return err
-		}
-		defer cacheStore.Close()
-		if err := applyCacheLimit(cacheStore, vaultPullCacheMax); err != nil {
-			return err
-		}
-	}
-
-	var wireBytes int64
-	fetchSeg := func(seg vault.VaultSegment) ([]byte, error) {
-		hash := strings.TrimPrefix(seg.Hash, "blake3:")
-		var blob []byte
-		var err error
-		if cacheStore != nil {
-			blob, err = cacheStore.Get(hash)
-		}
-		if len(blob) == 0 || err != nil {
-			blob, err = vaultSignedGET(base, "/segments/"+hash, id)
-			if err != nil {
-				return nil, err
-			}
-			wireBytes += int64(len(blob))
-			if store.HashBytes(blob) != hash {
-				return nil, fmt.Errorf("encrypted segment %s BLAKE3 mismatch", hash)
-			}
-			if cacheStore != nil {
-				_, _ = cacheStore.Put(blob)
-			}
-		}
-		segKey, err := seg.DecodeKey()
 		if err != nil {
 			return nil, err
 		}
-		return vault.OpenSegment(blob, segKey)
+		cachePath := filepath.Join(vDir, "cache")
+		if err := os.MkdirAll(cachePath, 0o700); err != nil {
+			return nil, err
+		}
+		cacheStore, err = store.Open(cachePath)
+		if err != nil {
+			return nil, err
+		}
+		if err := applyCacheLimit(cacheStore, cacheMax); err != nil {
+			cacheStore.Close()
+			return nil, err
+		}
 	}
 
+	return &remoteVaultSession{
+		base:       base,
+		id:         id,
+		roster:     &r,
+		vaultKey:   vKey,
+		cacheStore: cacheStore,
+	}, nil
+}
+
+func (vs *remoteVaultSession) Close() {
+	if vs.cacheStore != nil {
+		_ = vs.cacheStore.Close()
+	}
+}
+
+func (vs *remoteVaultSession) fetchManifest(assembly string) (*vault.VaultManifest, error) {
+	opaqueID := vault.OpaqueManifestID(vs.vaultKey, assembly)
+	encManifest, err := vaultSignedGET(vs.base, "/manifests/"+opaqueID, vs.id)
+	if err != nil {
+		return nil, fmt.Errorf("fetch opaque manifest for %q: %w", assembly, err)
+	}
+	vm, err := vault.OpenManifest(vs.vaultKey, encManifest)
+	if err != nil {
+		return nil, fmt.Errorf("decrypt manifest for %q: %w", assembly, err)
+	}
+	return vm, nil
+}
+
+func (vs *remoteVaultSession) fetchSegment(seg vault.VaultSegment) ([]byte, error) {
+	hash := strings.TrimPrefix(seg.Hash, "blake3:")
+	var blob []byte
+	var err error
+	if vs.cacheStore != nil {
+		blob, err = vs.cacheStore.Get(hash)
+	}
+	if len(blob) == 0 || err != nil {
+		blob, err = vaultSignedGET(vs.base, "/segments/"+hash, vs.id)
+		if err != nil {
+			return nil, err
+		}
+		vs.wireBytes += int64(len(blob))
+		if store.HashBytes(blob) != hash {
+			return nil, fmt.Errorf("encrypted segment %s BLAKE3 mismatch", hash)
+		}
+		if vs.cacheStore != nil {
+			_, _ = vs.cacheStore.Put(blob)
+		}
+	}
+	segKey, err := seg.DecodeKey()
+	if err != nil {
+		return nil, err
+	}
+	return vault.OpenSegment(blob, segKey)
+}
+
+// streamDatasetToWriter decrypts and verifies vm into dst. When stripQual is
+// true and vm is a FASTQ dataset, quality scores are stripped on-the-fly so dst
+// receives clean BLAST-ready FASTA. When vm is FormatFASTA, chroms are formatted
+// as standard 60-col FASTA.
+func (vs *remoteVaultSession) streamDatasetToWriter(vm *vault.VaultManifest, dst io.Writer, stripQual bool) error {
 	if vm.Format == vault.FormatFASTA {
-		chroms := make([]fasta.Chromosome, 0, len(vm.Streams))
 		for _, st := range vm.Streams {
 			seq := make([]byte, 0, min(int(st.Length), 16<<20))
 			for _, seg := range st.Segments {
-				plain, err := fetchSeg(seg)
+				plain, err := vs.fetchSegment(seg)
 				if err != nil {
 					return err
 				}
@@ -254,20 +280,89 @@ func runVaultPull(_ *cobra.Command, _ []string) error {
 			if got := "blake3:" + store.HashBytes(seq); got != st.Hash {
 				return fmt.Errorf("stream %s integrity check failed", st.Name)
 			}
-			chroms = append(chroms, fasta.Chromosome{Name: st.Name, Sequence: seq})
+			if err := fasta.WriteTo(dst, []fasta.Chromosome{{Name: st.Name, Sequence: seq}}); err != nil {
+				return err
+			}
 		}
-		if _, err := writeFASTAOutput(vaultPullOutput, chroms, false); err != nil {
-			return err
-		}
-		if !isStdoutPath(vaultPullOutput) {
-			_ = os.Chmod(vaultPullOutput, 0o600)
-		}
-		fmt.Fprintf(statusOut(vaultPullOutput), "pulled 🔒 %s from %s (%d chromosomes, %s over the wire) → %s\n",
-			vm.Assembly, r.VaultID, len(chroms), fmtBytes(wireBytes), vaultPullOutput)
 		return nil
 	}
 
-	// Stream decrypted FASTQ / generic blob directly to file (0600) or stdout ('-').
+	if stripQual && vm.Format == vault.FormatFASTQ {
+		pr, pw := io.Pipe()
+		errCh := make(chan error, 1)
+		go func() {
+			_, serr := vault.StripFASTQQuality(pr, dst)
+			_ = pr.CloseWithError(serr)
+			errCh <- serr
+		}()
+
+		var writeErr error
+		for _, st := range vm.Streams {
+			hPlain := blake3.New()
+			for _, seg := range st.Segments {
+				plain, err := vs.fetchSegment(seg)
+				if err != nil {
+					writeErr = err
+					break
+				}
+				_, _ = hPlain.Write(plain)
+				if _, err := pw.Write(plain); err != nil {
+					writeErr = err
+					break
+				}
+			}
+			if writeErr != nil {
+				break
+			}
+			if got := "blake3:" + hex.EncodeToString(hPlain.Sum(nil)); got != st.Hash {
+				writeErr = fmt.Errorf("stream %s integrity check failed", st.Name)
+				break
+			}
+		}
+		_ = pw.CloseWithError(writeErr)
+		stripErr := <-errCh
+		if writeErr != nil {
+			return writeErr
+		}
+		return stripErr
+	}
+
+	bw := bufio.NewWriterSize(dst, 256*1024)
+	for _, st := range vm.Streams {
+		hPlain := blake3.New()
+		for _, seg := range st.Segments {
+			plain, err := vs.fetchSegment(seg)
+			if err != nil {
+				return err
+			}
+			_, _ = hPlain.Write(plain)
+			if _, err := bw.Write(plain); err != nil {
+				return err
+			}
+		}
+		if got := "blake3:" + hex.EncodeToString(hPlain.Sum(nil)); got != st.Hash {
+			return fmt.Errorf("stream %s integrity check failed", st.Name)
+		}
+	}
+	return bw.Flush()
+}
+
+func runVaultPull(_ *cobra.Command, _ []string) error {
+	id, err := loadVaultIdentity()
+	if err != nil {
+		return err
+	}
+	sess, err := openRemoteVaultSession(vaultPullServer, id, vaultPullCacheMax)
+	if err != nil {
+		return err
+	}
+	defer sess.Close()
+
+	vm, err := sess.fetchManifest(vaultPullAssembly)
+	if err != nil {
+		return err
+	}
+
 	var dst io.Writer
 	var outFile *os.File
 	if isStdoutPath(vaultPullOutput) {
@@ -283,24 +378,8 @@ func runVaultPull(_ *cobra.Command, _ []string) error {
 		defer outFile.Close()
 		dst = outFile
 	}
-	bw := bufio.NewWriterSize(dst, 256*1024)
-	for _, st := range vm.Streams {
-		hPlain := blake3.New()
-		for _, seg := range st.Segments {
-			plain, err := fetchSeg(seg)
-			if err != nil {
-				return err
-			}
-			_, _ = hPlain.Write(plain)
-			if _, err := bw.Write(plain); err != nil {
-				return err
-			}
-		}
-		if got := "blake3:" + hex.EncodeToString(hPlain.Sum(nil)); got != st.Hash {
-			return fmt.Errorf("stream %s integrity check failed", st.Name)
-		}
-	}
-	if err := bw.Flush(); err != nil {
+
+	if err := sess.streamDatasetToWriter(vm, dst, vaultPullStripQual); err != nil {
 		return err
 	}
 	if outFile != nil {
@@ -308,8 +387,12 @@ func runVaultPull(_ *cobra.Command, _ []string) error {
 			return err
 		}
 	}
+	formatNote := vm.Format
+	if vaultPullStripQual && vm.Format == vault.FormatFASTQ {
+		formatNote = "fastq → fasta"
+	}
 	fmt.Fprintf(statusOut(vaultPullOutput), "pulled 🔒 %s from %s (%s, %s over the wire) → %s\n",
-		vm.Assembly, r.VaultID, vm.Format, fmtBytes(wireBytes), vaultPullOutput)
+		vm.Assembly, sess.roster.VaultID, formatNote, fmtBytes(sess.wireBytes), vaultPullOutput)
 	return nil
 }
 
