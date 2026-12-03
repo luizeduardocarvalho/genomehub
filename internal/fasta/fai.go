@@ -22,11 +22,16 @@ type FAIEntry struct {
 
 // WriteWithFAI writes chromosomes in 60-column FASTA format to path and emits
 // a samtools faidx-compatible index at path+".fai" in the same pass (zero extra
-// disk scan). Compressed paths (.gz / .bgz) are rejected because standard gzip
-// streams are not random-access seekable by byte offset.
+// disk scan). When path ends in .bgz, writes BGZF blocks and emits both
+// path+".gzi" and path+".fai". Plain .gz paths are rejected because standard
+// gzip streams are not random-access seekable (use .bgz or uncompressed .fa).
 func WriteWithFAI(path string, chroms []Chromosome) (faiPath string, retErr error) {
+	if isBGZFPath(path) {
+		fai, _, err := WriteBGZFWithFAI(path, chroms)
+		return fai, err
+	}
 	if isGzipPath(path) {
-		return "", fmt.Errorf("cannot write .fai index for compressed FASTA %q (write uncompressed .fa for samtools faidx compatibility)", path)
+		return "", fmt.Errorf("cannot write .fai index for plain gzip FASTA %q (use .bgz for BGZF+.gzi+.fai or uncompressed .fa)", path)
 	}
 
 	f, err := os.Create(path)
@@ -40,13 +45,29 @@ func WriteWithFAI(path string, chroms []Chromosome) (faiPath string, retErr erro
 	}()
 
 	w := bufio.NewWriterSize(f, 4*1024*1024)
+	entries, err := writeFASTAWithOffsets(w, chroms)
+	if err != nil {
+		return "", err
+	}
+	if err := w.Flush(); err != nil {
+		return "", err
+	}
+
+	faiPath = path + ".fai"
+	if err := writeFAIFile(faiPath, entries); err != nil {
+		return "", fmt.Errorf("write fai index: %w", err)
+	}
+	return faiPath, nil
+}
+
+func writeFASTAWithOffsets(w *bufio.Writer, chroms []Chromosome) ([]FAIEntry, error) {
 	entries := make([]FAIEntry, 0, len(chroms))
 	var offset int64
 
 	for _, c := range chroms {
 		hdr := ">" + c.Name + "\n"
 		if _, err := w.WriteString(hdr); err != nil {
-			return "", err
+			return nil, err
 		}
 		offset += int64(len(hdr))
 		seqOffset := offset
@@ -61,10 +82,10 @@ func WriteWithFAI(path string, chroms []Chromosome) (faiPath string, retErr erro
 		for i := 0; i < len(c.Sequence); i += lineWrap {
 			end := min(i+lineWrap, len(c.Sequence))
 			if _, err := w.Write(c.Sequence[i:end]); err != nil {
-				return "", err
+				return nil, err
 			}
 			if err := w.WriteByte('\n'); err != nil {
-				return "", err
+				return nil, err
 			}
 			offset += int64(end-i) + 1
 		}
@@ -77,19 +98,15 @@ func WriteWithFAI(path string, chroms []Chromosome) (faiPath string, retErr erro
 			LineWidth: lineWidth,
 		})
 	}
-	if err := w.Flush(); err != nil {
-		return "", err
-	}
+	return entries, nil
+}
 
-	faiPath = path + ".fai"
+func writeFAIFile(faiPath string, entries []FAIEntry) error {
 	var sb strings.Builder
 	for _, e := range entries {
 		fmt.Fprintf(&sb, "%s\t%d\t%d\t%d\t%d\n", e.Name, e.Length, e.Offset, e.LineBases, e.LineWidth)
 	}
-	if err := os.WriteFile(faiPath, []byte(sb.String()), 0o644); err != nil {
-		return "", fmt.Errorf("write fai index: %w", err)
-	}
-	return faiPath, nil
+	return os.WriteFile(faiPath, []byte(sb.String()), 0o644)
 }
 
 // ReadFAI parses a 5-column tab-separated samtools faidx (.fai) file.

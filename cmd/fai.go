@@ -9,9 +9,9 @@ var (
 )
 
 func init() {
-	downloadCmd.Flags().BoolVar(&downloadFAI, "fai", false, "also write a samtools faidx-compatible <output>.fai index")
-	reconstructCmd.Flags().BoolVar(&reconstructFAI, "fai", false, "also write a samtools faidx-compatible <output>.fai index")
-	reconstructDeltaCmd.Flags().BoolVar(&rdFAI, "fai", false, "also write a samtools faidx-compatible <output>.fai index")
+	downloadCmd.Flags().BoolVar(&downloadFAI, "fai", false, "also write a samtools faidx-compatible <output>.fai index (plus <output>.gzi for .bgz)")
+	reconstructCmd.Flags().BoolVar(&reconstructFAI, "fai", false, "also write a samtools faidx-compatible <output>.fai index (plus <output>.gzi for .bgz)")
+	reconstructDeltaCmd.Flags().BoolVar(&rdFAI, "fai", false, "also write a samtools faidx-compatible <output>.fai index (plus <output>.gzi for .bgz)")
 }
 
 func writeFASTAOutput(path string, chroms []fasta.Chromosome, withFAI bool) (string, error) {

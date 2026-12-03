@@ -88,8 +88,8 @@ func isGzipPath(path string) bool {
 	return strings.HasSuffix(low, ".gz") || strings.HasSuffix(low, ".bgz")
 }
 
-// Write serialises chromosomes in 60-column FASTA format. Paths ending in .gz
-// or .bgz are transparently gzip-compressed.
+// Write serialises chromosomes in 60-column FASTA format. Paths ending in .bgz
+// are written as BGZF (block gzip); paths ending in .gz are gzip-compressed.
 func Write(path string, chroms []Chromosome) (retErr error) {
 	f, err := os.Create(path)
 	if err != nil {
@@ -102,10 +102,16 @@ func Write(path string, chroms []Chromosome) (retErr error) {
 	}()
 
 	var dst io.Writer = f
-	var gz *gzip.Writer
-	if isGzipPath(path) {
-		gz = gzip.NewWriter(f)
+	var closer io.Closer
+	switch {
+	case isBGZFPath(path):
+		bgz := NewBGZFWriter(f)
+		dst = bgz
+		closer = bgz
+	case isGzipPath(path):
+		gz := gzip.NewWriter(f)
 		dst = gz
+		closer = gz
 	}
 
 	w := bufio.NewWriterSize(dst, 4*1024*1024)
@@ -126,8 +132,8 @@ func Write(path string, chroms []Chromosome) (retErr error) {
 	if err := w.Flush(); err != nil {
 		return err
 	}
-	if gz != nil {
-		if err := gz.Close(); err != nil {
+	if closer != nil {
+		if err := closer.Close(); err != nil {
 			return err
 		}
 	}
