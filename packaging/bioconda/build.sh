@@ -1,14 +1,15 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/bash
+
+set -o xtrace -o nounset -o pipefail -o errexit
 
 export CGO_ENABLED=0
-export GOPATH="${SRC_DIR}/.gopath"
-export GOCACHE="${SRC_DIR}/.gocache"
+export GOPATH="${PWD}/.gopath"
+export GOCACHE="${PWD}/.cache"
 
-mkdir -p "${PREFIX}/bin"
+mkdir -p "${GOPATH}" "${GOCACHE}" "${PREFIX}/bin"
 
 go build \
   -trimpath \
-  -ldflags "-s -w -X github.com/luizeduardocarvalho/genomehub/cmd.version=${PKG_VERSION}" \
-  -o "${PREFIX}/bin/genomehub" \
+  -o="${PREFIX}/bin/genomehub" \
+  -ldflags="-s -w -X github.com/luizeduardocarvalho/genomehub/cmd.version=${PKG_VERSION}" \
   .
