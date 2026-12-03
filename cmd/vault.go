@@ -38,13 +38,14 @@ var (
 	vaultMemberSignPub string
 	vaultMemberRole    string
 
-	vaultImportVault    string
-	vaultImportInput    string
-	vaultImportFormat   string
-	vaultImportAssembly string
-	vaultImportOrganism string
-	vaultImportEmbargo  string
-	vaultImportNotes    string
+	vaultImportVault     string
+	vaultImportInput     string
+	vaultImportFormat    string
+	vaultImportAssembly  string
+	vaultImportOrganism  string
+	vaultImportEmbargo   string
+	vaultImportNotes     string
+	vaultImportStripQual bool
 
 	vaultListID string
 
@@ -173,6 +174,7 @@ func init() {
 	vaultImportCmd.Flags().StringVar(&vaultImportOrganism, "organism", "", "organism name (stored encrypted inside manifest)")
 	vaultImportCmd.Flags().StringVar(&vaultImportEmbargo, "embargo-until", "", "optional embargo date (YYYY-MM-DD or RFC3339) enforced by vault publish")
 	vaultImportCmd.Flags().StringVar(&vaultImportNotes, "notes", "", "optional encrypted notes")
+	vaultImportCmd.Flags().BoolVar(&vaultImportStripQual, "strip-qual", false, "strip FASTQ quality scores into BLAST-ready FASTA before encrypting (smaller store; fastq inputs only)")
 	vaultImportCmd.MarkFlagRequired("vault")
 	vaultImportCmd.MarkFlagRequired("input")
 
@@ -443,10 +445,14 @@ func runVaultRemoveMember(_ *cobra.Command, _ []string) error {
 }
 
 func runVaultImport(_ *cobra.Command, _ []string) error {
-	return importFileIntoVault(vaultImportVault, vaultImportInput, vaultImportFormat, vaultImportAssembly, vaultImportOrganism, vaultImportEmbargo, vaultImportNotes)
+	return importFileIntoVaultWithOpts(vaultImportVault, vaultImportInput, vaultImportFormat, vaultImportAssembly, vaultImportOrganism, vaultImportEmbargo, vaultImportNotes, vaultImportStripQual)
 }
 
 func importFileIntoVault(vaultID, inputPath, formatFlag, assemblyFlag, organism, embargoStr, notes string) error {
+	return importFileIntoVaultWithOpts(vaultID, inputPath, formatFlag, assemblyFlag, organism, embargoStr, notes, false)
+}
+
+func importFileIntoVaultWithOpts(vaultID, inputPath, formatFlag, assemblyFlag, organism, embargoStr, notes string, stripQual bool) error {
 	vDir, err := vaultDir(vaultID)
 	if err != nil {
 		return err
@@ -466,6 +472,9 @@ func importFileIntoVault(vaultID, inputPath, formatFlag, assemblyFlag, organism,
 	format, err := detectVaultFormat(inputPath, formatFlag)
 	if err != nil {
 		return err
+	}
+	if stripQual && format != vault.FormatFASTQ {
+		return fmt.Errorf("--strip-qual is only supported for FASTQ inputs (detected format %q)", format)
 	}
 	embargo, err := parseEmbargoDate(embargoStr)
 	if err != nil {
@@ -537,12 +546,29 @@ func importFileIntoVault(vaultID, inputPath, formatFlag, assemblyFlag, organism,
 		}
 		defer f.Close()
 
+		var src io.Reader = f
+		var stripErrCh chan error
+		var stripStats vault.FASTQStripStats
+		storedFormat := format
+		if stripQual {
+			storedFormat = vault.FormatFASTAReads
+			pr, pw := io.Pipe()
+			stripErrCh = make(chan error, 1)
+			go func() {
+				var serr error
+				stripStats, serr = vault.StripFASTQQuality(f, pw)
+				_ = pw.CloseWithError(serr)
+				stripErrCh <- serr
+			}()
+			src = pr
+		}
+
 		const rawChunkSize = 64 * 1024
 		buf := make([]byte, rawChunkSize)
 		hPlain := blake3.New()
 		var segs []vault.VaultSegment
 		for {
-			n, rerr := io.ReadFull(f, buf)
+			n, rerr := io.ReadFull(src, buf)
 			if rerr != nil && rerr != io.EOF && rerr != io.ErrUnexpectedEOF {
 				return rerr
 			}
@@ -569,6 +595,14 @@ func importFileIntoVault(vaultID, inputPath, formatFlag, assemblyFlag, organism,
 			if rerr == io.EOF || rerr == io.ErrUnexpectedEOF {
 				break
 			}
+		}
+		if stripErrCh != nil {
+			if serr := <-stripErrCh; serr != nil {
+				return fmt.Errorf("strip fastq quality scores: %w", serr)
+			}
+			format = storedFormat
+			fmt.Fprintf(os.Stderr, "stripped FASTQ quality scores: %d read(s), %d bp → %s FASTA\n",
+				stripStats.Reads, stripStats.Bases, fmtBytes(totalPlain))
 		}
 		streams = append(streams, vault.VaultStream{
 			Name:     filepath.Base(inputPath),

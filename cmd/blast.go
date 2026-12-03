@@ -16,6 +16,7 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/manifest"
 	"github.com/luizeduardocarvalho/genomehub/internal/sign"
 	"github.com/luizeduardocarvalho/genomehub/internal/store"
+	"github.com/luizeduardocarvalho/genomehub/internal/vault"
 	"github.com/spf13/cobra"
 )
 
@@ -30,9 +31,11 @@ var (
 	blastCacheMax  string
 	blastEvalue    string
 	blastTask      string
-	blastBin       string
-	blastOut       string
-	blastChroms    []string
+	blastBin           string
+	blastOut           string
+	blastChroms        []string
+	blastVaultServer   string
+	blastVaultIdentity string
 )
 
 var blastCmd = &cobra.Command{
@@ -55,7 +58,8 @@ Output is tabular TSV (standard BLAST outfmt 6 with a leading 'assembly' column)
 
 Examples:
   genomehub blast --query cold_gene.fa G1 G2 G3 --cache-max 10GB
-  genomehub blast --query gene.fa --mode dedup TAIR10 Ler0 Cvi0 --out hits.tsv`,
+  genomehub blast --query gene.fa --mode dedup TAIR10 Ler0 Cvi0 --out hits.tsv
+  genomehub blast --query cold_gene.fa --vault http://lab-nas:8444 Sanionia_Run1 Polytrichum_Run2 --cache-max 10GB`,
 	Args: cobra.MinimumNArgs(1),
 	RunE: runBlast,
 }
@@ -74,6 +78,8 @@ func init() {
 	blastCmd.Flags().StringVar(&blastBin, "blastn", "blastn", "path to the blastn binary")
 	blastCmd.Flags().StringVar(&blastOut, "out", "", "output TSV file (default: stdout)")
 	blastCmd.Flags().StringSliceVar(&blastChroms, "chrom", nil, "restrict search to specific chromosome(s)")
+	blastCmd.Flags().StringVar(&blastVaultServer, "vault", "", "encrypted lab vault server URL (e.g. http://lab-nas:8444) to BLAST private genomes/reads directly")
+	blastCmd.Flags().StringVar(&blastVaultIdentity, "vault-identity", "", "researcher private identity file for --vault (default: ~/.genomehub/researcher.key)")
 	blastCmd.MarkFlagRequired("query")
 	rootCmd.AddCommand(blastCmd)
 }
@@ -99,6 +105,20 @@ func runBlast(_ *cobra.Command, args []string) error {
 		return fmt.Errorf("invalid --mode %q (expected auto, dedup, or stream)", blastMode)
 	}
 
+	var out io.Writer = os.Stdout
+	if strings.TrimSpace(blastOut) != "" {
+		f, err := os.Create(blastOut)
+		if err != nil {
+			return fmt.Errorf("create output %q: %w", blastOut, err)
+		}
+		defer f.Close()
+		out = f
+	}
+
+	if strings.TrimSpace(blastVaultServer) != "" {
+		return runVaultBlast(mode, args, out)
+	}
+
 	server, tracker, verifyKey := resolveNetwork(blastServer, blastTracker, blastVerifyKey, blastNoVerify)
 
 	s, err := store.Open(storeDir)
@@ -117,16 +137,6 @@ func runBlast(_ *cobra.Command, args []string) error {
 		if err != nil {
 			return fmt.Errorf("verify key: %w", err)
 		}
-	}
-
-	var out io.Writer = os.Stdout
-	if strings.TrimSpace(blastOut) != "" {
-		f, err := os.Create(blastOut)
-		if err != nil {
-			return fmt.Errorf("create output %q: %w", blastOut, err)
-		}
-		defer f.Close()
-		out = f
 	}
 
 	d := &downloader{
@@ -380,4 +390,196 @@ func execBlastn(subjectPath string) ([]byte, error) {
 		return nil, fmt.Errorf("%s failed: %w: %s", blastBin, err, strings.TrimSpace(stderr.String()))
 	}
 	return stdout.Bytes(), nil
+}
+
+func runVaultBlast(mode string, assemblies []string, out io.Writer) error {
+	idPath := strings.TrimSpace(blastVaultIdentity)
+	if idPath == "" {
+		idPath = defaultResearcherKeyPath()
+	}
+	id, err := vault.LoadIdentity(idPath)
+	if err != nil {
+		return fmt.Errorf("load researcher identity %s: %w", idPath, err)
+	}
+	sess, err := openRemoteVaultSession(blastVaultServer, id, blastCacheMax)
+	if err != nil {
+		return err
+	}
+	defer sess.Close()
+
+	chromFilter := parseChromFilter(blastChroms)
+
+	manifests := make([]*vault.VaultManifest, 0, len(assemblies))
+	allFASTA := true
+	for _, rawAsm := range assemblies {
+		asm := strings.TrimSpace(rawAsm)
+		if asm == "" {
+			continue
+		}
+		vm, err := sess.fetchManifest(asm)
+		if err != nil {
+			return err
+		}
+		if vm.Format != vault.FormatFASTA {
+			allFASTA = false
+		}
+		manifests = append(manifests, vm)
+	}
+	if len(manifests) == 0 {
+		return nil
+	}
+
+	// Convergent same-vault encryption produces identical ciphertext hashes for
+	// identical segments, so related FASTA assemblies inside a vault still get
+	// full deduplicated BLAST!
+	if mode == "dedup" || (mode == "auto" && len(manifests) > 1 && allFASTA) {
+		if !allFASTA {
+			if mode == "dedup" {
+				return fmt.Errorf("--mode dedup requires assembled FASTA vault datasets (use --mode stream or --mode auto for FASTQ/raw reads)")
+			}
+		} else {
+			uniqueSegs, placements, naiveSegs := buildVaultSegmentIndex(manifests, chromFilter)
+			if mode == "dedup" || len(uniqueSegs) < naiveSegs {
+				savedPct := 0.0
+				if naiveSegs > 0 {
+					savedPct = float64(naiveSegs-len(uniqueSegs)) * 100 / float64(naiveSegs)
+				}
+				fmt.Fprintf(os.Stderr, "vault dedup BLAST (🔒 %s): searching %d unique segments (vs. %d across %d assemblies — %.1f%% deduplicated)\n",
+					sess.roster.VaultID, len(uniqueSegs), naiveSegs, len(manifests), savedPct)
+				return runVaultDedupBlast(sess, uniqueSegs, placements, out)
+			}
+		}
+	}
+
+	// Stream each vault dataset one-by-one into a 0600 temp FASTA (auto-stripping
+	// FASTQ quality scores so blastn searches raw Nanopore/PacBio runs directly).
+	totalHits := 0
+	for i, vm := range manifests {
+		fmt.Fprintf(os.Stderr, "[%d/%d] streaming 🔒 %s (%s) from vault %s into %s...\n",
+			i+1, len(manifests), vm.Assembly, vm.Format, sess.roster.VaultID, blastBin)
+		if vm.Format == vault.FormatBlob {
+			return fmt.Errorf("vault dataset %q has format %q which is not a FASTA/FASTQ sequence", vm.Assembly, vm.Format)
+		}
+
+		tmp, err := os.CreateTemp("", "gh-vault-blast-*.fa")
+		if err != nil {
+			return err
+		}
+		tmpPath := tmp.Name()
+		_ = os.Chmod(tmpPath, 0o600)
+
+		writeErr := func() error {
+			defer tmp.Close()
+			if vm.Format == vault.FormatFASTA && len(chromFilter) > 0 {
+				filtered := *vm
+				filtered.Streams = nil
+				for _, st := range vm.Streams {
+					if _, ok := chromFilter[st.Name]; ok {
+						filtered.Streams = append(filtered.Streams, st)
+					}
+				}
+				return sess.streamDatasetToWriter(&filtered, tmp, false)
+			}
+			// Always strip quality scores for FormatFASTQ because blastn requires FASTA.
+			return sess.streamDatasetToWriter(vm, tmp, vm.Format == vault.FormatFASTQ)
+		}()
+		if writeErr != nil {
+			os.Remove(tmpPath)
+			return fmt.Errorf("stream vault dataset %s: %w", vm.Assembly, writeErr)
+		}
+
+		rawOut, err := execBlastn(tmpPath)
+		os.Remove(tmpPath)
+		if err != nil {
+			return fmt.Errorf("blast %s: %w", vm.Assembly, err)
+		}
+
+		sc := bufio.NewScanner(bytes.NewReader(rawOut))
+		sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+		for sc.Scan() {
+			line := strings.TrimSpace(sc.Text())
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			if _, err := fmt.Fprintf(out, "%s\t%s\n", vm.Assembly, line); err != nil {
+				return err
+			}
+			totalHits++
+		}
+		if err := sc.Err(); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintf(os.Stderr, "vault stream BLAST done: %d hit(s) across %d dataset(s) (%s over the wire)\n",
+		totalHits, len(manifests), fmtBytes(sess.wireBytes))
+	return nil
+}
+
+func buildVaultSegmentIndex(manifests []*vault.VaultManifest, chromFilter map[string]struct{}) (unique []vault.VaultSegment, placements map[string][]segPlacement, naiveCount int) {
+	placements = map[string][]segPlacement{}
+	seen := map[string]struct{}{}
+	for _, vm := range manifests {
+		for _, st := range vm.Streams {
+			if len(chromFilter) > 0 {
+				if _, ok := chromFilter[st.Name]; !ok {
+					continue
+				}
+			}
+			offset := 0
+			for _, seg := range st.Segments {
+				naiveCount++
+				hash := strings.TrimPrefix(seg.Hash, "blake3:")
+				if _, ok := seen[hash]; !ok {
+					seen[hash] = struct{}{}
+					unique = append(unique, seg)
+				}
+				placements[hash] = append(placements[hash], segPlacement{
+					Assembly:    vm.Assembly,
+					Chrom:       st.Name,
+					ChromOffset: offset,
+				})
+				offset += seg.PlainLen
+			}
+		}
+	}
+	return unique, placements, naiveCount
+}
+
+func runVaultDedupBlast(sess *remoteVaultSession, unique []vault.VaultSegment, placements map[string][]segPlacement, out io.Writer) error {
+	if len(unique) == 0 {
+		return nil
+	}
+	tmp, err := os.CreateTemp("", "gh-vault-dedup-blast-*.fa")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	_ = os.Chmod(tmpPath, 0o600)
+	defer os.Remove(tmpPath)
+
+	bw := bufio.NewWriterSize(tmp, 4*1024*1024)
+	for _, seg := range unique {
+		plain, err := sess.fetchSegment(seg)
+		if err != nil {
+			tmp.Close()
+			return fmt.Errorf("fetch vault segment %s: %w", seg.Hash, err)
+		}
+		hash := strings.TrimPrefix(seg.Hash, "blake3:")
+		if err := fasta.WriteTo(bw, []fasta.Chromosome{{Name: hash, Sequence: plain}}); err != nil {
+			tmp.Close()
+			return err
+		}
+	}
+	if err := bw.Flush(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	rawOut, err := execBlastn(tmpPath)
+	if err != nil {
+		return err
+	}
+	return mapDedupBlastHits(bytes.NewReader(rawOut), placements, out)
 }
