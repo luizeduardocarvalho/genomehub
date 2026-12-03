@@ -76,6 +76,7 @@ type downloader struct {
 	verifyPub  string              // legacy single pubkey hex (kept for callers/tests)
 	verifyPubs []string            // trusted pubkey hexes (supports key rotation & multi-institution trust)
 	chroms     map[string]struct{} // optional chromosome subset filter (empty = all)
+	quiet      bool                // suppress stderr logs and TTY progress bar (for TUI callers)
 
 	wire       atomic.Int64 // bytes received over the network
 	fetched    atomic.Int64 // segments fetched
@@ -162,6 +163,12 @@ func isGHD1(body []byte) bool {
 	return len(body) >= 4 && string(body[:4]) == "GHD1"
 }
 
+func (d *downloader) logf(format string, args ...any) {
+	if !d.quiet {
+		fmt.Fprintf(os.Stderr, format, args...)
+	}
+}
+
 func (d *downloader) verifyKeys() []string {
 	if len(d.verifyPubs) > 0 {
 		return d.verifyPubs
@@ -200,9 +207,9 @@ func (d *downloader) handleManifestSig(assembly string, manifestBody []byte) err
 			return fmt.Errorf("manifest %s signature does not match --verify-key (tampered or wrong origin)", assembly)
 		}
 		if len(keys) > 1 {
-			fmt.Fprintf(os.Stderr, "manifest %s signature verified (key %s…)\n", assembly, matched[:12])
+			d.logf("manifest %s signature verified (key %s…)\n", assembly, matched[:12])
 		} else {
-			fmt.Fprintf(os.Stderr, "manifest %s signature verified\n", assembly)
+			d.logf("manifest %s signature verified\n", assembly)
 		}
 	}
 	saveManifestSig(assembly, sig)
@@ -285,9 +292,9 @@ func (d *downloader) handleDeltaSig(assembly string, deltaBody []byte) error {
 		return fmt.Errorf("delta %s signature does not match --verify-key (tampered or wrong origin)", assembly)
 	}
 	if len(keys) > 1 {
-		fmt.Fprintf(os.Stderr, "delta %s signature verified (key %s…)\n", assembly, matched[:12])
+		d.logf("delta %s signature verified (key %s…)\n", assembly, matched[:12])
 	} else {
-		fmt.Fprintf(os.Stderr, "delta %s signature verified\n", assembly)
+		d.logf("delta %s signature verified\n", assembly)
 	}
 	return nil
 }
@@ -342,7 +349,7 @@ func (d *downloader) fromDeltaRecipe(assembly string, recipeJSON []byte) ([]fast
 	if r.Assembly != assembly {
 		return nil, fmt.Errorf("delta recipe assembly %q does not match requested %q", r.Assembly, assembly)
 	}
-	fmt.Fprintf(os.Stderr, "%s delta: %d chunks (%d bytes)\n", r.Assembly, len(r.Chunks), r.TotalSize)
+	d.logf("%s delta: %d chunks (%d bytes)\n", r.Assembly, len(r.Chunks), r.TotalSize)
 	// Persist the recipe before fetching chunks so interrupted downloads show as partial.
 	saveDeltaRecipeCache(assembly, recipeJSON)
 
@@ -388,7 +395,7 @@ func (d *downloader) fromDelta(assembly string, deltaBytes []byte) ([]fasta.Chro
 	if dl.Assembly != assembly {
 		return nil, fmt.Errorf("delta assembly %q does not match requested %q", dl.Assembly, assembly)
 	}
-	fmt.Fprintf(os.Stderr, "%s is a delta against %s — resolving reference...\n", dl.Assembly, dl.Reference)
+	d.logf("%s is a delta against %s — resolving reference...\n", dl.Assembly, dl.Reference)
 
 	// Validate requested chromosome filter against the delta up front before
 	// fetching the reference genome.
@@ -636,7 +643,7 @@ func (d *downloader) fetchAll(label string, hashes []string) error {
 	// Live single-line progress bar when stderr is an interactive terminal.
 	var progStop chan struct{}
 	var progDone chan struct{}
-	if isStderrTTY() {
+	if !d.quiet && isStderrTTY() {
 		progStop = make(chan struct{})
 		progDone = make(chan struct{})
 		render := func(final bool) {

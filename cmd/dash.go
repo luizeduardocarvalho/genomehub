@@ -132,6 +132,7 @@ type coverageMsg struct {
 
 type dashModel struct {
 	base, tracker, id string
+	outDir            string
 	interval          time.Duration
 	width, height     int
 
@@ -165,7 +166,7 @@ func newDashModel(base, trk, id string, interval time.Duration) dashModel {
 	ti.Placeholder = "filter genomes…"
 	ti.Prompt = "/"
 	ti.CharLimit = 64
-	return dashModel{base: base, tracker: trk, id: id, interval: interval, search: ti}
+	return dashModel{base: base, tracker: trk, id: id, outDir: dashOutDir, interval: interval, search: ti}
 }
 
 func (m dashModel) Init() tea.Cmd {
@@ -418,6 +419,12 @@ func (m dashModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.reconstructCmd(a)
 		}
 		return m, nil
+	case "L": // download and verify the selected genome to a local FASTA file
+		if a := m.selectedAssembly(); a != "" {
+			m.flash = "saving " + a + " locally…"
+			return m, m.saveLocalCmd(a)
+		}
+		return m, nil
 	case "S": // stop seeding the selected genome (keep segments → confirm)
 		if a := m.selectedAssembly(); a != "" {
 			m.confirm = "unseed:" + a
@@ -500,9 +507,9 @@ func (m dashModel) footer() string {
 	} else if m.searching {
 		keys = "[esc] cancel   [enter] apply   — typing filter"
 	} else if m.active == tabSeeding {
-		keys = "[/] search  [↑↓] sel  [D] download  [c] chroms  [R] reconstruct  [U] update  [S] stop  [X] del  [q] quit"
+		keys = "[/] search  [↑↓] sel  [D] dl  [L] save local  [c] chroms  [R] reconstruct  [U] update  [S] stop  [X] del  [q] quit"
 	} else if m.active == tabDiscover {
-		keys = "[/] search  [↑↓] sel  [T] track  [D] dl  [c] chroms  [R] reconstruct  [p] pause  [x] cancel  [S] stop  [X] del"
+		keys = "[/] search  [↑↓] sel  [T] track  [D] dl  [L] save local  [c] chroms  [R] reconstruct  [p] pause  [x] cancel"
 	}
 	if m.flash != "" && !m.searching {
 		return stFooter.Render(keys) + "\n  " + m.flash
