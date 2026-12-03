@@ -1,0 +1,35 @@
+[Unit]
+Description=GenomeHub Seeding Node
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=genomehub
+Group=genomehub
+EnvironmentFile=-/etc/genomehub/node.env
+ExecStart=/usr/local/bin/genomehub \
+  --store /var/lib/genomehub/segments \
+  node \
+  --addr :8080 \
+  --catalog /var/lib/genomehub/catalog \
+  --tracker ${GENOMEHUB_TRACKER} \
+  --registry ${GENOMEHUB_REGISTRY} \
+  --advertise ${GENOMEHUB_ADVERTISE} \
+  --identity /etc/genomehub/id.key \
+  --rate 50
+Restart=on-failure
+RestartSec=5s
+
+# Security hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/genomehub
+ReadOnlyPaths=/etc/genomehub
+LockPersonality=yes
+RestrictRealtime=yes
+
+[Install]
+WantedBy=multi-user.target
