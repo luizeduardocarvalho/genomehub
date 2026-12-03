@@ -1,0 +1,33 @@
+[Unit]
+Description=GenomeHub Distributed Alignment Coordinator
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=genomehub
+Group=genomehub
+EnvironmentFile=-/etc/genomehub/coordinator.env
+ExecStart=/usr/local/bin/genomehub \
+  --store /var/lib/genomehub/segments \
+  coordinator \
+  --addr :9100 \
+  --catalog /var/lib/genomehub/catalog \
+  --mem-dir /var/lib/genomehub/mems \
+  --state /var/lib/genomehub/mems/queue.json \
+  --rate 30
+Restart=on-failure
+RestartSec=5s
+
+# Security hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/genomehub
+ReadOnlyPaths=/etc/genomehub
+LockPersonality=yes
+RestrictRealtime=yes
+
+[Install]
+WantedBy=multi-user.target

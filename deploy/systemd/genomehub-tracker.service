@@ -1,0 +1,28 @@
+[Unit]
+Description=GenomeHub Stateless P2P Tracker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=genomehub
+Group=genomehub
+EnvironmentFile=-/etc/genomehub/tracker.env
+ExecStart=/usr/local/bin/genomehub tracker \
+  --addr :9000 \
+  --require-identity \
+  --verify \
+  --rate 100
+Restart=on-failure
+RestartSec=5s
+
+# Security hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+LockPersonality=yes
+RestrictRealtime=yes
+
+[Install]
+WantedBy=multi-user.target
