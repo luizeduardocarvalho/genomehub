@@ -9,7 +9,7 @@
 //	  sentinels:  '\x00'=0 < '\x01'=1 < 'A'=65
 //	        │
 //	        ▼
-//	Suffix array SA  (O(n log²n))
+//	Suffix array SA  (O(n) via SA-IS)
 //	        │
 //	        ▼
 //	BWT[i] = text[SA[i]-1]
@@ -31,7 +31,7 @@
 //   ~1/115 bp, typical lce ≈ 115, giving ~qLen · 13000 ops.
 // • For a true O(qLen · lce) implementation, use a bi-directional FM-index.
 // • filterMaximal is O(k²) in the MEM count k. Use an interval tree for k > 100k.
-// • buildSuffixArray is O(n log²n). Use SA-IS for n > 50 MB.
+// • buildSuffixArray uses pure-Go linear-time SA-IS (O(n) time and space).
 // • - strand MEMs require reverse-complementing the query and re-running FindMEMs.
 //   NativeFinder.FindMEMs searches only the forward strand.
 package fmindex
@@ -43,31 +43,11 @@ import (
 )
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Suffix array  (O(n log²n))
+// Suffix array  (O(n) via SA-IS)
 // ─────────────────────────────────────────────────────────────────────────────
 
 func buildSuffixArray(t []byte) []int32 {
-	n := len(t)
-	sa := make([]int32, n)
-	for i := range sa {
-		sa[i] = int32(i)
-	}
-	sort.Slice(sa, func(a, b int) bool {
-		ia, ib := sa[a], sa[b]
-		for ia < int32(n) && ib < int32(n) {
-			if t[ia] != t[ib] {
-				return t[ia] < t[ib]
-			}
-			ia++
-			ib++
-		}
-		// With sentinel '\x00' at position n-1, both suffixes always resolve
-		// before exhausting bounds. This branch is unreachable for valid input
-		// but is kept for correctness: if ia exhausted first it is the shorter
-		// suffix, which sorts lower.
-		return ia >= int32(n) && ib < int32(n)
-	})
-	return sa
+	return buildSuffixArraySAIS(t)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -177,8 +157,8 @@ type Finder struct {
 }
 
 // New builds a Finder for target and query.
-// Time: O(n log²n), Space: O(n) where n = len(target)+len(query).
-// For n > 50 MB, consider SA-IS construction.
+// Suffix array construction is O(n) time and O(n) space via SA-IS where
+// n = len(target)+len(query).
 func New(target, query []byte) *Finder {
 	tLen, qLen := len(target), len(query)
 	text := make([]byte, tLen+1+qLen+1)
