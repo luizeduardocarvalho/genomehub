@@ -76,6 +76,7 @@ type downloader struct {
 	verifyPub  string              // legacy single pubkey hex (kept for callers/tests)
 	verifyPubs []string            // trusted pubkey hexes (supports key rotation & multi-institution trust)
 	chroms     map[string]struct{} // optional chromosome subset filter (empty = all)
+	regions    []fasta.Region      // optional genomic interval extractions (empty = full chromosomes)
 	quiet      bool                // suppress stderr logs and TTY progress bar (for TUI callers)
 
 	wire       atomic.Int64 // bytes received over the network
@@ -101,6 +102,14 @@ func runDownload(_ *cobra.Command, args []string) error {
 		outPath = assembly + ".fa"
 	}
 
+	regions, err := loadRegions(downloadRegions, downloadBED)
+	if err != nil {
+		return err
+	}
+	if len(regions) > 0 && len(downloadChroms) > 0 {
+		return fmt.Errorf("cannot combine --chrom with --region or --bed")
+	}
+
 	server, tracker, verifyKey := resolveNetwork(downloadServer, downloadTracker, downloadVerifyKey, downloadNoVerify)
 
 	s, err := store.Open(storeDir)
@@ -115,6 +124,7 @@ func runDownload(_ *cobra.Command, args []string) error {
 		store:    s,
 		parallel: downloadParallel,
 		chroms:   parseChromFilter(downloadChroms),
+		regions:  regions,
 	}
 	if verifyKey != "" {
 		pubs, err := sign.ResolvePublicKeys(verifyKey)
@@ -420,6 +430,9 @@ func (d *downloader) fromDelta(assembly string, deltaBytes []byte) ([]fasta.Chro
 	if err != nil {
 		return nil, err
 	}
+	if len(d.regions) > 0 {
+		return sliceRegionsFromChroms(assembly, applied, d.regions)
+	}
 	if len(d.chroms) == 0 {
 		return applied, nil
 	}
@@ -491,6 +504,13 @@ func (d *downloader) fromManifestAll(assembly string, applyChromFilter bool) ([]
 	}
 	if m.Assembly != assembly {
 		return nil, fmt.Errorf("manifest assembly %q does not match requested %q", m.Assembly, assembly)
+	}
+
+	// Region/BED extraction: validate intervals, cache manifest, and fetch ONLY
+	// the segments overlapping the requested genomic coordinates.
+	if applyChromFilter && len(d.regions) > 0 {
+		saveManifestCache(assembly, body)
+		return d.fetchRegionsFromManifest(assembly, &m)
 	}
 
 	// Select requested chromosomes (or all when no filter is active).
