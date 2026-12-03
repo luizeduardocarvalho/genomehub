@@ -1,9 +1,9 @@
 # Deploy a GenomeHub swarm (one free VM)
 
-> **Note:** The reference deployment retired its always-on `:8443` origin in favor
-> of a static Cloudflare R2 mirror — see [deploy-mirror.md](deploy-mirror.md) for
-> the recommended read backbone. Use this guide if you want to self-host a live
-> origin node + tracker on your own VM.
+> **Note:** The reference deployment runs no VM. Content comes from a static
+> Cloudflare R2 mirror ([deploy-mirror.md](deploy-mirror.md)) and the tracker is a
+> Cloudflare Worker ([deploy-tracker.md](deploy-tracker.md)). Use this guide to
+> self-host a live origin node + `genomehub tracker` on your own VM instead.
 
 A complete swarm needs two always-on processes — a **tracker** (hash → peers
 index) and at least one **seeder node** holding the full catalog (nodes are

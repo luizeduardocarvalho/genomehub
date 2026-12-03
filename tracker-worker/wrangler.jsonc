@@ -1,0 +1,21 @@
+// GenomeHub tracker: `genomehub tracker` as a Worker + one Durable Object.
+// Deploy: npm run deploy (uses `wrangler login` locally, CLOUDFLARE_API_TOKEN in CI).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "genomehub-tracker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "durable_objects": {
+    "bindings": [{ "name": "REGISTRY", "class_name": "TrackerRegistry" }]
+  },
+  // SQLite-backed classes are what the Workers Free plan offers; the registry
+  // itself is in memory (nodes re-announce every 30 s).
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TrackerRegistry"] }],
+  "vars": {
+    "REQUIRE_IDENTITY": "true",
+    "VERIFY_ANNOUNCE": "true",
+    "NODE_TIMEOUT_SECONDS": "90"
+  }
+}

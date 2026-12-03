@@ -1,6 +1,6 @@
 # Custom Domain & Institutional Network Guide
 
-By default, GenomeHub ships preconfigured for the public reference network (`r2.dev` mirror + `duckdns.org` tracker). When attaching a dedicated domain (e.g. `genomehub.org`) or operating a private/institutional consortium network (`genomes.example.edu`), you can migrate cleanly without forcing users to pass flags on every command.
+By default, GenomeHub ships preconfigured for the public reference network (`r2.dev` mirror + Cloudflare Worker tracker). When attaching a dedicated domain (e.g. `genomehub.org`) or operating a private/institutional consortium network (`genomes.example.edu`), you can migrate cleanly without forcing users to pass flags on every command.
 
 ## Recommended DNS Layout
 

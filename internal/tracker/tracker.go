@@ -343,6 +343,72 @@ func (r *Registry) peers(hash string) []string {
 	return out
 }
 
+// MaxBatchHashes bounds one POST /peers request: large enough for any genome in
+// a few requests, small enough to keep a lookup cheap.
+const MaxBatchHashes = 10000
+
+// BatchPeersRequest is the body of POST /peers.
+type BatchPeersRequest struct {
+	Hashes []string `json:"hashes"`
+}
+
+// BatchPeersResponse answers POST /peers: the live holders of every requested
+// hash that has at least one (hashes without holders are omitted), plus how
+// many nodes are online, so a client seeing 0 can skip the tracker entirely.
+type BatchPeersResponse struct {
+	Peers  map[string][]string `json:"peers"`
+	Online int                 `json:"online"`
+}
+
+// peersMany resolves many hashes under one lock.
+func (r *Registry) peersMany(hashes []string) BatchPeersResponse {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	resp := BatchPeersResponse{Peers: map[string][]string{}}
+	var live, bloomNodes []*nodeState
+	liveIDs := map[string]*nodeState{}
+	for id, n := range r.nodes {
+		if time.Since(n.LastSeen) > r.timeout {
+			continue
+		}
+		live = append(live, n)
+		liveIDs[id] = n
+		if n.bloom != nil {
+			bloomNodes = append(bloomNodes, n)
+		}
+	}
+	resp.Online = len(live)
+	if len(live) == 0 {
+		return resp
+	}
+	for _, hash := range hashes {
+		if _, done := resp.Peers[hash]; done {
+			continue
+		}
+		seen := map[string]struct{}{}
+		var out []string
+		for id := range r.content[hash] {
+			if n, ok := liveIDs[id]; ok {
+				if _, dup := seen[n.Address]; !dup {
+					seen[n.Address] = struct{}{}
+					out = append(out, n.Address)
+				}
+			}
+		}
+		for _, n := range bloomNodes {
+			if _, dup := seen[n.Address]; !dup && n.bloom.MayContain(hash) {
+				seen[n.Address] = struct{}{}
+				out = append(out, n.Address)
+			}
+		}
+		if len(out) > 0 {
+			sort.Strings(out)
+			resp.Peers[hash] = out
+		}
+	}
+	return resp
+}
+
 // NodeView is the public per-node status used by /nodes (and dashboards).
 type NodeView struct {
 	NodeID     string `json:"node_id"`
@@ -403,6 +469,7 @@ func (r *Registry) Handler() http.Handler {
 	const (
 		maxAnnounceBody  = 16 << 20 // 16 MiB (hundreds of thousands of hashes)
 		maxSmallPostBody = 64 << 10 // 64 KiB for heartbeat/leave
+		maxBatchBody     = 2 << 20  // 2 MiB: MaxBatchHashes hex hashes with JSON overhead
 	)
 
 	mux.HandleFunc("POST /announce", func(w http.ResponseWriter, req *http.Request) {
@@ -467,6 +534,25 @@ func (r *Registry) Handler() http.Handler {
 
 	mux.HandleFunc("GET /peers/{hash}", func(w http.ResponseWriter, req *http.Request) {
 		writeJSON(w, map[string][]string{"peers": r.peers(req.PathValue("hash"))})
+	})
+
+	mux.HandleFunc("POST /peers", func(w http.ResponseWriter, req *http.Request) {
+		var b BatchPeersRequest
+		if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, maxBatchBody)).Decode(&b); err != nil {
+			http.Error(w, "bad peers request", http.StatusBadRequest)
+			return
+		}
+		if len(b.Hashes) > MaxBatchHashes {
+			http.Error(w, fmt.Sprintf("too many hashes (max %d per request)", MaxBatchHashes), http.StatusRequestEntityTooLarge)
+			return
+		}
+		for _, h := range b.Hashes {
+			if !isValidHash(h) {
+				http.Error(w, fmt.Sprintf("invalid hash %q", h), http.StatusBadRequest)
+				return
+			}
+		}
+		writeJSON(w, r.peersMany(b.Hashes))
 	})
 
 	mux.HandleFunc("GET /nodes", func(w http.ResponseWriter, _ *http.Request) {

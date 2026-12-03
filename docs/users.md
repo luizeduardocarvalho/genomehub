@@ -8,7 +8,7 @@ The reference deployment serves content from a static R2 mirror (always-up,
 no origin process); the tracker coordinates the optional peer swarm:
 
 - mirror (read backbone): `https://pub-0d606518eb99438ea971b92f0721f593.r2.dev`
-- tracker: `https://genomehub.duckdns.org:9000`
+- tracker: `https://genomehub-tracker.genomehub-tracker-worker.workers.dev`
 - verify keys (origin's signing public key, then its offline backup; built
   into the CLI, so you never pass them by hand):
   `96ce13dea10cac4446b5ce45222186f76cda7254b45f0f400cf2eb233728764a`
@@ -75,7 +75,7 @@ genomehub search GCF_000001735
 
 # interactive TUI (requires a running local node, e.g. from `genomehub seed`)
 genomehub dash --server http://localhost:8080 \
-  --tracker https://genomehub.duckdns.org:9000
+  --tracker https://genomehub-tracker.genomehub-tracker-worker.workers.dev
 ```
 
 The dash is for **browsing and monitoring**. To save a genome FASTA to your
@@ -98,7 +98,7 @@ You can override defaults permanently with `genomehub config set server/tracker/
 ```bash
 genomehub download \
   --server https://pub-0d606518eb99438ea971b92f0721f593.r2.dev \
-  --tracker https://genomehub.duckdns.org:9000 \
+  --tracker https://genomehub-tracker.genomehub-tracker-worker.workers.dev \
   --assembly Phypa_V3 --output ppatens.fa \
   --verify-key 96ce13dea10cac4446b5ce45222186f76cda7254b45f0f400cf2eb233728764a,65e6372c3568e6202a4b8e55a93ab46be3efbe97482a91276d2b442bb57bab70
 ```
