@@ -1,0 +1,19 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: genomehub-node
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["node:8080"]
+
+  - job_name: genomehub-tracker
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["tracker:9000"]
+
+  - job_name: genomehub-coordinator
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["coordinator:9100"]
