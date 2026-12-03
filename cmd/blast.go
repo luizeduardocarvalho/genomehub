@@ -371,6 +371,14 @@ func runStreamBlast(d *downloader, assemblies []string, out io.Writer) error {
 }
 
 func execBlastn(subjectPath string) ([]byte, error) {
+	return execBlastnWithStdin(subjectPath, nil)
+}
+
+func execBlastnFromReader(r io.Reader) ([]byte, error) {
+	return execBlastnWithStdin("-", r)
+}
+
+func execBlastnWithStdin(subjectPath string, stdin io.Reader) ([]byte, error) {
 	args := []string{
 		"-query", blastQuery,
 		"-subject", subjectPath,
@@ -383,6 +391,9 @@ func execBlastn(subjectPath string) ([]byte, error) {
 		args = append(args, "-task", blastTask)
 	}
 	c := exec.Command(blastBin, args...)
+	if stdin != nil {
+		c.Stdin = stdin
+	}
 	var stdout, stderr bytes.Buffer
 	c.Stdout = &stdout
 	c.Stderr = &stderr
@@ -451,25 +462,20 @@ func runVaultBlast(mode string, assemblies []string, out io.Writer) error {
 		}
 	}
 
-	// Stream each vault dataset one-by-one into a 0600 temp FASTA (auto-stripping
-	// FASTQ quality scores so blastn searches raw Nanopore/PacBio runs directly).
+	// Stream each vault dataset one-by-one directly into 'blastn -subject -'
+	// over an in-memory pipe so zero plaintext NDA sequence ever touches /tmp.
 	totalHits := 0
 	for i, vm := range manifests {
-		fmt.Fprintf(os.Stderr, "[%d/%d] streaming 🔒 %s (%s) from vault %s into %s...\n",
+		fmt.Fprintf(os.Stderr, "[%d/%d] streaming 🔒 %s (%s) from vault %s into %s (zero-disk pipe)...\n",
 			i+1, len(manifests), vm.Assembly, vm.Format, sess.roster.VaultID, blastBin)
 		if vm.Format == vault.FormatBlob {
 			return fmt.Errorf("vault dataset %q has format %q which is not a FASTA/FASTQ sequence", vm.Assembly, vm.Format)
 		}
 
-		tmp, err := os.CreateTemp("", "gh-vault-blast-*.fa")
-		if err != nil {
-			return err
-		}
-		tmpPath := tmp.Name()
-		_ = os.Chmod(tmpPath, 0o600)
-
-		writeErr := func() error {
-			defer tmp.Close()
+		pr, pw := io.Pipe()
+		streamErrCh := make(chan error, 1)
+		go func(vm *vault.VaultManifest) {
+			var err error
 			if vm.Format == vault.FormatFASTA && len(chromFilter) > 0 {
 				filtered := *vm
 				filtered.Streams = nil
@@ -478,20 +484,23 @@ func runVaultBlast(mode string, assemblies []string, out io.Writer) error {
 						filtered.Streams = append(filtered.Streams, st)
 					}
 				}
-				return sess.streamDatasetToWriter(&filtered, tmp, false)
+				err = sess.streamDatasetToWriter(&filtered, pw, false)
+			} else {
+				// Always strip quality scores for FormatFASTQ because blastn requires FASTA.
+				err = sess.streamDatasetToWriter(vm, pw, vm.Format == vault.FormatFASTQ)
 			}
-			// Always strip quality scores for FormatFASTQ because blastn requires FASTA.
-			return sess.streamDatasetToWriter(vm, tmp, vm.Format == vault.FormatFASTQ)
-		}()
-		if writeErr != nil {
-			os.Remove(tmpPath)
-			return fmt.Errorf("stream vault dataset %s: %w", vm.Assembly, writeErr)
-		}
+			_ = pw.CloseWithError(err)
+			streamErrCh <- err
+		}(vm)
 
-		rawOut, err := execBlastn(tmpPath)
-		os.Remove(tmpPath)
-		if err != nil {
-			return fmt.Errorf("blast %s: %w", vm.Assembly, err)
+		rawOut, blastErr := execBlastnFromReader(pr)
+		_ = pr.Close()
+		streamErr := <-streamErrCh
+		if streamErr != nil {
+			return fmt.Errorf("stream vault dataset %s: %w", vm.Assembly, streamErr)
+		}
+		if blastErr != nil {
+			return fmt.Errorf("blast %s: %w", vm.Assembly, blastErr)
 		}
 
 		sc := bufio.NewScanner(bytes.NewReader(rawOut))
@@ -549,37 +558,40 @@ func runVaultDedupBlast(sess *remoteVaultSession, unique []vault.VaultSegment, p
 	if len(unique) == 0 {
 		return nil
 	}
-	tmp, err := os.CreateTemp("", "gh-vault-dedup-blast-*.fa")
-	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	_ = os.Chmod(tmpPath, 0o600)
-	defer os.Remove(tmpPath)
+	// Stream decrypted unique segments directly into 'blastn -subject -' over an
+	// in-memory pipe so zero plaintext ever touches /tmp.
+	pr, pw := io.Pipe()
+	streamErrCh := make(chan error, 1)
+	go func() {
+		bw := bufio.NewWriterSize(pw, 256*1024)
+		var werr error
+		for _, seg := range unique {
+			plain, err := sess.fetchSegment(seg)
+			if err != nil {
+				werr = fmt.Errorf("fetch vault segment %s: %w", seg.Hash, err)
+				break
+			}
+			hash := strings.TrimPrefix(seg.Hash, "blake3:")
+			if err := fasta.WriteTo(bw, []fasta.Chromosome{{Name: hash, Sequence: plain}}); err != nil {
+				werr = err
+				break
+			}
+		}
+		if werr == nil {
+			werr = bw.Flush()
+		}
+		_ = pw.CloseWithError(werr)
+		streamErrCh <- werr
+	}()
 
-	bw := bufio.NewWriterSize(tmp, 4*1024*1024)
-	for _, seg := range unique {
-		plain, err := sess.fetchSegment(seg)
-		if err != nil {
-			tmp.Close()
-			return fmt.Errorf("fetch vault segment %s: %w", seg.Hash, err)
-		}
-		hash := strings.TrimPrefix(seg.Hash, "blake3:")
-		if err := fasta.WriteTo(bw, []fasta.Chromosome{{Name: hash, Sequence: plain}}); err != nil {
-			tmp.Close()
-			return err
-		}
+	rawOut, blastErr := execBlastnFromReader(pr)
+	_ = pr.Close()
+	streamErr := <-streamErrCh
+	if streamErr != nil {
+		return streamErr
 	}
-	if err := bw.Flush(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	rawOut, err := execBlastn(tmpPath)
-	if err != nil {
-		return err
+	if blastErr != nil {
+		return blastErr
 	}
 	return mapDedupBlastHits(bytes.NewReader(rawOut), placements, out)
 }
