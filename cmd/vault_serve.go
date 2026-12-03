@@ -164,7 +164,7 @@ type remoteVaultSession struct {
 	base       string
 	id         *vault.Identity
 	roster     *vault.Roster
-	vaultKey   [32]byte
+	vaultKeys  [][32]byte
 	cacheStore *store.Store
 	wireBytes  int64
 }
@@ -182,7 +182,7 @@ func openRemoteVaultSession(serverURL string, id *vault.Identity, cacheMax strin
 	if err := json.Unmarshal(rosterBytes, &r); err != nil {
 		return nil, fmt.Errorf("parse vault roster: %w", err)
 	}
-	vKey, err := r.UnwrapVaultKey(id)
+	keys, err := r.UnwrapVaultKeysOrdered(id)
 	if err != nil {
 		return nil, fmt.Errorf("unlock vault %q: %w", r.VaultID, err)
 	}
@@ -211,7 +211,7 @@ func openRemoteVaultSession(serverURL string, id *vault.Identity, cacheMax strin
 		base:       base,
 		id:         id,
 		roster:     &r,
-		vaultKey:   vKey,
+		vaultKeys:  keys,
 		cacheStore: cacheStore,
 	}, nil
 }
@@ -223,16 +223,22 @@ func (vs *remoteVaultSession) Close() {
 }
 
 func (vs *remoteVaultSession) fetchManifest(assembly string) (*vault.VaultManifest, error) {
-	opaqueID := vault.OpaqueManifestID(vs.vaultKey, assembly)
-	encManifest, err := vaultSignedGET(vs.base, "/manifests/"+opaqueID, vs.id)
-	if err != nil {
-		return nil, fmt.Errorf("fetch opaque manifest for %q: %w", assembly, err)
+	var lastErr error
+	for _, k := range vs.vaultKeys {
+		opaqueID := vault.OpaqueManifestID(k, assembly)
+		encManifest, err := vaultSignedGET(vs.base, "/manifests/"+opaqueID, vs.id)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		vm, err := vault.OpenManifest(k, encManifest)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		return vm, nil
 	}
-	vm, err := vault.OpenManifest(vs.vaultKey, encManifest)
-	if err != nil {
-		return nil, fmt.Errorf("decrypt manifest for %q: %w", assembly, err)
-	}
-	return vm, nil
+	return nil, fmt.Errorf("fetch opaque manifest for %q: %w", assembly, lastErr)
 }
 
 func (vs *remoteVaultSession) fetchSegment(seg vault.VaultSegment) ([]byte, error) {
@@ -426,7 +432,7 @@ func formatVaultDashSummary(serverURL string, id *vault.Identity) string {
 	if err := json.Unmarshal(rosterBytes, &r); err != nil {
 		return opaqueLine
 	}
-	vKey, err := r.UnwrapVaultKey(id)
+	keys, err := r.UnwrapVaultKeysOrdered(id)
 	if err != nil {
 		return opaqueLine
 	}
@@ -446,7 +452,7 @@ func formatVaultDashSummary(serverURL string, id *vault.Identity) string {
 		if err != nil {
 			continue
 		}
-		if vm, err := vault.OpenManifest(vKey, enc); err == nil {
+		if vm, _, err := vault.OpenManifestAnyKey(keys, enc); err == nil {
 			unlocked = append(unlocked, vm.Assembly)
 		}
 	}
