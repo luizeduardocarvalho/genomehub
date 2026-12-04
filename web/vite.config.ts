@@ -17,7 +17,7 @@ function appVersion(): string {
 export const PORTAL_ROUTE = /^\/(genomes|network|docs)(\/|\?|#|$)/;
 const portalFallback = (): Plugin => {
   const rewrite: Connect.NextHandleFunction = (req, _res, next) => {
-    if (req.url && PORTAL_ROUTE.test(req.url)) req.url = '/portal.html';
+    if (req.url && PORTAL_ROUTE.test(req.url) && !req.url.startsWith('/docs/images/')) req.url = '/portal.html';
     next();
   };
   return {

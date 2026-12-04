@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseFrontMatter, renderGuide, rewriteHref, slugify } from './render';
+import { parseFrontMatter, renderGuide, rewriteHref, rewriteImageSrc, slugify } from './render';
 
 const REPO = 'https://github.com/example/genomehub';
 const SLUGS = new Set(['getting-started', 'seeding']);
@@ -65,6 +65,20 @@ Intro with a [link](seeding.md) and [GitHub](https://github.com).
   });
   it('falls back to the H1 when there is no front matter title', () => {
     expect(renderGuide('x', '# From heading\n\nText', SLUGS, REPO).title).toBe('From heading');
+  });
+});
+
+describe('images', () => {
+  it('serves guide images from /docs/images and other repo images from GitHub', () => {
+    expect(rewriteImageSrc('images/tui-overview.png', REPO)).toBe('/docs/images/tui-overview.png');
+    expect(rewriteImageSrc('./images/a.svg', REPO)).toBe('/docs/images/a.svg');
+    expect(rewriteImageSrc('../images/banner.svg', REPO)).toBe(`${REPO}/raw/main/docs/images/banner.svg`);
+    expect(rewriteImageSrc('https://x.org/a.png', REPO)).toBe('https://x.org/a.png');
+  });
+  it('renders a captioned, lazy-loaded figure', () => {
+    const g = renderGuide('x', '![Alt text](images/a.png "The caption")\n\n![Bare](images/b.png)', SLUGS, REPO);
+    expect(g.html).toContain('<figure><img src="/docs/images/a.png" alt="Alt text" loading="lazy" decoding="async"><figcaption>The caption</figcaption></figure>');
+    expect(g.html).toContain('<img src="/docs/images/b.png" alt="Bare" loading="lazy" decoding="async">');
   });
 });
 

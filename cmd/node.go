@@ -156,6 +156,9 @@ func runNode(_ *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	if advertise != "" {
+		opts = append(opts, httpapi.WithSelfURL(advertise))
+	}
 	h := httpapi.RateLimit(nodeRate, httpapi.CORS(httpapi.ControlAuth(authToken, schedule.Gate(schedWin, time.Now, httpapi.BandwidthLimit(bwLimit, httpapi.NewHandler(s, cat, eventsPath(), nodeRegistry, manifestCacheDir(), tracker, opts...))))))
 	warnIfControlPlaneOpen()
 	srv := &http.Server{Addr: nodeAddr, Handler: h}

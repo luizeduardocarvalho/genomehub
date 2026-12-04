@@ -53,6 +53,17 @@ test.describe('docs', () => {
     await expect(page.locator('.prose .table-wrap table').first()).toBeVisible();
   });
 
+  test('guide screenshots load from the built site', async ({ page }) => {
+    await page.goto('/docs/terminal-dashboard');
+    const figures = page.locator('.prose figure img');
+    await expect(figures).toHaveCount(6);
+    for (const img of await figures.all()) {
+      await img.scrollIntoViewIfNeeded();
+      await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(1000);
+    }
+    await expect(page.locator('.prose figcaption').first()).toContainText('Overview');
+  });
+
   test('a deep link to a section opens at that section', async ({ page }) => {
     await page.goto('/docs/seeding#watch-it');
     await expect(page.locator('#watch-it')).toBeInViewport();

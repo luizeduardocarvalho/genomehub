@@ -284,6 +284,7 @@ func (m dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.picking = true
+		m.flash = ""
 		m.pickAssembly = msg.assembly
 		m.pickChroms = msg.chroms
 		m.pickCursor = 0
@@ -637,7 +638,7 @@ func (m dashModel) viewSeeding() string {
 	if len(filtered) == 0 {
 		return b.String() + stDim.Render("  (no matching genomes - you are not a seed for any)")
 	}
-	fmt.Fprintf(&b, "%s\n", stHeaderRow.Render(fmt.Sprintf("  %-18s %-14s %5s   %-12s %-14s %s", "GENOME", "COVERAGE", "PCT", "SEGMENTS", "ROLE", "SPECIES")))
+	fmt.Fprintf(&b, "%s\n", stHeaderRow.Render(fmt.Sprintf("  %-18s %-12s %5s   %-12s %-14s %s", "GENOME", "COVERAGE", "PCT", "SEGMENTS", "ROLE", "SPECIES")))
 	rows, more := m.window(len(filtered))
 	for i := rows.lo; i < rows.hi; i++ {
 		s := filtered[i]
@@ -658,10 +659,10 @@ func (m dashModel) viewSeeding() string {
 				case s.Have == 0:
 					st, role = stRed, "delta 0 chunks"
 				}
-				fmt.Fprintf(&b, "%s%-18s %s %s   %-12s %-14s %s\n",
+				fmt.Fprintf(&b, "%s%-18s %s %s   %-12s %s %s\n",
 					m.caret(i), trunc(s.Assembly, 18), st.Render(bar(s.Have, s.Total, 12)),
 					st.Render(fmt.Sprintf("%4d%%", pct)),
-					fmt.Sprintf("%d/%d", s.Have, s.Total), stDim.Render(role), species)
+					fmt.Sprintf("%d/%d", s.Have, s.Total), stDim.Render(fmt.Sprintf("%-14s", role)), species)
 			}
 			continue
 		}
@@ -677,11 +678,11 @@ func (m dashModel) viewSeeding() string {
 		case s.Have == 0:
 			st, role = stRed, "empty"
 		}
-		roleCell := stDim.Render(role)
+		roleCell := stDim.Render(fmt.Sprintf("%-14s", role))
 		if upVer := m.upstreamVersion(s.Assembly); s.Version > 0 && upVer > s.Version {
-			roleCell = stAmber.Render(fmt.Sprintf("%s ↑v%d", role, upVer))
+			roleCell = stAmber.Render(fmt.Sprintf("%-14s", fmt.Sprintf("%s ↑v%d", role, upVer)))
 		}
-		fmt.Fprintf(&b, "%s%-18s %s %s   %-12s %-14s %s\n",
+		fmt.Fprintf(&b, "%s%-18s %s %s   %-12s %s %s\n",
 			m.caret(i), trunc(s.Assembly, 18), st.Render(bar(s.Have, s.Total, 12)),
 			st.Render(fmt.Sprintf("%4d%%", pct)),
 			fmt.Sprintf("%d/%d", s.Have, s.Total), roleCell, species)
@@ -739,7 +740,7 @@ func (m dashModel) viewDiscover() string {
 	if len(filtered) == 0 {
 		return b.String() + stDim.Render("  (no genomes in the registry - is the node's --registry set?)")
 	}
-	fmt.Fprintf(&b, "%s\n", stHeaderRow.Render(fmt.Sprintf("  %-16s %-14s %5s   %-12s %4s %4s %-13s %s",
+	fmt.Fprintf(&b, "%s\n", stHeaderRow.Render(fmt.Sprintf("  %-16s %-12s %5s   %-12s %4s %4s %-13s %s",
 		"GENOME", "YOU HAVE", "PCT", "SEGMENTS", "VER", "SRC", "SPECIES", "STATE")))
 	rows, more := m.window(len(filtered))
 	for i := rows.lo; i < rows.hi; i++ {

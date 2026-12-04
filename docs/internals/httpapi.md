@@ -104,9 +104,11 @@ file-served from disk and always report 1/1 once tracked. Manifest segment sets
 are parsed once and cached, so each status poll is only a set intersection.
 Installing a manifest invalidates that cache, so an update that adds segments
 correctly drops a full seed back to partial. A segment-hash to assembly reverse
-index attributes `/segments/{hash}` hits in the activity feed. `/status` and
-`/healthz` are not counted as served traffic, or the feed would be all self-poll
-noise.
+index attributes `/segments/{hash}` hits in the activity feed. Only content
+(`/segments/`, `/genomes/`, `/deltas/`) counts as served traffic, in the feed,
+the req/s and bytes/s rates and `bytes_served`; the `requests` counter still
+counts everything. Otherwise a dashboard polling `/status`, `/discover` and
+`/registry` every second drowns the pieces actually given to peers.
 
 The registry's `signed` flag is checked per request, not cached with the parsed
 manifest, because a tracked manifest's `.sig` is relayed after the manifest
@@ -125,10 +127,16 @@ Exact coverage is computed eagerly only for genomes already held or with small
 manifests. Larger ones are deferred (`coverage_known: false`) and fetched via
 `/coverage/{assembly}` when the row is selected, so a giant manifest (CVI0 is
 about 349 MB) never stalls a browse. For delta genomes, `/deltas/{a}` is tried
-when `/manifest` 404s; a raw blob has no granular hashes. Remote hash sets are
-cached up to 2048 entries, and empty results are never cached: that avoids
-poisoning on transient errors and stops unauthenticated memory growth through
-random unknown assembly names.
+when `/manifest` 404s; a raw blob has no granular hashes.
+
+Remote manifests are looked up at the configured mirror first, then at online
+peers, never at the node itself (`WithSelfURL`, set from the node's advertised
+address). The mirror has every public genome, so peers are only asked about
+genomes it lacks; asking peers first sent `404`-bound requests to the whole
+swarm on every coverage refresh. Hash sets are cached up to 2048 entries. A
+miss is remembered for a minute (`discMissTTL`, same 2048 cap) so a dashboard
+refresh does not repeat the lookup every second; the short TTL bounds the cost
+of a transient error, and installing a manifest clears both entries.
 
 ## Signing and relaying
 

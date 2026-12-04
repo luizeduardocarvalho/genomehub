@@ -58,6 +58,16 @@ export function rewriteHref(href: string, guideSlugs: ReadonlySet<string>, repoU
   return `${repoUrl}/${kind}/main/${target}${hash}`;
 }
 
+export const DOCS_IMAGES_PATH = '/docs/images/';
+
+export function rewriteImageSrc(src: string, repoUrl: string): string {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('/')) return src;
+  const target = normalize(`${GUIDES_DIR}/${src}`);
+  const image = target.match(new RegExp(`^${GUIDES_DIR}/images/([A-Za-z0-9._-]+)$`));
+  if (image?.[1]) return DOCS_IMAGES_PATH + image[1];
+  return `${repoUrl}/raw/main/${target}`;
+}
+
 const escapeAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 export function renderGuide(slug: string, src: string, guideSlugs: ReadonlySet<string>, repoUrl: string): Guide {
@@ -80,6 +90,11 @@ export function renderGuide(slug: string, src: string, guideSlugs: ReadonlySet<s
         used.add(id);
         if (depth === 2) toc.push({ id, text: inner.replace(/<[^>]+>/g, '') });
         return `<h${depth} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${inner}</h${depth}>\n`;
+      },
+      image({ href, title: caption, text }: Tokens.Image) {
+        const src = escapeAttr(rewriteImageSrc(href, repoUrl));
+        const img = `<img src="${src}" alt="${escapeAttr(text)}" loading="lazy" decoding="async">`;
+        return caption ? `<figure>${img}<figcaption>${caption}</figcaption></figure>` : img;
       },
       link(this: { parser: { parseInline: (t: Tokens.Generic[]) => string } }, { href, title: linkTitle, tokens }: Tokens.Link) {
         const url = rewriteHref(href, guideSlugs, repoUrl);

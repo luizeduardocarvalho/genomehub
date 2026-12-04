@@ -241,5 +241,9 @@ file.
   `mirrorFallback` to the mirror the CLI would use itself (flag, env, config or
   the public default). Pieces the node answers `404` for come from there.
 - The chromosome picker preselects chromosomes you do not fully hold.
+- Table cells are padded before they are styled: ANSI color codes are invisible
+  but count toward `%-Ns` widths, so padding a styled cell leaves no visible
+  padding and shifts every later column. Header widths match the cells under
+  them (the coverage bar is 12 columns).
 - `control` fetches its three panels concurrently so one slow or dead endpoint
   never stalls the frame past a single refresh interval.

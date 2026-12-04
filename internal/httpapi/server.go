@@ -31,6 +31,10 @@ func WithSigner(s *sign.Signer) Option {
 	return func(srv *server) { srv.signer = s }
 }
 
+func WithSelfURL(u string) Option {
+	return func(srv *server) { srv.selfURL = strings.TrimRight(u, "/") }
+}
+
 type Catalog struct {
 	ManifestPaths map[string]string
 	DeltaPaths    map[string]string
@@ -171,6 +175,8 @@ type server struct {
 	segOf     map[string]string
 	covCache  map[string]segset
 	discCache map[string]segset
+	discMiss  map[string]time.Time
+	selfURL   string
 
 	dlMu    sync.Mutex
 	dlTasks map[string]*dlTask
@@ -499,13 +505,19 @@ func (srv *server) logging(next http.Handler) http.Handler {
 		start := time.Now()
 		next.ServeHTTP(rec, r)
 		srv.reqs.Add(1)
-		srv.bytes.Add(int64(rec.bytes))
-		if p := r.URL.Path; p != "/status" && p != "/healthz" {
+		if p := r.URL.Path; isContentPath(p) {
+			srv.bytes.Add(int64(rec.bytes))
 			srv.record(hit{t: time.Now(), bytes: rec.bytes, status: rec.status,
 				path: p, assembly: srv.assemblyOf(p)})
 		}
 		logging.LogHTTPRequest(r.Method, r.URL.Path, rec.status, rec.bytes, humanBytes(rec.bytes), time.Since(start))
 	})
+}
+
+const discMissTTL = time.Minute
+
+func isContentPath(p string) bool {
+	return strings.HasPrefix(p, "/segments/") || strings.HasPrefix(p, "/genomes/") || strings.HasPrefix(p, "/deltas/")
 }
 
 func (srv *server) record(h hit) {
@@ -681,6 +693,7 @@ func (srv *server) installManifestRaw(m *manifest.Manifest, raw []byte) (string,
 	srv.mu.Lock()
 	delete(srv.covCache, m.Assembly)
 	delete(srv.discCache, m.Assembly)
+	delete(srv.discMiss, m.Assembly)
 	srv.mu.Unlock()
 	return path, nil
 }
@@ -817,6 +830,7 @@ func (srv *server) trackDelta(assembly string) (string, error) {
 	srv.mu.Lock()
 	delete(srv.covCache, assembly)
 	delete(srv.discCache, assembly)
+	delete(srv.discMiss, assembly)
 	srv.mu.Unlock()
 	return refAssembly, nil
 }
@@ -988,6 +1002,7 @@ func (srv *server) registryBases() []string {
 			out = append(out, u)
 		}
 	}
+	addBase(srv.registryURL)
 	if srv.trackerURL != "" {
 		var nodes []struct {
 			Address string `json:"address"`
@@ -995,13 +1010,12 @@ func (srv *server) registryBases() []string {
 		}
 		if getRemoteJSON(srv.trackerURL+"/nodes", &nodes) == nil {
 			for _, n := range nodes {
-				if n.Online && isSafePeerURL(n.Address) {
+				if n.Online && isSafePeerURL(n.Address) && strings.TrimRight(n.Address, "/") != srv.selfURL {
 					addBase(n.Address)
 				}
 			}
 		}
 	}
-	addBase(srv.registryURL)
 	return out
 }
 
@@ -1020,6 +1034,10 @@ func (srv *server) discoverHashes(assembly string, local bool, bases []string) m
 	if ss, ok := srv.discCache[assembly]; ok {
 		srv.mu.Unlock()
 		return ss.hashes
+	}
+	if t, ok := srv.discMiss[assembly]; ok && time.Since(t) < discMissTTL {
+		srv.mu.Unlock()
+		return map[string]struct{}{}
 	}
 	srv.mu.Unlock()
 
@@ -1055,14 +1073,20 @@ func (srv *server) discoverHashes(assembly string, local bool, bases []string) m
 			break
 		}
 	}
+	srv.mu.Lock()
 	if len(ss.hashes) > 0 {
-		srv.mu.Lock()
 		if len(srv.discCache) >= maxDiscCache {
 			srv.discCache = map[string]segset{}
 		}
 		srv.discCache[assembly] = ss
-		srv.mu.Unlock()
+		delete(srv.discMiss, assembly)
+	} else {
+		if srv.discMiss == nil || len(srv.discMiss) >= maxDiscCache {
+			srv.discMiss = map[string]time.Time{}
+		}
+		srv.discMiss[assembly] = time.Now()
 	}
+	srv.mu.Unlock()
 	return ss.hashes
 }
 

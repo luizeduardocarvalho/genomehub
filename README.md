@@ -282,8 +282,10 @@ Run `genomehub <command> --help` for full flags. Internals in [DESIGN.md](DESIGN
 **Monitoring (live TUIs)**
 
 <p align="center">
-  <img src="docs/images/tui-preview.svg" alt="GenomeHub interactive dash TUI preview" width="100%" />
+  <img src="docs/guides/images/tui-seeding.png" alt="genomehub dash: the Seeding tab, listing the genomes a node holds with coverage and species" width="100%" />
 </p>
+
+Every tab and key: [the terminal dashboard guide](https://genomehub.netlify.app/docs/terminal-dashboard).
 
 | Command | Purpose |
 |---|---|
