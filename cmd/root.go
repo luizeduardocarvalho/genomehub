@@ -122,6 +122,7 @@ var rootCmd = &cobra.Command{
 }
 
 func Execute() {
+	rootCmd.Version = versionString()
 	assignCommandGroups(rootCmd)
 	c, err := rootCmd.ExecuteC()
 	switch {
