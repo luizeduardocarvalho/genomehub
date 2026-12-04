@@ -15,7 +15,6 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/fasta"
 	"github.com/luizeduardocarvalho/genomehub/internal/manifest"
 	"github.com/luizeduardocarvalho/genomehub/internal/sign"
-	"github.com/luizeduardocarvalho/genomehub/internal/store"
 	"github.com/luizeduardocarvalho/genomehub/internal/vault"
 	"github.com/spf13/cobra"
 )
@@ -124,7 +123,7 @@ func runBlast(_ *cobra.Command, args []string) error {
 	server, tracker, verifyKey := resolveNetwork(blastServer, blastTracker, blastVerifyKey, blastNoVerify)
 	checkServerCompat(server)
 
-	s, err := store.Open(storeDir)
+	s, err := openStore(storeDir)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}

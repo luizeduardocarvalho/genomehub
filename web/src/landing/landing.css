@@ -137,15 +137,19 @@
 .h2 { font-size:30px; font-weight:700; margin:0 0 52px; color:var(--text); letter-spacing:-.015em; }
 
 /* ══ FEATURES ══ */
-.features { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--line); }
+.features { display:grid; grid-template-columns:repeat(2,1fr); gap:1px; background:var(--line); }
 .feature { background:var(--bg); padding:36px 30px; border-top:2px solid var(--cyan); }
 .feature.green  { border-top-color:var(--green); }
 .feature.violet { border-top-color:var(--violet); }
+.feature.amber  { border-top-color:var(--amber); }
 .feature .fnum {
   color:var(--cyan); font-size:10px; text-transform:uppercase; letter-spacing:.2em; margin-bottom:18px;
 }
 .feature.green  .fnum { color:var(--green); }
 .feature.violet .fnum { color:var(--violet); }
+.feature.amber  .fnum { color:var(--amber); }
+.feature-link { display:inline-block; margin-top:20px; color:var(--amber); font-size:12px; letter-spacing:.04em; }
+.feature-link:hover { color:var(--text-strong); }
 .feature h3 { font-size:18px; font-weight:700; margin:0 0 16px; color:var(--text); line-height:1.3; }
 .feature p { color:var(--muted); font-size:13px; line-height:1.82; margin:0 0 28px; }
 .feature-meta {

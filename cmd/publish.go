@@ -13,7 +13,6 @@ import (
 
 	"github.com/luizeduardocarvalho/genomehub/internal/events"
 	"github.com/luizeduardocarvalho/genomehub/internal/manifest"
-	"github.com/luizeduardocarvalho/genomehub/internal/store"
 	"github.com/spf13/cobra"
 )
 
@@ -65,7 +64,7 @@ func runPublish(_ *cobra.Command, _ []string) error {
 	base := strings.TrimRight(publishServer, "/")
 	allowAuthFor(base)
 
-	s, err := store.Open(storeDir)
+	s, err := openStore(storeDir)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}

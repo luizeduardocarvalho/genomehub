@@ -7,7 +7,6 @@ import (
 
 	"github.com/luizeduardocarvalho/genomehub/internal/fasta"
 	"github.com/luizeduardocarvalho/genomehub/internal/sign"
-	"github.com/luizeduardocarvalho/genomehub/internal/store"
 	"github.com/spf13/cobra"
 )
 
@@ -70,7 +69,7 @@ func runStream(_ *cobra.Command, args []string) error {
 	server, tracker, verifyKey := resolveNetwork(streamServer, streamTracker, streamVerifyKey, streamNoVerify)
 	checkServerCompat(server)
 
-	s, err := store.Open(storeDir)
+	s, err := openStore(storeDir)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}

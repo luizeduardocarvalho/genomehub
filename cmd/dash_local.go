@@ -9,7 +9,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/dustin/go-humanize"
 	"github.com/luizeduardocarvalho/genomehub/internal/fasta"
-	"github.com/luizeduardocarvalho/genomehub/internal/store"
 )
 
 var dashOutDir string
@@ -50,7 +49,7 @@ func saveLocalFASTA(server, tracker, assembly, outDir, localStore string) (strin
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return "", 0, 0, 0, fmt.Errorf("create output dir: %w", err)
 	}
-	s, err := store.Open(localStore)
+	s, err := openStore(localStore)
 	if err != nil {
 		return "", 0, 0, 0, fmt.Errorf("open local store: %w", err)
 	}

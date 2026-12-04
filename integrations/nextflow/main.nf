@@ -5,10 +5,10 @@ nextflow.enable.dsl = 2
 //
 // Run locally:
 //   nextflow run integrations/nextflow/main.nf \
-//     --assemblies TAIR10,Ler0 \
+//     --assemblies R64-1-1,ASM584v2 \
 //     --genomehub_store /shared/genomehub/segments
 
-params.assemblies           = 'TAIR10'
+params.assemblies           = 'R64-1-1' // any name from `genomehub search` (comma-separated)
 params.chroms               = ''
 params.with_annotation      = false
 params.genomehub_store      = "${System.getenv('HOME')}/.genomehub/segments"

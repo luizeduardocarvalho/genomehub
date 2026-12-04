@@ -10,7 +10,7 @@ if [[ -z "$BIN" ]]; then
   BIN="/tmp/genomehub-demo"
 fi
 
-WORK="$(mktemp -d -t gh-moss-demo-XXXXXX)"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/gh-moss-demo.XXXXXX")"
 SRV_PID=""
 cleanup() {
   if [[ -n "$SRV_PID" ]]; then

@@ -15,7 +15,7 @@ process GENOMEHUB_DOWNLOAD {
 
     input:
     val assembly
-    val chroms          // optional comma-separated list, e.g. 'chr1,chr2' (empty = all)
+    val chroms          // optional comma-separated list as named in the assembly, e.g. 'I,II' (empty = all)
     val with_annotation // boolean: also download paired GFF3/GTF annotation if published
 
     output:
@@ -48,7 +48,7 @@ process GENOMEHUB_REGION {
 
     input:
     val assembly
-    val region // 1-based inclusive interval, e.g. 'chr1:100000-250000'
+    val region // 1-based inclusive interval, e.g. 'VI:50001-60000'
 
     output:
     tuple val(assembly), val(region), path("region.fa"), emit: fasta
@@ -75,7 +75,7 @@ process GENOMEHUB_BLAST {
 
     input:
     path query
-    val assemblies // list of assembly names, e.g. ['TAIR10', 'Ler0', 'Cvi0']
+    val assemblies // list of assembly names, e.g. ['R64-1-1', 'ASM294v2']
     val cache_max  // optional bounded cache cap, e.g. '10GB'
 
     output:

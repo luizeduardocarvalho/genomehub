@@ -165,7 +165,7 @@ func runReindex(_ *cobra.Command, _ []string) error {
 	propagateCuts(genomes, allPairs)
 
 	// ── Open store + index ────────────────────────────────────
-	s, err := store.Open(storeDir)
+	s, err := openStore(storeDir)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}

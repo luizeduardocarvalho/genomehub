@@ -1,5 +1,10 @@
 # Using GenomeHub (for researchers)
 
+> Step-by-step guides (getting started, download recipes, pipelines, seeding,
+> lab vaults, running a mirror) are at
+> [genomehub.netlify.app/docs](https://genomehub.netlify.app/docs), from
+> [`docs/guides/`](guides/). This page is the compact reference.
+
 GenomeHub distributes genomes as content-addressed segments: you download only
 what you don't already have, and every segment is re-hashed + the manifest
 signature verified on arrival. No account, no token — reads are open.

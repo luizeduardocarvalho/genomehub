@@ -112,13 +112,22 @@ func runSeed(cmd *cobra.Command, args []string) error {
 		fmt.Fprintln(os.Stderr, "warning: no --advertise and no --tunnel — you'll cache genomes but can't serve peers. Use --tunnel (laptop) or --advertise https://your-host (public server).")
 	}
 
-	// A tunneled node is internet-reachable, so lock its control plane: without a
-	// token, anyone could hit /actions/* through the tunnel. Reads stay open.
+	// Lock the control plane (/actions/*: download, delete, stop seeding) behind a
+	// token, since a tunneled node is internet-reachable. Reads stay open. The
+	// token lives in the data directory so it survives restarts and the TUI
+	// (`genomehub dash`) can use it.
+	tokenPath := filepath.Join(seedDir, "control.token")
 	if authToken == "" {
-		b := make([]byte, 16)
-		_, _ = rand.Read(b)
-		authToken = hex.EncodeToString(b)
+		tok, err := loadOrCreateControlToken(tokenPath)
+		if err != nil {
+			return err
+		}
+		authToken = tok
+		fmt.Fprintf(os.Stderr, "control token: %s\n", tokenPath)
+		fmt.Fprintf(os.Stderr, "  open the TUI: GENOMEHUB_TOKEN=$(cat %s) genomehub dash --server http://%s --tracker %s\n",
+			shellQuoteArg(tokenPath), localDashAddr(seedAddr), seedTracker)
 	}
+	nodeNewTunnel = seedTunnel
 
 	// Drive the existing node runner via its globals. Only announce to the
 	// tracker when we actually have a reachable public URL (--tunnel or --advertise),
@@ -139,6 +148,44 @@ func runSeed(cmd *cobra.Command, args []string) error {
 	nodeSchedule = seedSchedule
 	nodeBloomThreshold = seedBloomThreshold
 	return runNode(cmd, args)
+}
+
+// loadOrCreateControlToken returns the token stored at path, creating a random
+// one (0600) the first time.
+func loadOrCreateControlToken(path string) (string, error) {
+	if b, err := os.ReadFile(path); err == nil {
+		if tok := strings.TrimSpace(string(b)); tok != "" {
+			return tok, nil
+		}
+	}
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	tok := hex.EncodeToString(b)
+	if err := os.WriteFile(path, []byte(tok+"\n"), 0o600); err != nil {
+		return "", fmt.Errorf("write control token: %w", err)
+	}
+	return tok, nil
+}
+
+// localDashAddr turns a listen address into one the TUI can dial (":8080" ->
+// "127.0.0.1:8080").
+func localDashAddr(addr string) string {
+	if strings.HasPrefix(addr, ":") {
+		return "127.0.0.1" + addr
+	}
+	return addr
+}
+
+// shellQuoteArg quotes a path for a copy-pasteable shell command when needed.
+func shellQuoteArg(s string) string {
+	if s != "" && strings.IndexFunc(s, func(r rune) bool {
+		return !(r == '/' || r == '.' || r == '-' || r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9'))
+	}) < 0 {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // startQuickTunnel launches a Cloudflare quick tunnel pointing at the local node

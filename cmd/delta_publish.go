@@ -6,7 +6,6 @@ import (
 
 	"github.com/luizeduardocarvalho/genomehub/internal/chunker"
 	"github.com/luizeduardocarvalho/genomehub/internal/delta"
-	"github.com/luizeduardocarvalho/genomehub/internal/store"
 	"github.com/spf13/cobra"
 )
 
@@ -45,7 +44,7 @@ func runDeltaPublish(_ *cobra.Command, _ []string) error {
 		return fmt.Errorf("parse delta: %w", err)
 	}
 
-	s, err := store.Open(storeDir)
+	s, err := openStore(storeDir)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}

@@ -1,21 +1,23 @@
 <p align="center">
-  <img src="docs/images/banner.svg" alt="GenomeHub — Content-addressable, deduplicating distribution for genomic data" width="100%" />
+  <img src="docs/images/banner.svg" alt="GenomeHub: verified reference genomes, downloaded only once" width="100%" />
 </p>
 
-**GenomeHub** is a single-binary, content-addressed distribution and collaboration
-system for genomic data — *Git objects meets BitTorrent, built for biological
-sequence*. When labs work across dozens of related assemblies, haplotypes, or
-pangenomes, shared DNA is stored and transferred once (cutting storage and
-bandwidth by up to 80–90%), and researchers can fetch exact gene intervals
-(`--region` / `--bed`) or stream verified sequence straight into pipelines
-(`--output -`) without filling a laptop disk. Every genome is Ed25519-signed
-and BLAKE3-verified end-to-end so public catalogs run safely on free-egress
-object storage or community peer nodes, while hard-isolated, end-to-end
-encrypted **Labs & Vaults** ([ADR 0005](docs/adr/0005-labs-and-vaults.md)) are
-designed for multi-year embargoed genomes and sequencing vendor deliveries on
-the same machines seeding public references to the world.
+**GenomeHub** gets reference genomes onto your machine quickly and safely. Think
+of it as Git for genomes: you download a genome once, later versions and related
+assemblies only fetch the parts that changed, and every download is checked
+against the publisher's signature so a corrupted or tampered file is caught
+before you use it.
 
-A single static Go binary. The core researcher workflow has **no external dependencies**.
+- **Fetch only what you need:** a whole genome, a few chromosomes, a gene region
+  or a BED file of loci, or stream the sequence straight into BLAST, minimap2 or
+  your pipeline without filling your disk.
+- **Share the load:** labs and clusters can serve genomes to each other, so
+  popular references don't all come from one server.
+- **Keep unpublished data private:** encrypted **lab vaults** hold embargoed
+  assemblies and raw reads, receive data from sequencing providers, and let
+  members stream and BLAST from a laptop.
+
+One download, nothing else to install. Guides: [genomehub.netlify.app/docs](https://genomehub.netlify.app/docs).
 
 ```text
 A 32 GB genome, 90% similar to one you already have:
@@ -23,7 +25,7 @@ A 32 GB genome, 90% similar to one you already have:
   with GenomeHub ........ ~3.2 GB   (only the 10% that's new)
 ```
 
-> [Apache License 2.0](LICENSE) — OSI-approved open source. Free for academic labs,
+> [Apache License 2.0](LICENSE): OSI-approved open source. Free for academic labs,
 > hospitals, commercial sequencing vendors, and redistribution.
 
 ---
@@ -64,11 +66,9 @@ irm https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/install
 brew install --cask luizeduardocarvalho/tap/genomehub
 ```
 
-**Bioconda** (Linux / macOS — HPC clusters):
-
-```bash
-conda install -c bioconda genomehub
-```
+**Bioconda** (Linux / macOS, HPC clusters): in review at
+[bioconda-recipes#72788](https://github.com/bioconda/bioconda-recipes/pull/72788);
+`conda install -c bioconda genomehub` works once it is merged.
 
 **Prebuilt archive** — from the [releases page](https://github.com/luizeduardocarvalho/genomehub/releases):
 
@@ -164,7 +164,7 @@ via `genomehub config set` or `--server` / `--tracker` / `--verify-key`). It che
 segments you already hold, pulls only missing ones from peers first (falling back to the
 mirror), and verifies every ed25519 signature and BLAKE3 segment hash on arrival.
 
-See **[docs/users.md](docs/users.md)** for the full user guide (browse, download, store management, seed).
+Step-by-step guides live at **[genomehub.netlify.app/docs](https://genomehub.netlify.app/docs)** (source: [docs/guides/](docs/guides/)): getting started, download recipes, pipelines, seeding, lab vaults and running your own mirror. [docs/users.md](docs/users.md) is the compact reference.
 
 ---
 
@@ -319,6 +319,7 @@ distributed MEM-finding, and the empirical findings behind these choices — is 
 
 | Doc | What's in it |
 |---|---|
+| [docs/guides/](docs/guides/) | Step-by-step guides, published at [genomehub.netlify.app/docs](https://genomehub.netlify.app/docs) |
 | [docs/users.md](docs/users.md) | User guide: install, browse, download, seed |
 | [docs/deploy-mirror.md](docs/deploy-mirror.md) | Static mirror on R2 (recommended backbone) |
 | [docs/deploy-swarm.md](docs/deploy-swarm.md) | Live P2P swarm deployment |
