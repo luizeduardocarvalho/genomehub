@@ -29,7 +29,7 @@ brew install --cask luizeduardocarvalho/tap/genomehub
 ## 2. Submit to Bioconda (`conda install -c bioconda genomehub`)
 
 Files:
-- [`bioconda/meta.yaml`](bioconda/meta.yaml) — pre-populated with the `v0.4.0` source tarball SHA-256 and `linux-64`, `linux-aarch64`, `osx-64`, `osx-arm64` support (`go-nocgo >=1.24`).
+- [`bioconda/meta.yaml`](bioconda/meta.yaml) - the current release's source tarball SHA-256, for `linux-64`, `linux-aarch64`, `osx-64` and `osx-arm64`. Keep `{{ compiler('go-nocgo') }}` without a version spec: Bioconda's linter reads the recipe as plain YAML before rendering it, and a trailing `>=1.24` parses as a folded block scalar and fails the build (CI checks this).
 - [`bioconda/build.sh`](bioconda/build.sh) — pure-Go static build into `${PREFIX}/bin/genomehub`.
 
 Steps to submit:

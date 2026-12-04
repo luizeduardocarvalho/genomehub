@@ -27,6 +27,7 @@ var (
 	mirrorMetaOnly bool
 	mirrorMinCli   string
 	mirrorCliNote  string
+	mirrorVerify   string
 )
 
 var mirrorCmd = &cobra.Command{
@@ -36,7 +37,8 @@ var mirrorCmd = &cobra.Command{
 
   segments/{hash}                 segment bytes
   genomes/{assembly}/manifest     manifest JSON
-  genomes/{assembly}/manifest.sig detached signature (with --sign-key)
+  genomes/{assembly}/manifest.sig detached signature (with --sign-key, or an
+                                  existing <manifest>.sig that verifies)
   genomes/{assembly}/summary.json metadata + sequence names/lengths (for web browsing)
   deltas/{assembly}               delta blob or recipe
   pubkey                          signing public key (with --sign-key)
@@ -71,6 +73,7 @@ func init() {
 	mirrorCmd.Flags().StringVar(&mirrorCatalog, "catalog", ".", "directory of *.manifest.json and *.delta.* files to mirror")
 	mirrorCmd.Flags().StringVar(&mirrorOut, "out", "", "output directory for the static tree (required)")
 	mirrorCmd.Flags().StringVar(&mirrorSignKey, "sign-key", "", "ed25519 private key (from `keygen`); sign manifests into the tree")
+	mirrorCmd.Flags().StringVar(&mirrorVerify, "verify-key", "", "without --sign-key: public key(s) existing .sig files must verify against (hex, comma-separated list, or trust-bundle file; default: genomehub's built-in keys)")
 	mirrorCmd.Flags().BoolVar(&mirrorPrune, "prune", false, "delete stale segments, manifests, and deltas in --out no longer in the catalog")
 	mirrorCmd.Flags().BoolVar(&mirrorForce, "force", false, "rewrite all files even when unchanged files already exist in --out")
 	mirrorCmd.Flags().BoolVar(&mirrorMetaOnly, "metadata-only", false, "write manifests, signatures, summaries and registry.json only; skip segments and the store")
@@ -109,6 +112,8 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		if err != nil {
 			return fmt.Errorf("load sign key: %w", err)
 		}
+	} else if err := checkPassThroughSigs(cat, firstNonEmpty(mirrorVerify, defaultVerifyKey)); err != nil {
+		return err
 	}
 
 	seen := map[string]struct{}{}     // segment hashes already handled (dedup across genomes)
@@ -306,9 +311,60 @@ func runMirror(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
+// checkPassThroughSigs verifies every existing <file>.sig the mirror would
+// publish unchanged (no --sign-key) against the trusted keys, before anything is
+// written. A signature that does not verify (stale after an edit, or made with
+// another key) would be published as "signed" yet rejected by every client, so
+// the run stops and names each one instead.
+func checkPassThroughSigs(cat *httpapi.Catalog, keySpec string) error {
+	keys, err := sign.ResolvePublicKeys(keySpec)
+	if err != nil {
+		return fmt.Errorf("--verify-key: %w", err)
+	}
+	var paths []string
+	for _, p := range cat.Manifests {
+		paths = append(paths, p)
+	}
+	for a, p := range cat.Deltas {
+		if _, hasRecipe := cat.Recipes[a]; !hasRecipe {
+			paths = append(paths, p)
+		}
+	}
+	for _, p := range cat.Recipes {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+
+	var bad []string
+	for _, p := range paths {
+		sig, err := os.ReadFile(p + ".sig")
+		if os.IsNotExist(err) {
+			continue // unsigned: published without a signature, reported as unsigned
+		}
+		if err != nil {
+			return fmt.Errorf("read %s.sig: %w", p, err)
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return fmt.Errorf("read %s: %w", p, err)
+		}
+		if _, ok, err := sign.VerifyAny(keys, raw, sig); err != nil || !ok {
+			bad = append(bad, filepath.Base(p)+".sig")
+		}
+	}
+	if len(bad) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%d existing signature(s) do not verify against the trusted key(s) %s:\n  %s\n"+
+		"Publishing them would mark these genomes signed while every client rejects them. Either re-sign\n"+
+		"with --sign-key <origin key>, pass the key they were made with via --verify-key, or delete the\n"+
+		"stale .sig files to publish those genomes unsigned",
+		len(bad), shortKeys(keys), strings.Join(bad, "\n  "))
+}
+
 // mirrorSig returns the detached signature to write for a manifest: a fresh one
-// when a signer is supplied (over the exact served bytes), else an existing
-// <manifest>.sig beside the file if present.
+// when a signer is supplied (over the exact served bytes), else the existing
+// <manifest>.sig beside the file, which checkPassThroughSigs has verified.
 func mirrorSig(signer *sign.Signer, manifestPath string, raw []byte) ([]byte, bool) {
 	if signer != nil {
 		return signer.Sign(raw), true

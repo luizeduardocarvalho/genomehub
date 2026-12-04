@@ -107,6 +107,14 @@ rclone copy ./meta r2:genomehub --progress
 See [web-portal.md](web-portal.md) for details, including accession pins for
 genomes whose names NCBI does not index.
 
+Without `--sign-key`, `mirror` publishes the `.sig` files already beside the
+catalog's manifests and deltas, but only after verifying each one against
+genomehub's built-in keys (or `--verify-key <key>` for another origin). A
+signature that does not verify, because the manifest changed after signing or
+another key made it, stops the run before anything is written: publishing it
+would mark the genome signed while every client rejects it. Re-sign with
+`--sign-key`, or delete the stale `.sig` to publish that genome unsigned.
+
 ### Automated seeding (many genomes)
 
 `scripts/seed-r2.sh` runs the whole pipeline one genome at a time (download →
