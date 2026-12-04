@@ -36,7 +36,7 @@ and manual browser downloads:
     comes from **one-time lab Vault ingestion + laptop streaming under
     `--cache-max` (e.g., 10 GB peak disk to BLAST across 250 GB)**, optional
     **quality-score stripping for BLAST (~6× smaller)**, and **NDA-safe
-    encrypted Vault sharing**—not false dedup claims.
+    encrypted Vault sharing**, not false dedup claims.
 - **Browser-only sequencing portals**: Someone still downloads the raw files
   from a browser portal once (unless the sequencing vendor runs `vault seal`
   directly). The payoff is that the whole lab never clicks the browser portal
@@ -57,7 +57,21 @@ and manual browser downloads:
 - **Core CLI license**: Relicensed to **Apache-2.0** (`LICENSE` + `NOTICE`) for
   unrestricted academic, hospital, commercial sequencing vendor (`vault seal`),
   and Bioconda adoption.
-- **Web Portal v2**: Built on `feat/web-portal-v2` (issue #52): Vite + TypeScript + Preact catalog, genome pages with a download command builder, and a live swarm view. See [web-portal.md](web-portal.md).
+- **Web Portal v2** (#52, PR #86): Vite + TypeScript + Preact catalog, genome
+  pages with a download command builder, and a live swarm view, served by
+  Netlify from `main` (https://genomehub.netlify.app). See [web-portal.md](web-portal.md).
+- **Origin signing key rotated + offline backup key** (PR #87, v0.6.1): the
+  previous origin key was lost and 52 of 53 public manifests were unsigned. The
+  catalog is re-signed with a new key, and every release trusts a second,
+  offline backup key, so losing the origin key again needs no client release.
+  The mirror's `client.json` tells outdated clients which release they need,
+  and signature errors name the trusted keys, their source and the next step.
+- **Public tracker on Cloudflare Workers** ([ADR 0007](adr/0007-tracker-on-cloudflare-workers.md),
+  PR #89, v0.7.0): the tracker moved from an Oracle VM to a Worker + Durable
+  Object with the same API ([deploy-tracker.md](deploy-tracker.md)), and the CLI
+  resolves peers with one batched `POST /peers` per download. The VM and its
+  DuckDNS name were retired on 2026-12-04; the reference network now runs on
+  R2, a Worker and Netlify only, all deployed from CI.
 
 ## Active Build Plan (Post-`v0.3.0`)
 
@@ -74,11 +88,25 @@ and manual browser downloads:
 | **Vault BLAST** | `#64` `genomehub blast --vault <server-url>` (dedup + streaming) and FASTQ `--strip-qual` on `vault import` / `vault pull` | ✅ Merged on `main` |
 | **Key Epochs** | `#65` Multi-epoch key history (`prior_keys`) in signed `vault.json` so earlier-epoch datasets stay decryptable across member rotations | ✅ Merged on `main` |
 | **Vault hardening** | `#74` passphrase-encrypted `researcher.key`, `#75` zero-disk streaming, `#76` admin key pinning + roster anti-rollback, `#77` HTTP auth throttling, `#78` `vault rekey` | ✅ Merged on `main` |
-| **Web Portal v2** | `#52` catalog + genome pages + swarm view, `genomehub enrich`, `mirror --metadata-only`, per-genome `summary.json` | 🔄 Branch `feat/web-portal-v2` |
+| **Web Portal v2** | `#52` catalog + genome pages + swarm view, `genomehub enrich`, `mirror --metadata-only`, per-genome `summary.json` | ✅ Merged on `main` (`#86`) |
+| **Signing & updates** | Key rotation + offline backup key, `client.json` minimum version, update notices, actionable signature errors | ✅ Merged on `main` (`#87`) |
+| **Tracker on Cloudflare** | Batched `POST /peers`, `tracker-worker/` (Worker + Durable Object), CI deploy, ADR 0007 | ✅ Merged on `main` (`#89`) |
 
 ### Releases
 
-`v0.4.0`, `v0.5.0` and `v0.5.1` shipped on 2026-12-03 via `.github/workflows/release.yml` (GoReleaser binaries, multi-arch GHCR image, SLSA provenance, SPDX SBOMs).
+Every release ships via `.github/workflows/release.yml` (GoReleaser binaries,
+multi-arch GHCR image, SLSA provenance, SPDX SBOMs, Homebrew cask).
+
+| Release | Date | Highlights |
+| --- | --- | --- |
+| `v0.4.0`, `v0.5.0`, `v0.5.1` | 2026-12-03 | Vaults, streaming BLAST, release pipeline |
+| `v0.6.0` | 2026-12-03 | Web Portal v2, `enrich`, `mirror --metadata-only` |
+| `v0.6.1` | 2026-12-03 | Rotated origin key + backup key, update notices, clearer signature errors |
+| `v0.7.0` | 2026-12-04 | Cloudflare tracker as default, batched peer lookups (3.8 s vs 16.3 s for a 34-segment genome with an empty swarm) |
+
+Bioconda: recipe in [`packaging/bioconda/`](../packaging/bioconda/); the
+submission ([bioconda-recipes#72788](https://github.com/bioconda/bioconda-recipes/pull/72788))
+is in review.
 
 ## Backlog Tracked in GitHub Issues
 
@@ -90,6 +118,17 @@ and manual browser downloads:
 - **#47** - Store integrity scrubber (`genomehub fsck [--repair]`) - ✅ Merged (`#69`)
 - **#48** - Manifest comparison command (`genomehub diff <m1> <m2>`) - ✅ Merged (`#70`)
 - **#49** - Keyless SLSA build provenance & SPDX SBOM attestations - ✅ Merged (`#73`)
-- **#50** — Pure-Go linear-time SA-IS suffix array construction (`internal/fmindex`) — ✅ Merged (`#83`)
-- **#51** — `libp2p` transport & NAT hole-punching exploration — ✅ Completed ([ADR 0006](adr/0006-nat-traversal-and-p2p-transport.md) + `experiments/p2p-nat/`)
-- **#52** - Web Portal v2 - 🔄 Built on `feat/web-portal-v2`
+- **#50** - Pure-Go linear-time SA-IS suffix array construction (`internal/fmindex`) - ✅ Merged (`#83`)
+- **#51** - `libp2p` transport & NAT hole-punching exploration - ✅ Completed ([ADR 0006](adr/0006-nat-traversal-and-p2p-transport.md) + `experiments/p2p-nat/`)
+- **#52** - Web Portal v2 - ✅ Merged (`#86`)
+
+No GitHub issues are open.
+
+## Open Follow-ups (not yet filed)
+
+- Pin NCBI accessions for `ASM294v2` and `Phypa_V3` (superseded assemblies the
+  Datasets API no longer serves), so they get lineage and assembly level.
+- Custom domain for the R2 bucket (removes the `r2.dev` rate limit and the
+  Netlify `/r2` proxy) once usage outgrows a few hundred users.
+- Lengthen the node announce interval if seeders grow past ~30, to stay within
+  the Workers Free request budget ([deploy-tracker.md](deploy-tracker.md#cost)).

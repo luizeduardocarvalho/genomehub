@@ -22,6 +22,15 @@ jobs:
       - run: go build ./...
       - run: go test -race ./...
       - run: bash -n scripts/seed.sh scripts/seed-r2.sh scripts/sim-host.sh scripts/swarm-up.sh scripts/swarm-down.sh
+      - name: Bioconda recipe parses as plain YAML
+        # bioconda-utils inspects meta.yaml before rendering Jinja; e.g. a
+        # trailing ">=1.24" after a {{ }} expression breaks it (bioconda PR 72788).
+        run: |
+          python3 - <<'PY'
+          import yaml
+          text = open("packaging/bioconda/meta.yaml").read()
+          list(yaml.scan("\n".join(l for l in text.splitlines() if not l.lstrip().startswith("{%"))))
+          PY
 
   web:
     runs-on: ubuntu-latest
