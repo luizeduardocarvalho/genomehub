@@ -89,12 +89,12 @@ func collectLiveHashes(dirs, files []string) (live map[string]struct{}, manifest
 		if scanErr != nil {
 			return nil, nil, 0, fmt.Errorf("scan %s: %w", dir, scanErr)
 		}
-		for _, p := range cat.Manifests {
+		for _, p := range cat.ManifestPaths {
 			if err := addManifest(p); err != nil {
 				return nil, nil, 0, fmt.Errorf("read manifest %s: %w", p, err)
 			}
 		}
-		for _, p := range cat.Recipes {
+		for _, p := range cat.RecipePaths {
 			if err := addRecipe(p); err != nil {
 				return nil, nil, 0, fmt.Errorf("read recipe %s: %w", p, err)
 			}

@@ -34,15 +34,24 @@ func init() {
 	rootCmd.AddCommand(diffCmd)
 }
 
+type chromStatus string
+
+const (
+	chromUnchanged chromStatus = "unchanged"
+	chromModified  chromStatus = "modified"
+	chromAdded     chromStatus = "added"
+	chromRemoved   chromStatus = "removed"
+)
+
 type ChromDiff struct {
-	Name         string `json:"name"`
-	Status       string `json:"status"`
-	LengthA      int64  `json:"length_a"`
-	LengthB      int64  `json:"length_b"`
-	DeltaBP      int64  `json:"delta_bp"`
-	SharedSegs   int    `json:"shared_segments"`
-	NewSegs      int    `json:"new_segments"`
-	UpgradeBytes int64  `json:"upgrade_bytes"`
+	Name         string      `json:"name"`
+	Status       chromStatus `json:"status"`
+	LengthA      int64       `json:"length_a"`
+	LengthB      int64       `json:"length_b"`
+	DeltaBP      int64       `json:"delta_bp"`
+	SharedSegs   int         `json:"shared_segments"`
+	NewSegs      int         `json:"new_segments"`
+	UpgradeBytes int64       `json:"upgrade_bytes"`
 }
 
 type ManifestDiff struct {
@@ -142,12 +151,12 @@ func computeManifestDiff(a, b *manifest.Manifest) *ManifestDiff {
 		cd := ChromDiff{Name: name}
 		switch {
 		case inA && !inB:
-			cd.Status = "removed"
+			cd.Status = chromRemoved
 			cd.LengthA = int64(ca.Length)
 			cd.DeltaBP = -int64(ca.Length)
 			d.RemovedChroms++
 		case !inA && inB:
-			cd.Status = "added"
+			cd.Status = chromAdded
 			cd.LengthB = int64(cb.Length)
 			cd.DeltaBP = int64(cb.Length)
 			d.AddedChroms++
@@ -170,10 +179,10 @@ func computeManifestDiff(a, b *manifest.Manifest) *ManifestDiff {
 			cd.LengthB = int64(cb.Length)
 			cd.DeltaBP = int64(cb.Length) - int64(ca.Length)
 			if ca.Hash == cb.Hash && ca.Length == cb.Length {
-				cd.Status = "unchanged"
+				cd.Status = chromUnchanged
 				d.UnchangedChroms++
 			} else {
-				cd.Status = "modified"
+				cd.Status = chromModified
 				d.ModifiedChroms++
 			}
 			seen := map[string]struct{}{}
@@ -210,11 +219,11 @@ func writeManifestDiffText(w io.Writer, d *ManifestDiff) {
 	for _, c := range d.Chromosomes {
 		sym := "="
 		switch c.Status {
-		case "modified":
+		case chromModified:
 			sym = "~"
-		case "added":
+		case chromAdded:
 			sym = "+"
-		case "removed":
+		case chromRemoved:
 			sym = "-"
 		}
 		fmt.Fprintf(w, "  %-2s %-20s %12d %12d %+12d %12s\n",

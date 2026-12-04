@@ -32,13 +32,13 @@ func WithSigner(s *sign.Signer) Option {
 }
 
 type Catalog struct {
-	Manifests map[string]string
-	Deltas    map[string]string
-	Recipes   map[string]string
+	ManifestPaths map[string]string
+	DeltaPaths    map[string]string
+	RecipePaths   map[string]string
 }
 
 func ScanCatalog(dir string) (*Catalog, error) {
-	c := &Catalog{Manifests: map[string]string{}, Deltas: map[string]string{}, Recipes: map[string]string{}}
+	c := &Catalog{ManifestPaths: map[string]string{}, DeltaPaths: map[string]string{}, RecipePaths: map[string]string{}}
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
 		return c, nil
@@ -56,17 +56,17 @@ func ScanCatalog(dir string) (*Catalog, error) {
 		case strings.HasSuffix(name, ".deltarecipe.json"):
 			r, err := delta.ReadRecipe(p)
 			if err == nil && r.Assembly != "" {
-				c.Recipes[r.Assembly] = p
+				c.RecipePaths[r.Assembly] = p
 			}
 		case strings.HasSuffix(name, ".manifest.json"):
 			m, err := manifest.Read(p)
 			if err == nil && m.Assembly != "" {
-				c.Manifests[m.Assembly] = p
+				c.ManifestPaths[m.Assembly] = p
 			}
 		case strings.HasSuffix(name, ".delta.ghd"), strings.HasSuffix(name, ".delta.json"):
 			d, err := delta.Read(p)
 			if err == nil && d.Assembly != "" {
-				c.Deltas[d.Assembly] = p
+				c.DeltaPaths[d.Assembly] = p
 			}
 		}
 	}
@@ -209,8 +209,8 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		st := Status{
 			UptimeSeconds: int(time.Since(srv.start).Seconds()),
 			SegmentsHeld:  len(heldSet),
-			Manifests:     keys(srv.cur().Manifests),
-			Deltas:        keys(srv.cur().Deltas),
+			Manifests:     keys(srv.cur().ManifestPaths),
+			Deltas:        keys(srv.cur().DeltaPaths),
 			Requests:      srv.reqs.Load(),
 			BytesServed:   srv.bytes.Load(),
 			Seeding:       srv.seeding(heldSet),
@@ -384,7 +384,7 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 
 	mux.HandleFunc("GET /genomes/{assembly}/summary.json", func(w http.ResponseWriter, r *http.Request) {
 		a := r.PathValue("assembly")
-		if _, ok := srv.cur().Manifests[a]; !ok {
+		if _, ok := srv.cur().ManifestPaths[a]; !ok {
 			http.Error(w, "no manifest for assembly", http.StatusNotFound)
 			return
 		}
@@ -399,7 +399,7 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 	})
 
 	mux.HandleFunc("GET /genomes/{assembly}/manifest", func(w http.ResponseWriter, r *http.Request) {
-		p, ok := srv.cur().Manifests[r.PathValue("assembly")]
+		p, ok := srv.cur().ManifestPaths[r.PathValue("assembly")]
 		if !ok {
 			http.Error(w, "no manifest for assembly", http.StatusNotFound)
 			return
@@ -409,7 +409,7 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 	})
 
 	mux.HandleFunc("GET /genomes/{assembly}/manifest.sig", func(w http.ResponseWriter, r *http.Request) {
-		p, ok := srv.cur().Manifests[r.PathValue("assembly")]
+		p, ok := srv.cur().ManifestPaths[r.PathValue("assembly")]
 		if !ok {
 			http.Error(w, "no manifest for assembly", http.StatusNotFound)
 			return
@@ -437,9 +437,9 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		cur := srv.cur()
 		if strings.HasSuffix(a, ".sig") {
 			base := strings.TrimSuffix(a, ".sig")
-			p, ok := cur.Recipes[base]
+			p, ok := cur.RecipePaths[base]
 			if !ok {
-				p, ok = cur.Deltas[base]
+				p, ok = cur.DeltaPaths[base]
 			}
 			if !ok {
 				http.Error(w, "no delta for assembly", http.StatusNotFound)
@@ -454,12 +454,12 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 			http.ServeFile(w, r, sigPath)
 			return
 		}
-		if p, ok := cur.Recipes[a]; ok {
+		if p, ok := cur.RecipePaths[a]; ok {
 			w.Header().Set("Content-Type", "application/json")
 			http.ServeFile(w, r, p)
 			return
 		}
-		if p, ok := cur.Deltas[a]; ok {
+		if p, ok := cur.DeltaPaths[a]; ok {
 			w.Header().Set("Content-Type", "application/octet-stream")
 			http.ServeFile(w, r, p)
 			return
@@ -473,14 +473,14 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 			Kind     string `json:"kind"`
 		}
 		var list []entry
-		for a := range srv.cur().Manifests {
+		for a := range srv.cur().ManifestPaths {
 			list = append(list, entry{a, "manifest"})
 		}
-		for a := range srv.cur().Recipes {
+		for a := range srv.cur().RecipePaths {
 			list = append(list, entry{a, "delta-recipe"})
 		}
-		for a := range srv.cur().Deltas {
-			if _, chunked := srv.cur().Recipes[a]; chunked {
+		for a := range srv.cur().DeltaPaths {
+			if _, chunked := srv.cur().RecipePaths[a]; chunked {
 				continue
 			}
 			list = append(list, entry{a, "delta"})
@@ -549,8 +549,8 @@ func (srv *server) activity() (reqps, bps float64, feed []ServeHit) {
 }
 
 func (srv *server) seeding(held map[string]struct{}) []Seeding {
-	out := make([]Seeding, 0, len(srv.cur().Manifests)+len(srv.cur().Deltas))
-	for _, a := range keys(srv.cur().Manifests) {
+	out := make([]Seeding, 0, len(srv.cur().ManifestPaths)+len(srv.cur().DeltaPaths))
+	for _, a := range keys(srv.cur().ManifestPaths) {
 		ss := srv.segsFor(a)
 		have := 0
 		for h := range ss.hashes {
@@ -561,7 +561,7 @@ func (srv *server) seeding(held map[string]struct{}) []Seeding {
 		out = append(out, Seeding{Assembly: a, Organism: ss.entry.Organism, Version: ss.entry.Version, Kind: "manifest", Have: have, Total: ss.total})
 	}
 	seen := map[string]struct{}{}
-	for _, a := range keys(srv.cur().Recipes) {
+	for _, a := range keys(srv.cur().RecipePaths) {
 		rss := srv.recipeSegsFor(a)
 		have := 0
 		for h := range rss.hashes {
@@ -572,7 +572,7 @@ func (srv *server) seeding(held map[string]struct{}) []Seeding {
 		out = append(out, Seeding{Assembly: a, Kind: "delta", Have: have, Total: rss.total})
 		seen[a] = struct{}{}
 	}
-	for _, a := range keys(srv.cur().Deltas) {
+	for _, a := range keys(srv.cur().DeltaPaths) {
 		if _, dup := seen[a]; dup {
 			continue
 		}
@@ -584,13 +584,13 @@ func (srv *server) seeding(held map[string]struct{}) []Seeding {
 func (srv *server) cur() *Catalog { return srv.catalog.Load() }
 
 func (c *Catalog) hasLocal(assembly string) bool {
-	if _, ok := c.Manifests[assembly]; ok {
+	if _, ok := c.ManifestPaths[assembly]; ok {
 		return true
 	}
-	if _, ok := c.Recipes[assembly]; ok {
+	if _, ok := c.RecipePaths[assembly]; ok {
 		return true
 	}
-	_, ok := c.Deltas[assembly]
+	_, ok := c.DeltaPaths[assembly]
 	return ok
 }
 
@@ -670,11 +670,11 @@ func (srv *server) installManifestRaw(m *manifest.Manifest, raw []byte) (string,
 	srv.catalogMu.Lock()
 	old := srv.cur()
 	next := &Catalog{
-		Manifests: cloneMap(old.Manifests),
-		Deltas:    cloneMap(old.Deltas),
-		Recipes:   cloneMap(old.Recipes),
+		ManifestPaths: cloneMap(old.ManifestPaths),
+		DeltaPaths:    cloneMap(old.DeltaPaths),
+		RecipePaths:   cloneMap(old.RecipePaths),
 	}
-	next.Manifests[m.Assembly] = path
+	next.ManifestPaths[m.Assembly] = path
 	srv.catalog.Store(next)
 	srv.catalogMu.Unlock()
 
@@ -712,7 +712,7 @@ func SignCatalogManifests(cat *Catalog, s *sign.Signer) (int, error) {
 		}
 		return nil
 	}
-	for _, m := range []map[string]string{cat.Manifests, cat.Recipes, cat.Deltas} {
+	for _, m := range []map[string]string{cat.ManifestPaths, cat.RecipePaths, cat.DeltaPaths} {
 		if err := signMap(m); err != nil {
 			return n, err
 		}
@@ -803,14 +803,14 @@ func (srv *server) trackDelta(assembly string) (string, error) {
 	srv.catalogMu.Lock()
 	old := srv.cur()
 	next := &Catalog{
-		Manifests: cloneMap(old.Manifests),
-		Deltas:    cloneMap(old.Deltas),
-		Recipes:   cloneMap(old.Recipes),
+		ManifestPaths: cloneMap(old.ManifestPaths),
+		DeltaPaths:    cloneMap(old.DeltaPaths),
+		RecipePaths:   cloneMap(old.RecipePaths),
 	}
 	if isRaw {
-		next.Deltas[assembly] = path
+		next.DeltaPaths[assembly] = path
 	} else {
-		next.Recipes[assembly] = path
+		next.RecipePaths[assembly] = path
 	}
 	srv.catalog.Store(next)
 	srv.catalogMu.Unlock()
@@ -823,12 +823,12 @@ func (srv *server) trackDelta(assembly string) (string, error) {
 
 func (srv *server) localRefAssembly(assembly string) string {
 	cur := srv.cur()
-	if p, ok := cur.Recipes[assembly]; ok {
+	if p, ok := cur.RecipePaths[assembly]; ok {
 		if r, err := delta.ReadRecipe(p); err == nil {
 			return r.Reference
 		}
 	}
-	if p, ok := cur.Deltas[assembly]; ok {
+	if p, ok := cur.DeltaPaths[assembly]; ok {
 		if d, err := delta.Read(p); err == nil {
 			return d.Reference
 		}
@@ -837,7 +837,7 @@ func (srv *server) localRefAssembly(assembly string) string {
 }
 
 func (srv *server) recipeChunkHashes(assembly string) (map[string]struct{}, error) {
-	p, ok := srv.cur().Recipes[assembly]
+	p, ok := srv.cur().RecipePaths[assembly]
 	if !ok {
 		return nil, fmt.Errorf("%s: not a recipe-backed delta in catalog", assembly)
 	}
@@ -863,7 +863,7 @@ func (srv *server) recipeSegsFor(assembly string) segset {
 		return ss
 	}
 	ss := segset{hashes: map[string]struct{}{}}
-	if p, ok := srv.cur().Recipes[assembly]; ok {
+	if p, ok := srv.cur().RecipePaths[assembly]; ok {
 		if r, err := delta.ReadRecipe(p); err == nil {
 			for _, c := range r.Chunks {
 				h := strings.TrimPrefix(c.Hash, "blake3:")
@@ -878,7 +878,7 @@ func (srv *server) recipeSegsFor(assembly string) segset {
 }
 
 func (srv *server) signed(assembly string) bool {
-	p, ok := srv.cur().Manifests[assembly]
+	p, ok := srv.cur().ManifestPaths[assembly]
 	if !ok {
 		return false
 	}
@@ -888,8 +888,8 @@ func (srv *server) signed(assembly string) bool {
 
 func (srv *server) registry() []RegistryEntry {
 	cur := srv.cur()
-	out := make([]RegistryEntry, 0, len(cur.Manifests)+len(cur.Recipes)+len(cur.Deltas))
-	for _, a := range keys(cur.Manifests) {
+	out := make([]RegistryEntry, 0, len(cur.ManifestPaths)+len(cur.RecipePaths)+len(cur.DeltaPaths))
+	for _, a := range keys(cur.ManifestPaths) {
 		ss := srv.segsFor(a)
 		e := ss.entry
 		e.Assembly, e.Segments, e.Kind = a, ss.total, "manifest"
@@ -897,15 +897,15 @@ func (srv *server) registry() []RegistryEntry {
 		out = append(out, e)
 	}
 	listed := map[string]struct{}{}
-	for _, a := range keys(cur.Recipes) {
-		r, err := delta.ReadRecipe(cur.Recipes[a])
+	for _, a := range keys(cur.RecipePaths) {
+		r, err := delta.ReadRecipe(cur.RecipePaths[a])
 		if err != nil {
 			continue
 		}
 		out = append(out, RegistryEntry{Assembly: a, Kind: "delta", Segments: len(r.Chunks)})
 		listed[a] = struct{}{}
 	}
-	for _, a := range keys(cur.Deltas) {
+	for _, a := range keys(cur.DeltaPaths) {
 		if _, dup := listed[a]; dup {
 			continue
 		}
@@ -951,7 +951,7 @@ func (srv *server) discover() []DiscoverEntry {
 		local := cur.hasLocal(a)
 		entry := DiscoverEntry{RegistryEntry: e, Local: local, Sources: sources[a]}
 		if local {
-			if _, isMan := cur.Manifests[a]; isMan {
+			if _, isMan := cur.ManifestPaths[a]; isMan {
 				entry.LocalVersion = srv.segsFor(a).entry.Version
 			}
 		}
@@ -1008,7 +1008,7 @@ func (srv *server) registryBases() []string {
 func (srv *server) discoverHashes(assembly string, local bool, bases []string) map[string]struct{} {
 	if local {
 		cur := srv.cur()
-		if _, ok := cur.Manifests[assembly]; ok {
+		if _, ok := cur.ManifestPaths[assembly]; ok {
 			return srv.segsFor(assembly).hashes
 		}
 		return srv.recipeSegsFor(assembly).hashes
@@ -1077,7 +1077,7 @@ func (srv *server) segsFor(assembly string) segset {
 		return ss
 	}
 	ss := segset{hashes: map[string]struct{}{}}
-	if p, ok := srv.cur().Manifests[assembly]; ok {
+	if p, ok := srv.cur().ManifestPaths[assembly]; ok {
 		if m, err := manifest.Read(p); err == nil {
 			for _, c := range m.Chromosomes {
 				for _, seg := range c.Segments {
@@ -1117,7 +1117,7 @@ func (srv *server) assemblyOf(path string) string {
 }
 
 func (srv *server) ensureSegIndex() {
-	for _, a := range keys(srv.cur().Manifests) {
+	for _, a := range keys(srv.cur().ManifestPaths) {
 		srv.segsFor(a)
 	}
 }

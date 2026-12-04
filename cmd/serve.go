@@ -76,11 +76,11 @@ func runServe(_ *cobra.Command, _ []string) error {
 
 	fmt.Fprintf(os.Stderr, "serving on %s\n", serveAddr)
 	fmt.Fprintf(os.Stderr, "  store:   %s\n", storeDir)
-	fmt.Fprintf(os.Stderr, "  catalog: %s (%d manifests, %d deltas)\n", serveCatalog, len(cat.Manifests), len(cat.Deltas))
-	for a := range cat.Manifests {
+	fmt.Fprintf(os.Stderr, "  catalog: %s (%d manifests, %d deltas)\n", serveCatalog, len(cat.ManifestPaths), len(cat.DeltaPaths))
+	for a := range cat.ManifestPaths {
 		fmt.Fprintf(os.Stderr, "    manifest: %s\n", a)
 	}
-	for a := range cat.Deltas {
+	for a := range cat.DeltaPaths {
 		fmt.Fprintf(os.Stderr, "    delta:    %s\n", a)
 	}
 
@@ -167,9 +167,9 @@ func mergeManifestCache(cat *httpapi.Catalog) {
 	if err != nil {
 		return
 	}
-	for a, p := range cached.Manifests {
-		if _, ok := cat.Manifests[a]; !ok {
-			cat.Manifests[a] = p
+	for a, p := range cached.ManifestPaths {
+		if _, ok := cat.ManifestPaths[a]; !ok {
+			cat.ManifestPaths[a] = p
 		}
 	}
 }

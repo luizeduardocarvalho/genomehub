@@ -64,7 +64,7 @@ func runCoordinator(_ *cobra.Command, _ []string) error {
 	resolve := func(assembly string) (map[string][]byte, error) {
 		resolveMu.Lock()
 		defer resolveMu.Unlock()
-		path, ok := cat.Manifests[assembly]
+		path, ok := cat.ManifestPaths[assembly]
 		if !ok {
 			return nil, fmt.Errorf("no manifest for assembly %q", assembly)
 		}
@@ -92,7 +92,7 @@ func runCoordinator(_ *cobra.Command, _ []string) error {
 	coord := jobs.NewCoordinator(q, resolve, coordMemDir)
 
 	fmt.Fprintf(os.Stderr, "coordinator on %s (catalog %s, mems → %s)\n", coordAddr, coordCatalog, coordMemDir)
-	fmt.Fprintf(os.Stderr, "  genomes available: %d manifests\n", len(cat.Manifests))
+	fmt.Fprintf(os.Stderr, "  genomes available: %d manifests\n", len(cat.ManifestPaths))
 	if statePath != "" {
 		fmt.Fprintf(os.Stderr, "  queue state:       %s (%d job(s) loaded)\n", statePath, len(q.List()))
 	}

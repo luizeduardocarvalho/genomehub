@@ -68,7 +68,7 @@ func TestPropagateCutsReverseStrand(t *testing.T) {
 	pairs := []matchPair{{
 		iIdx: 0, iChrom: "chr1", iStart: 100, iEnd: 200,
 		jIdx: 1, jChrom: "chr1", jStart: 500, jEnd: 600,
-		rev: true,
+		reverseStrand: true,
 	}}
 	propagateCuts(genomes, pairs)
 	if !genomes[1].cuts["chr1"][580] {

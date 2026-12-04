@@ -163,9 +163,9 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		return nil
 	}
 
-	registry := make([]httpapi.RegistryEntry, 0, len(cat.Manifests))
+	registry := make([]httpapi.RegistryEntry, 0, len(cat.ManifestPaths))
 
-	for a, path := range cat.Manifests {
+	for a, path := range cat.ManifestPaths {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			return fmt.Errorf("read manifest %s: %w", a, err)
@@ -202,8 +202,8 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		registry = append(registry, summary.RegistryEntry)
 	}
 
-	for a, path := range cat.Deltas {
-		if _, hasRecipe := cat.Recipes[a]; hasRecipe {
+	for a, path := range cat.DeltaPaths {
+		if _, hasRecipe := cat.RecipePaths[a]; hasRecipe {
 			continue
 		}
 		raw, err := os.ReadFile(path)
@@ -221,7 +221,7 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		registry = append(registry, httpapi.RegistryEntry{Assembly: a, Kind: "delta", Segments: 1})
 	}
 
-	for a, path := range cat.Recipes {
+	for a, path := range cat.RecipePaths {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			return fmt.Errorf("read recipe %s: %w", a, err)
@@ -278,7 +278,7 @@ func runMirror(_ *cobra.Command, _ []string) error {
 
 	totalSegs := segWritten + segSkipped
 	totalBytes := segWrittenBytes + segSkippedBytes
-	fmt.Printf("mirrored %d manifests, %d deltas to %s\n", len(cat.Manifests), len(cat.Deltas)+len(cat.Recipes), mirrorOut)
+	fmt.Printf("mirrored %d manifests, %d deltas to %s\n", len(cat.ManifestPaths), len(cat.DeltaPaths)+len(cat.RecipePaths), mirrorOut)
 	if mirrorMetaOnly {
 		fmt.Println("  metadata only: segments skipped")
 	} else if segSkipped > 0 {
@@ -306,15 +306,15 @@ func checkPassThroughSigs(cat *httpapi.Catalog, keySpec string) error {
 		return fmt.Errorf("--verify-key: %w", err)
 	}
 	var paths []string
-	for _, p := range cat.Manifests {
+	for _, p := range cat.ManifestPaths {
 		paths = append(paths, p)
 	}
-	for a, p := range cat.Deltas {
-		if _, hasRecipe := cat.Recipes[a]; !hasRecipe {
+	for a, p := range cat.DeltaPaths {
+		if _, hasRecipe := cat.RecipePaths[a]; !hasRecipe {
 			paths = append(paths, p)
 		}
 	}
-	for _, p := range cat.Recipes {
+	for _, p := range cat.RecipePaths {
 		paths = append(paths, p)
 	}
 	sort.Strings(paths)

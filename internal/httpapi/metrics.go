@@ -11,9 +11,9 @@ const promContentType = "text/plain; version=0.0.4; charset=utf-8"
 func (srv *server) handleMetrics(w http.ResponseWriter, _ *http.Request) {
 	hashes, _ := srv.store.ListHashes()
 	cur := srv.cur()
-	deltaCount := len(cur.Recipes)
-	for a := range cur.Deltas {
-		if _, dup := cur.Recipes[a]; !dup {
+	deltaCount := len(cur.RecipePaths)
+	for a := range cur.DeltaPaths {
+		if _, dup := cur.RecipePaths[a]; !dup {
 			deltaCount++
 		}
 	}
@@ -47,7 +47,7 @@ func (srv *server) handleMetrics(w http.ResponseWriter, _ *http.Request) {
 
 	fmt.Fprintf(w, "# HELP genomehub_catalog_genomes Number of genomes in this node's catalog by kind.\n")
 	fmt.Fprintf(w, "# TYPE genomehub_catalog_genomes gauge\n")
-	fmt.Fprintf(w, "genomehub_catalog_genomes{kind=\"manifest\"} %d\n", len(cur.Manifests))
+	fmt.Fprintf(w, "genomehub_catalog_genomes{kind=\"manifest\"} %d\n", len(cur.ManifestPaths))
 	fmt.Fprintf(w, "genomehub_catalog_genomes{kind=\"delta\"} %d\n", deltaCount)
 
 	fmt.Fprintf(w, "# HELP genomehub_downloads_active Number of active (running or paused) in-node downloads.\n")

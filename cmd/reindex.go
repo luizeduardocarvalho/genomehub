@@ -66,13 +66,13 @@ type genomeEntry struct {
 }
 
 type matchPair struct {
-	iIdx         int
-	iChrom       string
-	iStart, iEnd int
-	jIdx         int
-	jChrom       string
-	jStart, jEnd int
-	rev          bool
+	iIdx          int
+	iChrom        string
+	iStart, iEnd  int
+	jIdx          int
+	jChrom        string
+	jStart, jEnd  int
+	reverseStrand bool
 }
 
 type region struct {
@@ -131,7 +131,7 @@ func runReindex(_ *cobra.Command, _ []string) error {
 					allPairs = append(allPairs, matchPair{
 						iIdx: i, iChrom: b.TargetName, iStart: em.TargetStart, iEnd: em.TargetEnd,
 						jIdx: j, jChrom: b.QueryName, jStart: em.QueryStart, jEnd: em.QueryEnd,
-						rev: b.Strand == "-",
+						reverseStrand: b.Strand == "-",
 					})
 					addCut(genomes[i].cuts, b.TargetName, em.TargetStart)
 					addCut(genomes[i].cuts, b.TargetName, em.TargetEnd)
@@ -355,7 +355,7 @@ func propagateCuts(genomes []genomeEntry, pairs []matchPair) {
 				continue
 			}
 			var y int
-			if p.rev {
+			if p.reverseStrand {
 				y = dstEnd - (c.pos - srcStart)
 			} else {
 				y = dstStart + (c.pos - srcStart)

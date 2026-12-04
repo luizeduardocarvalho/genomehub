@@ -21,7 +21,7 @@ type ChromCoverage struct {
 }
 
 func (srv *server) manifestFor(assembly string) (*manifest.Manifest, error) {
-	if p, ok := srv.cur().Manifests[assembly]; ok {
+	if p, ok := srv.cur().ManifestPaths[assembly]; ok {
 		return manifest.Read(p)
 	}
 	if srv.registryURL == "" {
@@ -195,10 +195,10 @@ func (srv *server) flipDownload(assembly, op string) {
 
 func (srv *server) probeDelta(assembly string) bool {
 	cur := srv.cur()
-	if _, ok := cur.Recipes[assembly]; ok {
+	if _, ok := cur.RecipePaths[assembly]; ok {
 		return true
 	}
-	if _, ok := cur.Deltas[assembly]; ok {
+	if _, ok := cur.DeltaPaths[assembly]; ok {
 		return true
 	}
 	if srv.registryURL == "" {
@@ -214,8 +214,8 @@ func (srv *server) probeDelta(assembly string) bool {
 
 func (srv *server) runDeltaDownload(ctx context.Context, t *dlTask) {
 	cur := srv.cur()
-	_, hasRecipe := cur.Recipes[t.assembly]
-	_, hasDelta := cur.Deltas[t.assembly]
+	_, hasRecipe := cur.RecipePaths[t.assembly]
+	_, hasDelta := cur.DeltaPaths[t.assembly]
 
 	var refAssembly string
 	if hasRecipe || hasDelta {
@@ -229,7 +229,7 @@ func (srv *server) runDeltaDownload(ctx context.Context, t *dlTask) {
 		}
 	}
 
-	if _, ok := srv.cur().Recipes[t.assembly]; !ok {
+	if _, ok := srv.cur().RecipePaths[t.assembly]; !ok {
 		t.setTotal(1)
 		t.have.Add(1)
 		if refAssembly != "" {

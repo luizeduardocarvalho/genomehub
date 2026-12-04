@@ -22,13 +22,13 @@ type ReconstructResult struct {
 
 func (srv *server) reconstructGenome(assembly string) ([]fasta.Chromosome, error) {
 	cur := srv.cur()
-	if p, ok := cur.Manifests[assembly]; ok {
+	if p, ok := cur.ManifestPaths[assembly]; ok {
 		return reconstructManifest(srv.store, p)
 	}
-	if _, ok := cur.Recipes[assembly]; ok {
+	if _, ok := cur.RecipePaths[assembly]; ok {
 		return srv.reconstructDelta(assembly)
 	}
-	if _, ok := cur.Deltas[assembly]; ok {
+	if _, ok := cur.DeltaPaths[assembly]; ok {
 		return srv.reconstructDelta(assembly)
 	}
 	return nil, fmt.Errorf("%s is not held by this node", assembly)
@@ -65,7 +65,7 @@ func (srv *server) reconstructDelta(assembly string) ([]fasta.Chromosome, error)
 	cur := srv.cur()
 
 	ghdPath := ""
-	if recipePath, ok := cur.Recipes[assembly]; ok {
+	if recipePath, ok := cur.RecipePaths[assembly]; ok {
 		r, err := delta.ReadRecipe(recipePath)
 		if err != nil {
 			return nil, fmt.Errorf("read delta recipe: %w", err)
@@ -93,7 +93,7 @@ func (srv *server) reconstructDelta(assembly string) ([]fasta.Chromosome, error)
 		}
 		tmp.Close()
 		ghdPath = tmp.Name()
-	} else if p, ok := cur.Deltas[assembly]; ok {
+	} else if p, ok := cur.DeltaPaths[assembly]; ok {
 		ghdPath = p
 	} else {
 		return nil, fmt.Errorf("%s has no delta", assembly)
@@ -103,7 +103,7 @@ func (srv *server) reconstructDelta(assembly string) ([]fasta.Chromosome, error)
 	if err != nil {
 		return nil, fmt.Errorf("parse delta: %w", err)
 	}
-	refPath, ok := cur.Manifests[d.Reference]
+	refPath, ok := cur.ManifestPaths[d.Reference]
 	if !ok {
 		return nil, fmt.Errorf("reference %s not held — download it first", d.Reference)
 	}

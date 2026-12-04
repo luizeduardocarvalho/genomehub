@@ -139,7 +139,7 @@ func runInfo(_ *cobra.Command, _ []string) error {
 		if err != nil {
 			continue
 		}
-		for asm, p := range cat.Manifests {
+		for asm, p := range cat.ManifestPaths {
 			m, err := manifest.Read(p)
 			if err != nil {
 				continue
@@ -169,7 +169,7 @@ func runInfo(_ *cobra.Command, _ []string) error {
 				Total:    len(uniq),
 			}
 		}
-		for asm, p := range cat.Recipes {
+		for asm, p := range cat.RecipePaths {
 			r, err := delta.ReadRecipe(p)
 			if err != nil {
 				continue
@@ -189,7 +189,7 @@ func runInfo(_ *cobra.Command, _ []string) error {
 				Total:    len(r.Chunks),
 			}
 		}
-		for asm := range cat.Deltas {
+		for asm := range cat.DeltaPaths {
 			if _, exists := genomesByAsm[asm]; !exists {
 				genomesByAsm[asm] = infoGenome{
 					Assembly: asm,

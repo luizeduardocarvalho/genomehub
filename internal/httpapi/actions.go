@@ -15,7 +15,7 @@ type DeleteResult struct {
 
 func (srv *server) keptHashesExcluding(cur *Catalog, assembly string) map[string]struct{} {
 	keep := map[string]struct{}{}
-	for a := range cur.Manifests {
+	for a := range cur.ManifestPaths {
 		if a == assembly {
 			continue
 		}
@@ -23,7 +23,7 @@ func (srv *server) keptHashesExcluding(cur *Catalog, assembly string) map[string
 			keep[h] = struct{}{}
 		}
 	}
-	for a := range cur.Recipes {
+	for a := range cur.RecipePaths {
 		if a == assembly {
 			continue
 		}
@@ -40,14 +40,14 @@ func (srv *server) deleteGenome(assembly string) (DeleteResult, error) {
 
 	var mine map[string]struct{}
 	switch {
-	case cur.Recipes[assembly] != "":
+	case cur.RecipePaths[assembly] != "":
 		mine = srv.recipeSegsFor(assembly).hashes
-	case cur.Deltas[assembly] != "":
+	case cur.DeltaPaths[assembly] != "":
 		if !srv.unseed(assembly) {
 			return DeleteResult{}, fmt.Errorf("%s is not in this node's catalog", assembly)
 		}
 		return DeleteResult{Assembly: assembly}, nil
-	case cur.Manifests[assembly] != "":
+	case cur.ManifestPaths[assembly] != "":
 		mine = srv.segsFor(assembly).hashes
 	default:
 		return DeleteResult{}, fmt.Errorf("%s is not in this node's catalog", assembly)
@@ -76,23 +76,23 @@ func (srv *server) unseed(assembly string) bool {
 	srv.catalogMu.Lock()
 	old := srv.cur()
 	next := &Catalog{
-		Manifests: cloneMap(old.Manifests),
-		Deltas:    cloneMap(old.Deltas),
-		Recipes:   cloneMap(old.Recipes),
+		ManifestPaths: cloneMap(old.ManifestPaths),
+		DeltaPaths:    cloneMap(old.DeltaPaths),
+		RecipePaths:   cloneMap(old.RecipePaths),
 	}
 
 	var paths []string
-	if p, ok := old.Manifests[assembly]; ok {
+	if p, ok := old.ManifestPaths[assembly]; ok {
 		paths = append(paths, p)
-		delete(next.Manifests, assembly)
+		delete(next.ManifestPaths, assembly)
 	}
-	if p, ok := old.Recipes[assembly]; ok {
+	if p, ok := old.RecipePaths[assembly]; ok {
 		paths = append(paths, p)
-		delete(next.Recipes, assembly)
+		delete(next.RecipePaths, assembly)
 	}
-	if p, ok := old.Deltas[assembly]; ok {
+	if p, ok := old.DeltaPaths[assembly]; ok {
 		paths = append(paths, p)
-		delete(next.Deltas, assembly)
+		delete(next.DeltaPaths, assembly)
 	}
 	if len(paths) == 0 {
 		srv.catalogMu.Unlock()

@@ -199,8 +199,6 @@ the manifest changes. No failure or crash can then leave a signature beside
 bytes it does not sign; if the `.sig` cannot be removed, the manifest is left
 untouched. With `--sign-key` the rewritten manifest is re-signed.
 
-Each result has a status of `enriched`, `unchanged`, `skipped` or `failed`.
-
 ## Manifest diff (`diff.go`)
 
 `diff` compares two manifests per chromosome. Each `ChromDiff.Status` in the
