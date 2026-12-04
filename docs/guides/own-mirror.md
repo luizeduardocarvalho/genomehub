@@ -1,7 +1,7 @@
 ---
 title: Run your own mirror
 summary: Publish your institution's genomes from any static host (R2, S3, a web server), signed with your own key.
-order: 6
+order: 7
 ---
 
 # Run your own mirror

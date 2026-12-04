@@ -89,6 +89,8 @@ type downloader struct {
 	peerFallbacks atomic.Int64
 	bloomMisses   atomic.Int64
 
+	mirrorFallback string
+
 	peerMu        sync.RWMutex
 	resolved      map[string][]string
 	trackerLegacy bool
@@ -749,6 +751,9 @@ func (d *downloader) ensureSegment(hashWithPrefix string) ([]byte, error) {
 	}
 
 	body, status, err := d.getURL(d.server + "/segments/" + hash)
+	if err == nil && status == http.StatusNotFound && d.mirrorFallback != "" {
+		body, status, err = d.getURL(strings.TrimRight(d.mirrorFallback, "/") + "/segments/" + hash)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -8,9 +8,10 @@ test.describe('docs', () => {
     await expect(page).toHaveTitle('Docs · GenomeHub');
     await expect(page.getByRole('link', { name: 'Docs', exact: true })).toHaveAttribute('aria-current', 'page');
     const cards = page.locator('.guide-cards a');
-    await expect(cards).toHaveCount(6);
+    await expect(cards).toHaveCount(7);
     await expect(cards.first()).toContainText('Getting started');
-    await expect(cards.nth(4)).toContainText('Lab vaults');
+    await expect(cards.nth(4)).toContainText('The terminal dashboard');
+    await expect(cards.nth(5)).toContainText('Lab vaults');
   });
 
   test('reading a guide: outline, copy, cross-links and paging stay client-side', async ({ page, context, browserName, isMobile }) => {
