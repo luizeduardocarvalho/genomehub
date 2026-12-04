@@ -64,23 +64,14 @@ Useful limits for shared machines:
 **On the website.** The [Network](https://genomehub.netlify.app/network) page
 lists every online seeder, what it holds and how long it has been up.
 
-**In the terminal.** `genomehub dash` is a full-screen dashboard. Run the
-command `seed` printed (it includes your control token):
+**In the terminal.** `genomehub dash` is a full-screen dashboard for your
+seeder: what it holds and serves, the swarm, and one-key downloads. Run the
+`open the TUI` line that `seed` printed (it carries your control token); the
+[terminal dashboard guide](terminal-dashboard.md) covers every tab and key.
 
-```bash
-GENOMEHUB_TOKEN=$(cat ~/.genomehub/control.token) genomehub dash \
-  --server http://127.0.0.1:8080 \
-  --tracker https://genomehub-tracker.genomehub-tracker-worker.workers.dev
-```
-
-Its tabs show an overview, the genomes you seed (searchable), what you are
-serving right now, the swarm, and your recent activity. From it you can also
-download a genome or single chromosomes, update to a newer version, delete
-from your cache, and stop seeding. The keys are listed at the bottom; `q`
-quits.
-
-The control token protects those actions: seed's address is public, so without
-it anyone could tell your machine to download or delete. Reads stay open.
+The control token protects the node's actions: with `--tunnel` its address is
+public, so without the token anyone could tell your machine to download or
+delete. Reads stay open.
 
 ## What gets shared
 

@@ -120,6 +120,9 @@ protocol.
 - A peer `404` is expected occasionally because nodes announce compact Bloom
   filters, which have false positives. It counts as a `bloomMisses` and the
   next peer or the origin is tried.
+- `mirrorFallback`, when set, serves segments the server answers `404` for: the
+  server is then a node holding part of a genome and the mirror has the rest.
+  Plain downloads leave it empty, since their server is the mirror.
 - `fetchAll` uses a bounded worker pool so different segments stream from
   different peers at once; the genome is then assembled in order from the
   local store.
@@ -229,6 +232,14 @@ file.
   `--tracker` is set, verifies every segment and chromosome hash and writes
   `<outDir>/<assembly>.fa` on this machine, so it works when `dash` drives a
   remote node.
+- `[L]` must not wait for the store it caches into. `dash` usually watches a
+  node on the same machine that holds that very store open (a default
+  `genomehub seed` and `dash` share `~/.genomehub/segments`), and the node never
+  releases it. When the store is locked, `[L]` fetches into a throwaway
+  temporary store instead; the pieces come from the node over localhost.
+- A seeder often holds only part of a genome, so `[L]` sets the downloader's
+  `mirrorFallback` to the mirror the CLI would use itself (flag, env, config or
+  the public default). Pieces the node answers `404` for come from there.
 - The chromosome picker preselects chromosomes you do not fully hold.
 - `control` fetches its three panels concurrently so one slow or dead endpoint
   never stalls the frame past a single refresh interval.

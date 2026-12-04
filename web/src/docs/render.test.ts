@@ -87,7 +87,7 @@ describe('the published guides', () => {
   const guides = entries.map(e => renderGuide(e.slug, e.src, slugs, REPO));
 
   it('each has a title, a summary and a unique order', () => {
-    expect(guides.length).toBeGreaterThanOrEqual(6);
+    expect(guides.length).toBeGreaterThanOrEqual(7);
     for (const g of guides) {
       expect(g.title, g.slug).not.toBe(g.slug);
       expect(g.summary, g.slug).not.toBe('');

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"github.com/luizeduardocarvalho/genomehub/internal/store"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,18 +45,30 @@ func saveLocalFASTA(server, tracker, assembly, outDir, localStore string) (strin
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return "", 0, 0, 0, fmt.Errorf("create output dir: %w", err)
 	}
-	s, err := openStore(localStore)
+	s, err := store.Open(localStore)
+	if store.IsLocked(err) {
+		tmpDir, terr := os.MkdirTemp("", "genomehub-dash-*")
+		if terr != nil {
+			return "", 0, 0, 0, fmt.Errorf("create temporary cache: %w", terr)
+		}
+		defer os.RemoveAll(tmpDir)
+		s, err = store.Open(filepath.Join(tmpDir, "segments"))
+	}
 	if err != nil {
 		return "", 0, 0, 0, fmt.Errorf("open local store: %w", err)
 	}
 	defer s.Close()
 
+	mirror, _, _ := resolveNetwork("", "", "", true)
 	d := &downloader{
 		server:   strings.TrimRight(server, "/"),
 		tracker:  strings.TrimRight(tracker, "/"),
 		store:    s,
 		parallel: 8,
 		quiet:    true,
+	}
+	if strings.TrimRight(mirror, "/") != d.server {
+		d.mirrorFallback = mirror
 	}
 	chroms, err := d.fetchGenome(assembly)
 	if err != nil {

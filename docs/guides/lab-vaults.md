@@ -1,7 +1,7 @@
 ---
 title: Lab vaults
 summary: Keep unpublished genomes and raw reads encrypted, receive deliveries from a sequencing provider, share with lab members, BLAST from a laptop, and revoke access instantly.
-order: 5
+order: 6
 ---
 
 # Lab vaults

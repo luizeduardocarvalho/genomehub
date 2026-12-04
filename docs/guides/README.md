@@ -7,9 +7,10 @@ these files (see `web/src/docs/render.ts`).
 1. [Getting started](getting-started.md): install, find a genome, download it
 2. [Download recipes](download-recipes.md): chromosomes, regions, BED, gzip/BGZF, piping into tools
 3. [Use it in pipelines](pipelines.md): Snakemake and Nextflow
-4. [Share genomes (seeding)](seeding.md): seed from a laptop or server, the terminal dashboard
-5. [Lab vaults](lab-vaults.md): encrypted storage, sequencing deliveries, sharing, revocation
-6. [Run your own mirror](own-mirror.md): publish your institution's genomes
+4. [Share genomes (seeding)](seeding.md): seed from a laptop or server
+5. [The terminal dashboard](terminal-dashboard.md): watch and control a seeder with `genomehub dash`
+6. [Lab vaults](lab-vaults.md): encrypted storage, sequencing deliveries, sharing, revocation
+7. [Run your own mirror](own-mirror.md): publish your institution's genomes
 
 ## Writing a guide
 
