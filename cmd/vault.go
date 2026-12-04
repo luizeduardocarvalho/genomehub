@@ -1024,7 +1024,7 @@ func runVaultPublish(_ *cobra.Command, _ []string) error {
 	}
 
 	// Write plaintext segments into the PUBLIC store + index + sketch.
-	pubStore, err := store.Open(storeDir)
+	pubStore, err := openStore(storeDir)
 	if err != nil {
 		return fmt.Errorf("open public store: %w", err)
 	}

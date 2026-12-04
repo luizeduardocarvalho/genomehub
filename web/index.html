@@ -10,6 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
 <meta name="theme-color" content="#090c10">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/src/shared/tokens.css">
 <link rel="stylesheet" href="/src/landing/landing.css">
 </head>
@@ -24,6 +25,7 @@
   <div class="nav-links">
     <a href="#protocol">Protocol</a>
     <a href="/network">Network</a>
+    <a href="/docs">Docs</a>
     <a href="#install">Install</a>
     <a href="/genomes" class="btn-cta">Browse Genomes <span>▶</span></a>
   </div>
@@ -190,8 +192,19 @@
         <div class="row"><span class="k">● Verified via peers</span><span class="v">trust survives relay</span></div>
       </div>
     </div>
+    <div class="feature amber">
+      <div class="fnum">03 / Lab Vaults</div>
+      <h3>Unpublished data, encrypted and shareable.</h3>
+      <p>Keep embargoed assemblies and raw reads in an encrypted vault on your own server. Sequencing providers deliver sealed files, members stream and BLAST from a laptop, and revoking someone takes effect on their next request.</p>
+      <div class="feature-meta">
+        <div class="row"><span class="k">● Encrypted at rest</span><span class="v">opaque to the host</span></div>
+        <div class="row"><span class="k">● Signed member access</span><span class="v">instant revocation</span></div>
+        <div class="row"><span class="k">● Never seeded</span><span class="v">isolated store</span></div>
+      </div>
+      <a class="feature-link" href="/docs/lab-vaults">Lab vaults guide →</a>
+    </div>
     <div class="feature violet">
-      <div class="fnum">03 / Open Source</div>
+      <div class="fnum">04 / Open Source</div>
       <h3>Apache-2.0. Built for science.</h3>
       <p>OSI-approved open source with an explicit patent grant. Free to use, fork, and run across academic labs, hospitals, and sequencing facilities. The reference implementation is a single Go binary with a curl-friendly HTTP API.</p>
       <div class="feature-meta">
@@ -313,12 +326,12 @@
         <div class="cmd-group">
           <div class="c"># Install (macOS / Linux)</div>
           <div><span class="prompt">$</span><span class="cmd"> curl -fsSL https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/install.sh | sh</span></div>
-          <div class="alt"># or: brew install --cask luizeduardocarvalho/tap/genomehub · conda install -c bioconda genomehub</div>
+          <div class="alt"># or: brew install --cask luizeduardocarvalho/tap/genomehub · Bioconda coming soon</div>
         </div>
         <div class="cmd-group divider">
           <div class="c"># Download a genome (verified)</div>
-          <div style="margin-bottom:10px"><span class="prompt">$</span><span class="cmd"> genomehub download Phypa_V3 --output ppatens.fa</span></div>
-          <div class="ok-line">✓ manifest Phypa_V3 signature verified</div>
+          <div style="margin-bottom:10px"><span class="prompt">$</span><span class="cmd"> genomehub download R64-1-1 --output yeast.fa</span></div>
+          <div class="ok-line">✓ manifest R64-1-1 signature verified</div>
           <div class="progress-line">▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓  downloaded · all chromosomes OK</div>
         </div>
         <div class="cmd-group">
@@ -334,7 +347,7 @@
 
     <div class="install-actions">
       <a href="/genomes" class="btn btn-primary">[ Browse Genomes ]</a>
-      <a href="https://github.com/luizeduardocarvalho/genomehub/blob/main/docs/users.md" class="btn btn-ghost">[ User Guide ]</a>
+      <a href="/docs" class="btn btn-ghost">[ Read the Guides ]</a>
       <a href="https://github.com/luizeduardocarvalho/genomehub" class="gh">GitHub ↗</a>
     </div>
   </div>

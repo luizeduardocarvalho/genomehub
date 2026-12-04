@@ -1,0 +1,20 @@
+# GenomeHub guides
+
+These guides are also published at
+[genomehub.netlify.app/docs](https://genomehub.netlify.app/docs), built from
+these files (see `web/src/docs/render.ts`).
+
+1. [Getting started](getting-started.md): install, find a genome, download it
+2. [Download recipes](download-recipes.md): chromosomes, regions, BED, gzip/BGZF, piping into tools
+3. [Use it in pipelines](pipelines.md): Snakemake and Nextflow
+4. [Share genomes (seeding)](seeding.md): seed from a laptop or server, the terminal dashboard
+5. [Lab vaults](lab-vaults.md): encrypted storage, sequencing deliveries, sharing, revocation
+6. [Run your own mirror](own-mirror.md): publish your institution's genomes
+
+## Writing a guide
+
+- Front matter sets `title`, `summary` (shown on the docs home) and `order`.
+- Link other guides as `other-guide.md` and repo files with relative paths; the
+  site rewrites them to `/docs/...` and GitHub links.
+- Run every command before it goes in. The guides promise that every command is
+  real and works against the public network.

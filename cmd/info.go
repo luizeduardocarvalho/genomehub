@@ -73,7 +73,7 @@ type storeInfo struct {
 }
 
 func openStoreFriendly(dir string) (*store.Store, error) {
-	s, err := store.Open(dir)
+	s, err := openStore(dir)
 	if err != nil {
 		if strings.Contains(err.Error(), "Cannot acquire directory lock") {
 			return nil, fmt.Errorf("store %s is locked by a running node — stop the node or use 'genomehub status' / 'genomehub dash'", dir)
@@ -83,6 +83,8 @@ func openStoreFriendly(dir string) (*store.Store, error) {
 	return s, nil
 }
 
+// dirSizeBytes is the disk space the files under dir occupy (allocated blocks,
+// not apparent sizes: see allocatedBytes).
 func dirSizeBytes(dir string) int64 {
 	var total int64
 	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
@@ -90,7 +92,7 @@ func dirSizeBytes(dir string) int64 {
 			return nil
 		}
 		if fi, err := d.Info(); err == nil {
-			total += fi.Size()
+			total += allocatedBytes(fi)
 		}
 		return nil
 	})

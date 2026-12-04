@@ -65,7 +65,7 @@ func reconstructFromManifest(manifestPath string, verbose bool) ([]fasta.Chromos
 		return nil, fmt.Errorf("read manifest: %w", err)
 	}
 
-	s, err := store.Open(storeDir)
+	s, err := openStore(storeDir)
 	if err != nil {
 		return nil, fmt.Errorf("open store: %w", err)
 	}

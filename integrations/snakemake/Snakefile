@@ -11,7 +11,7 @@ STORE = config.get("store", "")
 SERVER = config.get("server", "")
 TRACKER = config.get("tracker", "")
 VERIFY_KEY = config.get("verify_key", "")
-ASSEMBLIES = config.get("assemblies", ["TAIR10"])
+ASSEMBLIES = config.get("assemblies", ["R64-1-1"])
 CHROMS = config.get("chroms", "")
 WITH_ANNOTATION = config.get("with_annotation", False)
 REGIONS = config.get("regions", {})
@@ -34,7 +34,7 @@ rule all:
     input:
         expand("genomes/{assembly}.fa", assembly=ASSEMBLIES),
         expand("genomes/{assembly}.fa.fai", assembly=ASSEMBLIES),
-        [f"regions/{asm}_{name}.fa" for asm, rmap in REGIONS.items() for name in rmap],
+        [f"regions/{asm}/{name}.fa" for asm, rmap in REGIONS.items() for name in rmap],
 
 
 rule genomehub_download:
@@ -59,13 +59,15 @@ rule genomehub_download:
 
 rule genomehub_region:
     output:
-        fasta="regions/{assembly}_{region_name}.fa",
+        # One folder per assembly: "_" appears in assembly and region names alike,
+        # so "{assembly}_{region_name}.fa" cannot be split back unambiguously.
+        fasta="regions/{assembly}/{region_name}.fa",
     params:
         common=_common_flags(),
         interval=lambda wc: REGIONS[wc.assembly][wc.region_name],
     shell:
         """
-        mkdir -p regions
+        mkdir -p "$(dirname '{output.fasta}')"
         genomehub download '{wildcards.assembly}' \
             --region '{params.interval}' \
             --output '{output.fasta}' \

@@ -20,14 +20,14 @@ fetches backed by a shared deduplicated cluster `--store`.
 ## Nextflow (DSL2)
 
 Files:
-- [`nextflow/genomehub.nf`](nextflow/genomehub.nf) — reusable `GENOMEHUB_DOWNLOAD`, `GENOMEHUB_REGION`, and `GENOMEHUB_BLAST` processes.
-- [`nextflow/main.nf`](nextflow/main.nf) — starter workflow showing how to include and run them.
+- [`nextflow/genomehub.nf`](nextflow/genomehub.nf) - reusable `GENOMEHUB_DOWNLOAD`, `GENOMEHUB_REGION`, and `GENOMEHUB_BLAST` processes.
+- [`nextflow/main.nf`](nextflow/main.nf) - starter workflow showing how to include and run them.
 
 Quickstart:
 
 ```bash
 nextflow run integrations/nextflow/main.nf \
-  --assemblies TAIR10,Ler0 \
+  --assemblies R64-1-1,ASM584v2 \
   --genomehub_store /shared/genomehub/segments
 ```
 
@@ -45,10 +45,11 @@ include { GENOMEHUB_DOWNLOAD; GENOMEHUB_REGION } from './integrations/nextflow/g
 ## Snakemake
 
 Files:
-- [`snakemake/Snakefile`](snakemake/Snakefile) — reusable `genomehub_download` and `genomehub_region` rules.
-- [`snakemake/config.yaml`](snakemake/config.yaml) — starter config for shared `--store`, assemblies, chromosomes, annotations, and locus extractions.
+- [`snakemake/Snakefile`](snakemake/Snakefile) - reusable `genomehub_download` and `genomehub_region` rules.
+- [`snakemake/config.yaml`](snakemake/config.yaml) - starter config for shared `--store`, assemblies, chromosomes, annotations, and locus extractions.
 
-Quickstart:
+Quickstart (run from the repository root; jobs sharing one `--store` take turns
+automatically):
 
 ```bash
 snakemake -s integrations/snakemake/Snakefile \
@@ -61,5 +62,5 @@ snakemake -s integrations/snakemake/Snakefile \
 Inside any shell block (Nextflow, Snakemake, or Slurm):
 
 ```bash
-genomehub download TAIR10 --chrom chr1 --output - | minimap2 -ax map-ont - reads.fastq.gz
+minimap2 -ax map-ont <(genomehub download R64-1-1 --chrom IV --output -) reads.fastq.gz
 ```

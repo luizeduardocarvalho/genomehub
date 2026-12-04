@@ -40,6 +40,23 @@ Every field is decoded defensively (`src/shared/api.ts`): wrong types are
 dropped, not rendered, and all text goes through Preact/`textContent`, never
 `innerHTML`.
 
+## Docs (`/docs`)
+
+The guides in [`docs/guides/`](guides/) are the site's `/docs` section. A Vite
+plugin (`web/vite-docs-plugin.ts`) renders them with `marked` at build time
+(`web/src/docs/render.ts`): front matter gives each guide's title, summary and
+order, headings get anchors and an outline, links to other guides become
+`/docs/<slug>` and links to repo files become GitHub URLs. The rendered guides
+ship as a separate chunk loaded only on `/docs`. Their HTML is inserted with
+`dangerouslySetInnerHTML`, which is safe only because it comes from this
+repository at build time; never feed it network data.
+
+Unit tests check every real guide (titles, cross-links, no example genomes
+missing from the catalog); `e2e/docs.spec.ts` covers browsing on desktop and
+phones. To add a guide, drop a Markdown file with front matter in
+`docs/guides/`, run each of its commands for real, and it appears on the docs
+home in `order`.
+
 ## Download commands
 
 The genome page builds `genomehub download` commands that match the CLI's own

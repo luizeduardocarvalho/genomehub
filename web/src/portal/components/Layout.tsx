@@ -5,6 +5,7 @@ import { APP_VERSION, REPO_URL } from '../../shared/config';
 const NAV = [
   { href: '/genomes', label: 'Genomes' },
   { href: '/network', label: 'Network' },
+  { href: '/docs', label: 'Docs' },
 ];
 
 export function Layout({ children }: { children: ComponentChildren }) {

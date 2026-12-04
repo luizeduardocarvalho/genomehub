@@ -376,7 +376,7 @@ function DownloadBuilder({
         <summary>No genomehub yet? Install the CLI</summary>
         <CommandLine command={INSTALL_CMD} />
         <p class="muted small">
-          Or <code>brew install --cask luizeduardocarvalho/tap/genomehub</code> · <code>conda install -c bioconda genomehub</code>
+          Or <code>brew install --cask luizeduardocarvalho/tap/genomehub</code> · Bioconda coming soon · <a href="/docs/getting-started">Getting started</a>
         </p>
       </details>
     </div>

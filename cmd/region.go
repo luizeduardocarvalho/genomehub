@@ -177,7 +177,7 @@ func reconstructRegionsFromManifest(manifestPath string, regions []fasta.Region)
 	if err != nil {
 		return nil, err
 	}
-	s, err := store.Open(storeDir)
+	s, err := openStore(storeDir)
 	if err != nil {
 		return nil, fmt.Errorf("open store: %w", err)
 	}

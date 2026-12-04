@@ -58,7 +58,7 @@ func init() {
 }
 
 func runServe(_ *cobra.Command, _ []string) error {
-	s, err := store.Open(storeDir)
+	s, err := openStore(storeDir)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}

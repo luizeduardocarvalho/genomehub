@@ -64,11 +64,9 @@ irm https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/install
 brew install --cask luizeduardocarvalho/tap/genomehub
 ```
 
-**Bioconda** (Linux / macOS — HPC clusters):
-
-```bash
-conda install -c bioconda genomehub
-```
+**Bioconda** (Linux / macOS, HPC clusters): in review at
+[bioconda-recipes#72788](https://github.com/bioconda/bioconda-recipes/pull/72788);
+`conda install -c bioconda genomehub` works once it is merged.
 
 **Prebuilt archive** — from the [releases page](https://github.com/luizeduardocarvalho/genomehub/releases):
 
@@ -164,7 +162,7 @@ via `genomehub config set` or `--server` / `--tracker` / `--verify-key`). It che
 segments you already hold, pulls only missing ones from peers first (falling back to the
 mirror), and verifies every ed25519 signature and BLAKE3 segment hash on arrival.
 
-See **[docs/users.md](docs/users.md)** for the full user guide (browse, download, store management, seed).
+Step-by-step guides live at **[genomehub.netlify.app/docs](https://genomehub.netlify.app/docs)** (source: [docs/guides/](docs/guides/)): getting started, download recipes, pipelines, seeding, lab vaults and running your own mirror. [docs/users.md](docs/users.md) is the compact reference.
 
 ---
 
@@ -319,6 +317,7 @@ distributed MEM-finding, and the empirical findings behind these choices — is 
 
 | Doc | What's in it |
 |---|---|
+| [docs/guides/](docs/guides/) | Step-by-step guides, published at [genomehub.netlify.app/docs](https://genomehub.netlify.app/docs) |
 | [docs/users.md](docs/users.md) | User guide: install, browse, download, seed |
 | [docs/deploy-mirror.md](docs/deploy-mirror.md) | Static mirror on R2 (recommended backbone) |
 | [docs/deploy-swarm.md](docs/deploy-swarm.md) | Live P2P swarm deployment |

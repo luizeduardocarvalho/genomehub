@@ -47,6 +47,16 @@
   to = "/portal.html"
   status = 200
 
+[[redirects]]
+  from = "/docs"
+  to = "/portal.html"
+  status = 200
+
+[[redirects]]
+  from = "/docs/*"
+  to = "/portal.html"
+  status = 200
+
 [[headers]]
   for = "/*"
   [headers.values]

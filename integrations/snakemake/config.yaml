@@ -7,15 +7,15 @@ server: ""         # empty = default public GenomeHub mirror or `genomehub confi
 tracker: ""        # empty = default tracker ('none' to disable P2P)
 verify_key: ""     # empty = default pinned Ed25519 key
 
+# Any assembly from `genomehub search` or https://genomehub.netlify.app/genomes
 assemblies:
-  - TAIR10
+  - R64-1-1        # Saccharomyces cerevisiae (baker's yeast), 12 Mb
 
-chroms: ""         # optional comma-separated subset, e.g. "chr1,chr2"
+chroms: ""         # optional comma-separated subset, e.g. "I,II" (names as in the assembly)
 with_annotation: false
 
-# Optional exact-interval extractions (only overlapping segments are fetched):
-regions: {}
-# Example:
-# regions:
-#   TAIR10:
-#     flc_locus: "chr5:3173382-3179448"
+# Optional exact-interval extractions (only overlapping segments are fetched),
+# 1-based inclusive, as <assembly>: {<name>: "<chrom>:<start>-<end>"}:
+regions:
+  R64-1-1:
+    chrVI_window: "VI:50001-60000"

@@ -24,6 +24,6 @@ test('landing shows live stats and links into the portal', async ({ page }) => {
 
 test('install section uses the short, verified default command', async ({ page }) => {
   await page.goto('/#install');
-  await expect(page.locator('#install')).toContainText('genomehub download Phypa_V3 --output ppatens.fa');
+  await expect(page.locator('#install')).toContainText('genomehub download R64-1-1 --output yeast.fa');
   await expect(page.locator('#install')).not.toContainText('--verify-key');
 });

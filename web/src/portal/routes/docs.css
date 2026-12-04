@@ -1,0 +1,100 @@
+/* ══ /docs: guide index and guide pages (loaded with the docs chunk only) ══ */
+
+/* Index */
+.guide-cards { list-style:none; margin:0; padding:0; display:grid; gap:12px; max-width:860px; }
+.guide-cards a {
+  display:flex; align-items:center; gap:20px; padding:20px 22px; border:1px solid var(--line);
+  background:var(--bg-card); transition:border-color .15s, background .15s;
+}
+.guide-cards a:hover { border-color:var(--cyan-line); background:var(--bg-hover); }
+.guide-cards .num { color:var(--cyan); font-size:12px; letter-spacing:.1em; flex:none; }
+.guide-cards .body { display:flex; flex-direction:column; gap:6px; min-width:0; flex:1; }
+.guide-cards .title { color:var(--text-strong); font-size:15px; font-weight:500; }
+.guide-cards .summary { color:var(--muted); font-size:12px; line-height:1.6; }
+.guide-cards .go { color:var(--dim); flex:none; }
+.guide-cards a:hover .go { color:var(--cyan); }
+
+/* Guide layout: guide list | article */
+.docs-page { display:grid; grid-template-columns:220px minmax(0, 1fr); gap:56px; align-items:start; }
+.docs-nav { position:sticky; top:72px; font-size:12px; }
+.docs-nav ol { list-style:none; margin:14px 0 0; padding:0; border-left:1px solid var(--line); }
+.docs-nav li a { display:block; padding:7px 0 7px 14px; margin-left:-1px; border-left:1px solid transparent; color:var(--muted); line-height:1.4; }
+.docs-nav li a:hover { color:var(--text-strong); }
+.docs-nav li a[aria-current="page"] { color:var(--cyan); border-left-color:var(--cyan); }
+.docs-home-link { color:var(--dim); font-size:11px; letter-spacing:.12em; text-transform:uppercase; }
+.docs-home-link:hover { color:var(--text); }
+.docs-article { max-width:780px; min-width:0; }
+
+@media (max-width:900px) {
+  .docs-page { grid-template-columns:minmax(0, 1fr); gap:28px; }
+  .docs-nav { position:static; }
+  /* On narrow screens the list would push the guide down a full screen: keep
+     the "All guides" link and let the pager below each guide do the rest. */
+  .docs-nav ol { display:none; }
+  .docs-home-link::before { content:'← '; }
+}
+
+/* On this page */
+.toc { border:1px solid var(--line-soft); background:var(--bg-deep); padding:14px 18px; margin:0 0 32px; font-size:12px; }
+.toc-label { color:var(--dim); font-size:10px; letter-spacing:.16em; text-transform:uppercase; }
+.toc ul { margin:10px 0 0; padding:0; list-style:none; columns:2; column-gap:28px; }
+.toc li { break-inside:avoid; padding:3px 0; }
+.toc a { color:var(--muted); }
+.toc a:hover { color:var(--cyan); }
+@media (max-width:600px) { .toc ul { columns:1; } }
+
+/* Prose */
+.prose { color:var(--text); font-size:13.5px; line-height:1.8; }
+.prose > :first-child { margin-top:0; }
+.prose h2 { color:var(--text-strong); font-size:19px; font-weight:500; margin:44px 0 14px; padding-top:8px; scroll-margin-top:64px; }
+.prose h3 { color:var(--text-strong); font-size:15px; font-weight:500; margin:30px 0 10px; scroll-margin-top:64px; }
+.prose h2, .prose h3 { position:relative; }
+.prose .anchor { position:absolute; left:-20px; color:var(--faint); opacity:0; font-weight:400; }
+.prose h2:hover .anchor, .prose h3:hover .anchor, .prose .anchor:focus-visible { opacity:1; }
+@media (max-width:900px) { .prose .anchor { display:none; } }
+.prose p { margin:0 0 16px; }
+.prose a { color:var(--cyan); border-bottom:1px solid var(--cyan-line); }
+.prose a:hover { border-bottom-color:var(--cyan); }
+.prose a .ext { font-size:10px; }
+.prose strong { color:var(--text-strong); font-weight:500; }
+.prose ul, .prose ol { margin:0 0 16px; padding-left:22px; }
+.prose li { margin:4px 0; }
+.prose li::marker { color:var(--dim); }
+.prose hr { border:0; border-top:1px solid var(--line); margin:36px 0; }
+.prose :not(pre) > code {
+  color:var(--text-strong); background:var(--bg-card); border:1px solid var(--line); padding:1px 5px; font-size:12.5px;
+  overflow-wrap:anywhere;
+}
+.prose .code-block { position:relative; margin:0 0 20px; }
+.prose pre {
+  margin:0 0 20px; padding:14px 16px; background:var(--bg-input);
+  border:1px solid var(--line); overflow-x:auto; font-size:12.5px; line-height:1.65;
+}
+.prose .code-block pre { margin:0; padding-right:88px; }
+.prose pre code { color:var(--green); white-space:pre; }
+/* Solid background: long lines scroll cleanly behind the button. */
+.prose .code-block .copy-btn {
+  position:absolute; top:9px; right:9px; min-width:64px; background:var(--bg-input);
+  box-shadow:-10px 0 10px var(--bg-input);
+}
+.prose blockquote {
+  margin:0 0 20px; padding:12px 16px; border-left:2px solid var(--cyan-line); background:var(--bg-deep); color:var(--muted);
+}
+.prose blockquote p:last-child { margin-bottom:0; }
+.prose blockquote strong { color:var(--text-strong); }
+.prose .table-wrap { overflow-x:auto; margin:0 0 20px; border:1px solid var(--line); }
+.prose table { border-collapse:collapse; width:100%; font-size:12.5px; }
+.prose th, .prose td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line-soft); vertical-align:top; }
+.prose th { color:var(--dim); font-weight:500; font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; background:var(--bg-deep); }
+.prose tr:last-child td { border-bottom:0; }
+
+/* Pager + edit link */
+.pager { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:48px 0 18px; }
+.pager a { display:flex; flex-direction:column; gap:4px; padding:14px 16px; border:1px solid var(--line); color:var(--text-strong); font-size:13px; }
+.pager a:hover { border-color:var(--cyan-line); }
+.pager a span { color:var(--dim); font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; }
+.pager .next { text-align:right; grid-column:2; }
+@media (max-width:600px) { .pager { grid-template-columns:1fr; } .pager .next { grid-column:auto; } }
+.edit { font-size:11px; }
+.edit a { color:var(--dim); }
+.edit a:hover { color:var(--text); }

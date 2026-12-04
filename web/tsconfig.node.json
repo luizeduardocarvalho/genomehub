@@ -15,10 +15,12 @@
     "noEmit": true,
     "types": [
       "node"
-    ]
+    ],
+    "allowImportingTsExtensions": true
   },
   "include": [
     "vite.config.ts",
+    "vite-docs-plugin.ts",
     "playwright.config.ts",
     "e2e"
   ]

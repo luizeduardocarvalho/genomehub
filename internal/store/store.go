@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/zeebo/blake3"
@@ -23,6 +24,30 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	return &Store{db: db}, nil
+}
+
+// IsLocked reports whether err means another process holds the store open
+// (Badger allows one process per directory).
+func IsLocked(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "Cannot acquire directory lock")
+}
+
+// OpenWait opens dir like Open, but while another process holds the store it
+// retries until maxWait has passed, calling onWait once when it starts waiting.
+func OpenWait(dir string, maxWait time.Duration, onWait func()) (*Store, error) {
+	deadline := time.Now().Add(maxWait)
+	waited := false
+	for {
+		s, err := Open(dir)
+		if !IsLocked(err) || !time.Now().Before(deadline) {
+			return s, err
+		}
+		if !waited && onWait != nil {
+			onWait()
+		}
+		waited = true
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
 func (s *Store) Close() error {

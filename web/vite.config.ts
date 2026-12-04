@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import type { Connect, Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import preact from '@preact/preset-vite';
+import { docsPlugin } from './vite-docs-plugin.ts';
 
 // The released version shown in the nav: the newest git tag, so the site never
 // drifts from the CLI it documents. Falls back to "dev" outside a git checkout.
@@ -17,7 +18,7 @@ function appVersion(): string {
 
 // Portal routes are client-side: serve portal.html for them, exactly like the
 // Netlify rewrites in netlify.toml do in production.
-export const PORTAL_ROUTE = /^\/(genomes|network)(\/|\?|#|$)/;
+export const PORTAL_ROUTE = /^\/(genomes|network|docs)(\/|\?|#|$)/;
 const portalFallback = (): Plugin => {
   const rewrite: Connect.NextHandleFunction = (req, _res, next) => {
     if (req.url && PORTAL_ROUTE.test(req.url)) req.url = '/portal.html';
@@ -36,7 +37,7 @@ const portalFallback = (): Plugin => {
 const R2_ORIGIN = process.env.GENOMEHUB_DATA_ORIGIN ?? 'https://pub-0d606518eb99438ea971b92f0721f593.r2.dev';
 
 export default defineConfig({
-  plugins: [preact(), portalFallback()],
+  plugins: [preact(), portalFallback(), docsPlugin()],
   define: {
     __APP_VERSION__: JSON.stringify(appVersion()),
   },

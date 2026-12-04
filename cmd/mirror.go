@@ -95,7 +95,7 @@ func runMirror(_ *cobra.Command, _ []string) error {
 	var s *store.Store
 	if !mirrorMetaOnly {
 		var err error
-		if s, err = store.Open(storeDir); err != nil {
+		if s, err = openStore(storeDir); err != nil {
 			return fmt.Errorf("open store: %w", err)
 		}
 		defer s.Close()

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/luizeduardocarvalho/genomehub/internal/store"
 	"github.com/spf13/cobra"
 )
 
@@ -38,7 +37,7 @@ func init() {
 }
 
 func runFsck(_ *cobra.Command, _ []string) error {
-	s, err := store.Open(storeDir)
+	s, err := openStore(storeDir)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}

@@ -17,7 +17,6 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/aligner"
 	"github.com/luizeduardocarvalho/genomehub/internal/fasta"
 	"github.com/luizeduardocarvalho/genomehub/internal/jobs"
-	"github.com/luizeduardocarvalho/genomehub/internal/store"
 	"github.com/spf13/cobra"
 )
 
@@ -82,7 +81,7 @@ func runWork(_ *cobra.Command, _ []string) error {
 	}
 	coord := strings.TrimRight(workCoordinator, "/")
 
-	s, err := store.Open(storeDir)
+	s, err := openStore(storeDir)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}

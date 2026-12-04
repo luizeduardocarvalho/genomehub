@@ -8,3 +8,8 @@ interface ImportMetaEnv {
   /** Tracker base URL for the live network view. */
   readonly VITE_TRACKER?: string;
 }
+
+declare module 'virtual:genomehub-docs' {
+  /** The guides in docs/guides, rendered at build time (src/docs/render.ts Guide[]), in reading order. */
+  export const guides: unknown[];
+}

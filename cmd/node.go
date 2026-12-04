@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/signal"
@@ -16,7 +18,6 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/httpapi"
 	"github.com/luizeduardocarvalho/genomehub/internal/schedule"
 	"github.com/luizeduardocarvalho/genomehub/internal/sign"
-	"github.com/luizeduardocarvalho/genomehub/internal/store"
 	trackerpkg "github.com/luizeduardocarvalho/genomehub/internal/tracker"
 	"github.com/spf13/cobra"
 )
@@ -39,7 +40,16 @@ var (
 	nodeMaxCPU         string
 	nodeSchedule       string
 	nodeBloomThreshold int
+
+	// nodeNewTunnel is set by `seed --tunnel`: a fresh Cloudflare quick tunnel
+	// takes a minute or two to become reachable from the tracker, so early
+	// "can't reach you" rejections are explained instead of shown as failures.
+	nodeNewTunnel bool
 )
+
+// nodeFirstAnnounceRetry is how soon a node retries until its first announce
+// succeeds (then it settles into the heartbeat interval).
+const nodeFirstAnnounceRetry = 10 * time.Second
 
 var nodeCmd = &cobra.Command{
 	Use:   "node",
@@ -117,7 +127,7 @@ func runNode(_ *cobra.Command, _ []string) error {
 	}
 	tracker := strings.TrimRight(nodeTracker, "/")
 
-	s, err := store.Open(storeDir)
+	s, err := openStore(storeDir)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}
@@ -165,6 +175,9 @@ func runNode(_ *cobra.Command, _ []string) error {
 
 	prevHeld := -1
 	announced := false
+	everAnnounced := false
+	waitingSince := time.Time{}
+	var retryCh <-chan time.Time
 	announce := func() {
 		hashes, err := s.ListHashes()
 		if err != nil {
@@ -173,9 +186,28 @@ func runNode(_ *cobra.Command, _ []string) error {
 		}
 		body := buildAnnounceBody(id, advertise, "node", hashes, nodeBloomThreshold, idSigner)
 		if err := trackerPost(tracker, "/announce", body); err != nil {
-			fmt.Fprintf(os.Stderr, "announce failed: %v\n", err)
+			var te *trackerError
+			if !everAnnounced {
+				retryCh = time.After(nodeFirstAnnounceRetry)
+			}
+			switch {
+			case !everAnnounced && nodeNewTunnel && errors.As(err, &te) && te.status == http.StatusUnprocessableEntity:
+				// The tracker spot-checks segments at our address and cannot
+				// reach the brand-new tunnel yet.
+				if waitingSince.IsZero() {
+					waitingSince = time.Now()
+					fmt.Fprintf(os.Stderr, "waiting for the tracker to reach %s: new Cloudflare tunnels usually take 1-2 minutes to become reachable; retrying every %s\n", advertise, nodeFirstAnnounceRetry)
+				}
+			default:
+				fmt.Fprintf(os.Stderr, "announce failed: %v\n", err)
+			}
 			return
 		}
+		if !everAnnounced && !waitingSince.IsZero() {
+			fmt.Fprintf(os.Stderr, "tracker reached %s after %s\n", advertise, time.Since(waitingSince).Round(time.Second))
+		}
+		everAnnounced = true
+		retryCh = nil
 		announced = true
 		// log only when the held count changes, so re-announces are quiet
 		if len(hashes) != prevHeld {
@@ -266,6 +298,9 @@ func runNode(_ *cobra.Command, _ []string) error {
 		case <-schedCh:
 			syncSchedule()
 			resetSchedTimer()
+		case <-retryCh:
+			retryCh = nil
+			syncSchedule()
 		case <-ticker.C:
 			// re-announce content each tick while inside the schedule window so
 			// the tracker reflects segments gained since startup and stays fresh.
@@ -332,7 +367,23 @@ func trackerPost(base, path string, body announceBody) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("%s: status %d", path, resp.StatusCode)
+		reason, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return &trackerError{path: path, status: resp.StatusCode, reason: strings.TrimSpace(string(reason))}
 	}
 	return nil
+}
+
+// trackerError is a non-2xx tracker reply, with the tracker's own explanation
+// (e.g. "node does not serve announced segment ... (status 404)").
+type trackerError struct {
+	path   string
+	status int
+	reason string
+}
+
+func (e *trackerError) Error() string {
+	if e.reason == "" {
+		return fmt.Sprintf("%s: status %d", e.path, e.status)
+	}
+	return fmt.Sprintf("%s: status %d: %s", e.path, e.status, e.reason)
 }
