@@ -88,7 +88,7 @@ func init() {
 type segPlacement struct {
 	Assembly    string
 	Chrom       string
-	ChromOffset int // 0-based byte/base offset of this segment within Chrom
+	ChromOffset int
 }
 
 func runBlast(_ *cobra.Command, args []string) error {
@@ -152,8 +152,6 @@ func runBlast(_ *cobra.Command, args []string) error {
 		quiet:       true,
 	}
 
-	// In auto or dedup mode, attempt to load all manifests first so we can search
-	// unique segments once when assemblies share segments.
 	if mode == "dedup" || (mode == "auto" && len(args) > 1) {
 		manifests, ok, err := d.tryLoadManifests(args)
 		if err != nil && mode == "dedup" {
@@ -166,7 +164,7 @@ func runBlast(_ *cobra.Command, args []string) error {
 				if naiveSegs > 0 {
 					savedPct = float64(naiveSegs-len(uniqueHashes)) * 100 / float64(naiveSegs)
 				}
-				fmt.Fprintf(os.Stderr, "dedup BLAST: searching %d unique segments (vs. %d across %d assemblies — %.1f%% deduplicated)\n",
+				fmt.Fprintf(os.Stderr, "dedup BLAST: searching %d unique segments (vs. %d across %d assemblies - %.1f%% deduplicated)\n",
 					len(uniqueHashes), naiveSegs, len(args), savedPct)
 				return runDedupBlast(d, uniqueHashes, placements, out)
 			}
@@ -188,7 +186,7 @@ func (d *downloader) tryLoadManifests(assemblies []string) ([]*manifest.Manifest
 			return nil, false, fmt.Errorf("fetch manifest %s: %w", asm, err)
 		}
 		if status != http.StatusOK {
-			return nil, false, nil // delta or missing manifest -> let caller fall back to stream
+			return nil, false, nil
 		}
 		if err := d.handleManifestSig(asm, body); err != nil {
 			return nil, false, err
@@ -245,7 +243,6 @@ func runDedupBlast(d *downloader, uniqueHashes []string, placements map[string][
 		return err
 	}
 
-	// Build a temporary FASTA containing ONLY the unique segments once.
 	tmp, err := os.CreateTemp("", "gh-dedup-blast-*.fa")
 	if err != nil {
 		return err
@@ -443,9 +440,6 @@ func runVaultBlast(mode string, assemblies []string, out io.Writer) error {
 		return nil
 	}
 
-	// Convergent same-vault encryption produces identical ciphertext hashes for
-	// identical segments, so related FASTA assemblies inside a vault still get
-	// full deduplicated BLAST!
 	if mode == "dedup" || (mode == "auto" && len(manifests) > 1 && allFASTA) {
 		if !allFASTA {
 			if mode == "dedup" {
@@ -458,15 +452,13 @@ func runVaultBlast(mode string, assemblies []string, out io.Writer) error {
 				if naiveSegs > 0 {
 					savedPct = float64(naiveSegs-len(uniqueSegs)) * 100 / float64(naiveSegs)
 				}
-				fmt.Fprintf(os.Stderr, "vault dedup BLAST (🔒 %s): searching %d unique segments (vs. %d across %d assemblies — %.1f%% deduplicated)\n",
+				fmt.Fprintf(os.Stderr, "vault dedup BLAST (🔒 %s): searching %d unique segments (vs. %d across %d assemblies - %.1f%% deduplicated)\n",
 					sess.roster.VaultID, len(uniqueSegs), naiveSegs, len(manifests), savedPct)
 				return runVaultDedupBlast(sess, uniqueSegs, placements, out)
 			}
 		}
 	}
 
-	// Stream each vault dataset one-by-one directly into 'blastn -subject -'
-	// over an in-memory pipe so zero plaintext NDA sequence ever touches /tmp.
 	totalHits := 0
 	for i, vm := range manifests {
 		fmt.Fprintf(os.Stderr, "[%d/%d] streaming 🔒 %s (%s) from vault %s into %s (zero-disk pipe)...\n",
@@ -489,7 +481,6 @@ func runVaultBlast(mode string, assemblies []string, out io.Writer) error {
 				}
 				err = sess.streamDatasetToWriter(&filtered, pw, false)
 			} else {
-				// Always strip quality scores for FormatFASTQ because blastn requires FASTA.
 				err = sess.streamDatasetToWriter(vm, pw, vm.Format == vault.FormatFASTQ)
 			}
 			_ = pw.CloseWithError(err)
@@ -561,8 +552,6 @@ func runVaultDedupBlast(sess *remoteVaultSession, unique []vault.VaultSegment, p
 	if len(unique) == 0 {
 		return nil
 	}
-	// Stream decrypted unique segments directly into 'blastn -subject -' over an
-	// in-memory pipe so zero plaintext ever touches /tmp.
 	pr, pw := io.Pipe()
 	streamErrCh := make(chan error, 1)
 	go func() {

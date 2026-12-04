@@ -37,7 +37,6 @@ func TestManifestBiologicalMetadataEndToEnd(t *testing.T) {
 	})
 	manifestPath := filepath.Join(catDir, "TAIR10.manifest.json")
 
-	// 1. Import with biological metadata flags.
 	importFasta = fa
 	importOrganism = "Arabidopsis thaliana"
 	importAssembly = "TAIR10"
@@ -54,7 +53,6 @@ func TestManifestBiologicalMetadataEndToEnd(t *testing.T) {
 		t.Fatalf("runImport: %v", err)
 	}
 
-	// Verify manifest JSON round-trip preserves all metadata.
 	m, err := manifest.Read(manifestPath)
 	if err != nil {
 		t.Fatalf("manifest.Read: %v", err)
@@ -66,7 +64,6 @@ func TestManifestBiologicalMetadataEndToEnd(t *testing.T) {
 		t.Fatalf("manifest metadata mismatch: %+v", m)
 	}
 
-	// 2. Verify httpapi GET /registry exposes biological metadata.
 	s, err := store.Open(storeDir)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
@@ -100,7 +97,6 @@ func TestManifestBiologicalMetadataEndToEnd(t *testing.T) {
 		t.Fatalf("GET /registry metadata mismatch: %+v", reg)
 	}
 
-	// 3. Verify `genomehub mirror` writes the same biological metadata to registry.json.
 	outDir := filepath.Join(tmp, "mirror")
 	mirrorCatalog = catDir
 	mirrorOut = outDir
@@ -121,7 +117,6 @@ func TestManifestBiologicalMetadataEndToEnd(t *testing.T) {
 		t.Fatalf("mirror registry.json metadata mismatch: %+v", mirrorReg)
 	}
 
-	// 4. Legacy manifests without new fields still parse cleanly with zero values.
 	legacy, err := manifest.Parse([]byte(`{"version":1,"assembly":"LEGACY","organism":"Test","total_bases":4,"chromosomes":[]}`))
 	if err != nil {
 		t.Fatalf("parse legacy manifest: %v", err)

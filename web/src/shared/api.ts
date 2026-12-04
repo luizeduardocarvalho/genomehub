@@ -9,7 +9,6 @@ export class HttpError extends Error {
   }
 }
 
-/** GET a JSON document with a timeout; aborts early if `signal` fires. */
 export async function fetchJSON(url: string, { signal, timeoutMs = 15000 }: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<unknown> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(new DOMException('timed out', 'TimeoutError')), timeoutMs);
@@ -25,13 +24,8 @@ export async function fetchJSON(url: string, { signal, timeoutMs = 15000 }: { si
   }
 }
 
-// ── Defensive decoding ──────────────────────────────────────────────────
-// Everything below treats network JSON as untrusted: wrong types are dropped
-// rather than rendered, so a malformed or hostile registry cannot break pages.
-
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v : undefined);
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
-/** An absolute http(s) URL, or undefined: registry data must never yield javascript: links. */
 export function safeUrl(v: unknown): string | undefined {
   const s = str(v);
   if (!s) return undefined;
@@ -119,7 +113,6 @@ export function decodeSummary(v: unknown): GenomeSummary | undefined {
 }
 
 export function decodeNodes(v: unknown): NodeView[] {
-  // An older tracker encodes an empty node list as `null`.
   if (!Array.isArray(v)) return [];
   const out: NodeView[] = [];
   for (const raw of v) {
@@ -160,7 +153,6 @@ export function decodeStatus(v: unknown): NodeStatus | undefined {
   };
 }
 
-/** client.json → the minimum CLI version, or undefined when absent or malformed. */
 export function decodeClientCompat(v: unknown): ClientCompat | undefined {
   const o = obj(v);
   const min = str(o?.min_version)?.trim().replace(/^v/, '');
@@ -169,13 +161,10 @@ export function decodeClientCompat(v: unknown): ClientCompat | undefined {
   return message ? { minVersion: min, message } : { minVersion: min };
 }
 
-// ── Endpoints ───────────────────────────────────────────────────────────
-
 export const registryUrl = () => `${DATA_BASE}/registry.json`;
 export const summaryUrl = (assembly: string) => `${DATA_BASE}/genomes/${encodeURIComponent(assembly)}/summary.json`;
 
 export const loadRegistry = async (signal?: AbortSignal) => decodeRegistry(await fetchJSON(registryUrl(), { signal }));
-/** The mirror's client requirement; any failure means "none published". */
 export async function loadClientCompat(signal?: AbortSignal): Promise<ClientCompat | undefined> {
   try {
     return decodeClientCompat(await fetchJSON(`${DATA_BASE}/client.json`, { signal }));
@@ -186,7 +175,6 @@ export async function loadClientCompat(signal?: AbortSignal): Promise<ClientComp
 
 export const loadNodes = async (signal?: AbortSignal) => decodeNodes(await fetchJSON(`${TRACKER}/nodes`, { signal }));
 
-/** Fetch a genome's summary; resolves undefined when the mirror has not published one yet. */
 export async function loadSummary(assembly: string, signal?: AbortSignal): Promise<GenomeSummary | undefined> {
   try {
     return decodeSummary(await fetchJSON(summaryUrl(assembly), { signal }));
@@ -196,11 +184,6 @@ export async function loadSummary(assembly: string, signal?: AbortSignal): Promi
   }
 }
 
-/**
- * Whether a browser on this page can query a node directly. A page served over
- * HTTPS cannot fetch plain-HTTP nodes (mixed content), so only HTTPS nodes are
- * reachable from production; localhost development may use HTTP.
- */
 export function nodeStatusUrl(address: string, pageProtocol = globalThis.location?.protocol ?? 'https:'): string | undefined {
   let u: URL;
   try {

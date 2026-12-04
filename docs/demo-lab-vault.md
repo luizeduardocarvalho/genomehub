@@ -51,7 +51,7 @@ The vault lives strictly under `~/.genomehub/vaults/antarctic-moss-2026/` (`0700
 
 ### 3. Sequencing vendor drop-box (`vault seal` → `vault unseal`)
 
-The sequencing facility only needs the lab's public key (`pi.pub`) — they never join the vault and cannot read any existing lab data:
+The sequencing facility only needs the lab's public key (`pi.pub`) - they never join the vault and cannot read any existing lab data:
 
 ```bash
 # On sequencing company machine:
@@ -111,7 +111,7 @@ genomehub blast \
 
 - Pins the PI's admin key and blocks roster rollback attacks (`trust.json`).
 - Automatically strips FASTQ quality scores on-the-fly for `blastn` and pipes decrypted FASTA straight into `blastn -subject -` (**zero plaintext temp files on disk**).
-- For related assembled FASTA genomes inside the vault, automatically switches to **deduplicated BLAST** — searching each shared encrypted segment once and mapping exact 1-based chromosome coordinates back to every assembly.
+- For related assembled FASTA genomes inside the vault, automatically switches to **deduplicated BLAST** - searching each shared encrypted segment once and mapping exact 1-based chromosome coordinates back to every assembly.
 
 Generate a visual Naive vs. GenomeHub disk-footprint report for grant proposals or lab meetings:
 
@@ -130,7 +130,7 @@ genomehub vault remove-member --vault antarctic-moss-2026 \
 genomehub vault rekey --vault antarctic-moss-2026 --identity ~/.genomehub/pi.key
 
 # Two years later, once the embargo date has passed, publish one FASTA to the public catalog
-# (vault key stays private — other embargoed species remain encrypted):
+# (vault key stays private - other embargoed species remain encrypted):
 genomehub vault publish --vault antarctic-moss-2026 \
   --assembly Bryum_Assembly_v1 \
   --catalog ./public-catalog \

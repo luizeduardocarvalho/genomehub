@@ -1,22 +1,11 @@
-// Reusable Nextflow DSL2 modules for fetching cryptographically verified,
-// deduplicated reference genomes, genomic intervals, and running deduplicated
-// BLAST via GenomeHub.
-//
-// Configure a shared cluster cache so every pipeline run reuses content-addressed
-// segments instead of re-downloading duplicate DNA:
-//   params.genomehub_store      = "${System.getenv('HOME')}/.genomehub/segments"
-//   params.genomehub_server     = '' // empty = default public mirror or ~/.genomehub/config.json
-//   params.genomehub_tracker    = '' // empty = default tracker ('none' to disable P2P)
-//   params.genomehub_verify_key = '' // empty = default pinned key
-
 process GENOMEHUB_DOWNLOAD {
     tag "${assembly}"
     container 'ghcr.io/luizeduardocarvalho/genomehub:latest'
 
     input:
     val assembly
-    val chroms          // optional comma-separated list as named in the assembly, e.g. 'I,II' (empty = all)
-    val with_annotation // boolean: also download paired GFF3/GTF annotation if published
+    val chroms
+    val with_annotation
 
     output:
     tuple val(assembly), path("${assembly}.fa"), path("${assembly}.fa.fai"), emit: fasta
@@ -48,7 +37,7 @@ process GENOMEHUB_REGION {
 
     input:
     val assembly
-    val region // 1-based inclusive interval, e.g. 'VI:50001-60000'
+    val region
 
     output:
     tuple val(assembly), val(region), path("region.fa"), emit: fasta
@@ -71,12 +60,11 @@ process GENOMEHUB_REGION {
 
 process GENOMEHUB_BLAST {
     tag "${query.simpleName}"
-    // Requires both genomehub and NCBI blastn on PATH (or custom container image).
 
     input:
     path query
-    val assemblies // list of assembly names, e.g. ['R64-1-1', 'ASM294v2']
-    val cache_max  // optional bounded cache cap, e.g. '10GB'
+    val assemblies
+    val cache_max
 
     output:
     path "blast_hits.tsv", emit: hits

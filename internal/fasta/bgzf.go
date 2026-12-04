@@ -13,15 +13,10 @@ import (
 )
 
 const (
-	// bgzfMaxUncompressed is the maximum uncompressed payload per BGZF block.
-	// Using 65280 bytes guarantees the compressed block (even incompressible
-	// stored deflate + 26-byte BGZF header/trailer) fits within the 65536-byte
-	// BSIZE limit of SAMv1 §4.1.
 	bgzfMaxUncompressed = 65280
 	bgzfMaxBlockSize    = 65536
 )
 
-// bgzfEOFBlock is the standard 28-byte empty BGZF block marking stream end.
 var bgzfEOFBlock = [28]byte{
 	0x1f, 0x8b, 0x08, 0x04, 0x00, 0x00, 0x00, 0x00,
 	0x00, 0xff, 0x06, 0x00, 0x42, 0x43, 0x02, 0x00,
@@ -29,16 +24,11 @@ var bgzfEOFBlock = [28]byte{
 	0x00, 0x00, 0x00, 0x00,
 }
 
-// GZIEntry is one (compressed_offset, uncompressed_offset) block boundary in a
-// SAMtools / htslib .gzi index.
 type GZIEntry struct {
 	CompressedOffset   uint64
 	UncompressedOffset uint64
 }
 
-// BGZFWriter streams uncompressed data into RFC 1952 / SAMtools-compatible BGZF
-// blocks (each carrying the 'BC' extra subfield and BSIZE) and tracks block
-// boundaries for writing a .gzi index in a single pass.
 type BGZFWriter struct {
 	dst     io.Writer
 	buf     []byte
@@ -52,7 +42,6 @@ type BGZFWriter struct {
 	closed       bool
 }
 
-// NewBGZFWriter returns a BGZFWriter targeting dst.
 func NewBGZFWriter(dst io.Writer) *BGZFWriter {
 	return &BGZFWriter{
 		dst: dst,
@@ -60,8 +49,6 @@ func NewBGZFWriter(dst io.Writer) *BGZFWriter {
 	}
 }
 
-// Write buffers p and emits BGZF blocks whenever the buffer reaches the block
-// size limit.
 func (w *BGZFWriter) Write(p []byte) (int, error) {
 	if w.closed {
 		return 0, fmt.Errorf("bgzf: write after close")
@@ -82,8 +69,6 @@ func (w *BGZFWriter) Write(p []byte) (int, error) {
 	return written, nil
 }
 
-// Close flushes any remaining uncompressed bytes and writes the 28-byte BGZF
-// EOF marker block. It does not close the underlying writer.
 func (w *BGZFWriter) Close() error {
 	if w.closed {
 		return nil
@@ -101,8 +86,6 @@ func (w *BGZFWriter) Close() error {
 	return nil
 }
 
-// Entries returns the .gzi index entries (block boundaries after the implicit
-// first block at offset 0, 0).
 func (w *BGZFWriter) Entries() []GZIEntry {
 	out := make([]GZIEntry, len(w.entries))
 	copy(out, w.entries)
@@ -141,7 +124,6 @@ func (w *BGZFWriter) writeChunk(chunk []byte) error {
 	cdata := w.compBuf.Bytes()
 	totalSize := 18 + len(cdata) + 8
 	if totalSize > bgzfMaxBlockSize {
-		// Defensive split if a highly incompressible chunk ever exceeded 65536.
 		mid := len(chunk) / 2
 		if mid == 0 {
 			return fmt.Errorf("bgzf: single byte exceeded block size")
@@ -152,7 +134,6 @@ func (w *BGZFWriter) writeChunk(chunk []byte) error {
 		return w.writeChunk(chunk[mid:])
 	}
 
-	// Record the start offset of every data block after block 0 per htslib .gzi spec.
 	if w.blocks > 0 {
 		w.entries = append(w.entries, GZIEntry{
 			CompressedOffset:   w.compOffset,
@@ -162,16 +143,15 @@ func (w *BGZFWriter) writeChunk(chunk []byte) error {
 	w.blocks++
 
 	var hdr [18]byte
-	hdr[0] = 0x1f // ID1
-	hdr[1] = 0x8b // ID2
-	hdr[2] = 0x08 // CM = deflate
-	hdr[3] = 0x04 // FLG = FEXTRA
-	// MTIME[4..7] = 0, XFL[8] = 0
-	hdr[9] = 0xff                                // OS = unknown
-	binary.LittleEndian.PutUint16(hdr[10:12], 6) // XLEN = 6
-	hdr[12] = 'B'                                // SI1
-	hdr[13] = 'C'                                // SI2
-	binary.LittleEndian.PutUint16(hdr[14:16], 2) // SLEN = 2
+	hdr[0] = 0x1f
+	hdr[1] = 0x8b
+	hdr[2] = 0x08
+	hdr[3] = 0x04
+	hdr[9] = 0xff
+	binary.LittleEndian.PutUint16(hdr[10:12], 6)
+	hdr[12] = 'B'
+	hdr[13] = 'C'
+	binary.LittleEndian.PutUint16(hdr[14:16], 2)
 	binary.LittleEndian.PutUint16(hdr[16:18], uint16(totalSize-1))
 
 	var trl [8]byte
@@ -193,7 +173,6 @@ func (w *BGZFWriter) writeChunk(chunk []byte) error {
 	return nil
 }
 
-// WriteGZI writes a binary little-endian SAMtools .gzi index file.
 func WriteGZI(path string, entries []GZIEntry) error {
 	buf := make([]byte, 8+len(entries)*16)
 	binary.LittleEndian.PutUint64(buf[0:8], uint64(len(entries)))
@@ -206,7 +185,6 @@ func WriteGZI(path string, entries []GZIEntry) error {
 	return os.WriteFile(path, buf, 0o644)
 }
 
-// ReadGZI parses a binary little-endian SAMtools .gzi index file.
 func ReadGZI(path string) ([]GZIEntry, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -236,9 +214,6 @@ func isBGZFPath(path string) bool {
 	return strings.HasSuffix(strings.ToLower(path), ".bgz")
 }
 
-// WriteBGZFWithFAI writes chromosomes as a BGZF-compressed 60-column FASTA file
-// at path and emits both path+".gzi" (BGZF block index) and path+".fai"
-// (uncompressed FASTA index) in a single pass for samtools faidx random access.
 func WriteBGZFWithFAI(path string, chroms []Chromosome) (faiPath, gziPath string, retErr error) {
 	f, err := os.Create(path)
 	if err != nil {

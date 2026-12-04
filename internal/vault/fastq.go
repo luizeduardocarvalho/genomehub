@@ -8,29 +8,18 @@ import (
 	"io"
 )
 
-// FormatFASTAReads is a streaming FASTA dataset produced by stripping quality
-// scores from a raw Nanopore/PacBio FASTQ run (--strip-qual). Unlike
-// FormatFASTA (which stores one VaultStream per chromosome), FormatFASTAReads
-// stores chunked FASTA text in a single stream so millions of reads stream in
-// O(1) memory.
 const FormatFASTAReads = "fasta-reads"
 
-// FASTQStripStats summarizes a FASTQ -> FASTA quality-stripping pass.
 type FASTQStripStats struct {
 	Reads       int64
 	Bases       int64
 	OutputBytes int64
 }
 
-// StripFASTQQuality streams FASTQ records (plain or gzip-compressed) from r
-// and writes BLAST-ready FASTA records (>header\nsequence\n) to w, dropping
-// '+' separator lines and quality-score strings. Uses line-oriented reading so
-// arbitrarily long Nanopore/PacBio reads (100 KB–2 MB+) work in constant memory.
 func StripFASTQQuality(r io.Reader, w io.Writer) (FASTQStripStats, error) {
 	var stats FASTQStripStats
 	br := bufio.NewReaderSize(r, 256*1024)
 
-	// Auto-detect gzip stream via 0x1f 0x8b magic bytes.
 	if magic, err := br.Peek(2); err == nil && len(magic) == 2 && magic[0] == 0x1f && magic[1] == 0x8b {
 		gz, err := gzip.NewReader(br)
 		if err != nil {

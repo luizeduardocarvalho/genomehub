@@ -29,7 +29,6 @@ func TestMirrorIncrementalSkipRepairAndPrune(t *testing.T) {
 		t.Fatalf("mkdir catalog: %v", err)
 	}
 
-	// Import genome A and genome B.
 	faA := writeTestFASTA(t, tmp, "A.fa", []fasta.Chromosome{{Name: "chr1", Sequence: synthSeq(10, 5000)}})
 	faB := writeTestFASTA(t, tmp, "B.fa", []fasta.Chromosome{{Name: "chr1", Sequence: synthSeq(20, 5000)}})
 
@@ -52,7 +51,6 @@ func TestMirrorIncrementalSkipRepairAndPrune(t *testing.T) {
 	}
 	segA := strings.TrimPrefix(mA.Chromosomes[0].Segments[0].Hash, "blake3:")
 
-	// 1. First mirror writes all segments.
 	mirrorCatalog = catDir
 	mirrorOut = outDir
 	mirrorSignKey = ""
@@ -65,7 +63,6 @@ func TestMirrorIncrementalSkipRepairAndPrune(t *testing.T) {
 		t.Fatalf("first mirror should write fresh segments, got:\n%s", out1)
 	}
 
-	// Backdate a segment and registry.json mtime to verify second mirror does not rewrite them.
 	segAPath := filepath.Join(outDir, "segments", segA)
 	regPath := filepath.Join(outDir, "registry.json")
 	oldTime := time.Now().Add(-time.Hour).Truncate(time.Second)
@@ -76,7 +73,6 @@ func TestMirrorIncrementalSkipRepairAndPrune(t *testing.T) {
 		t.Fatalf("chtimes registry: %v", err)
 	}
 
-	// 2. Second mirror skips all unchanged segments and leaves mtimes untouched.
 	out2, err := captureStdout(t, func() error { return runMirror(nil, nil) })
 	if err != nil {
 		t.Fatalf("second mirror: %v", err)
@@ -91,7 +87,6 @@ func TestMirrorIncrementalSkipRepairAndPrune(t *testing.T) {
 		t.Fatalf("unchanged registry.json mtime was modified: got %v, want %v", fi.ModTime(), oldTime)
 	}
 
-	// 3. Truncating an existing segment triggers automatic rewrite.
 	if err := os.WriteFile(segAPath, []byte("short"), 0o644); err != nil {
 		t.Fatalf("truncate segA: %v", err)
 	}
@@ -102,7 +97,6 @@ func TestMirrorIncrementalSkipRepairAndPrune(t *testing.T) {
 		t.Fatalf("truncated segment not repaired: size=%d want=%d", fi.Size(), mA.Chromosomes[0].Segments[0].Length)
 	}
 
-	// 4. Removing ASM_B from catalog + running with --prune deletes ASM_B's manifest & segments.
 	if err := os.Remove(manB); err != nil {
 		t.Fatalf("remove manB: %v", err)
 	}

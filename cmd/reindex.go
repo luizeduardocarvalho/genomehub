@@ -56,30 +56,25 @@ func init() {
 	rootCmd.AddCommand(reindexCmd)
 }
 
-// genomeEntry holds per-genome state accumulated during multi-way reindex.
 type genomeEntry struct {
 	name   string
 	path   string
 	chroms []fasta.Chromosome
 	seqMap map[string][]byte
-	cuts   map[string]map[int]bool // chr → propagated boundary positions
-	cover  map[string][][2]int     // chr → exact-match intervals (for stats)
+	cuts   map[string]map[int]bool
+	cover  map[string][][2]int
 }
 
-// matchPair records a pairwise exact-match correspondence used for boundary propagation.
-// After propagation, any cut inside genome i's interval is mirrored into genome j and
-// vice versa, so corresponding sub-regions produce the same gear-hash chunks.
 type matchPair struct {
-	iIdx         int
-	iChrom       string
-	iStart, iEnd int
-	jIdx         int
-	jChrom       string
-	jStart, jEnd int
-	rev          bool // true for '-' strand alignments (coordinates run opposite)
+	iIdx          int
+	iChrom        string
+	iStart, iEnd  int
+	jIdx          int
+	jChrom        string
+	jStart, jEnd  int
+	reverseStrand bool
 }
 
-// region is a contiguous slice of a chromosome sequence.
 type region struct {
 	Start  int
 	End    int
@@ -87,7 +82,6 @@ type region struct {
 }
 
 func runReindex(_ *cobra.Command, _ []string) error {
-	// ── Parse --genome flags ──────────────────────────────────
 	genomes, err := parseGenomeFlags(reindexGenomes)
 	if err != nil {
 		return err
@@ -105,7 +99,6 @@ func runReindex(_ *cobra.Command, _ []string) error {
 		WithCIGAR:   true,
 	}
 
-	// ── Load all FASTAs ───────────────────────────────────────
 	fmt.Fprintln(os.Stderr, "loading FASTAs...")
 	for i := range genomes {
 		chroms, err := fasta.Read(genomes[i].path)
@@ -118,11 +111,8 @@ func runReindex(_ *cobra.Command, _ []string) error {
 		genomes[i].cover = map[string][][2]int{}
 	}
 
-	// ── All-pairs alignment ───────────────────────────────────
-	// Each pair contributes exact-match endpoints to both genomes' cut sets,
-	// and the full intervals to their coverage maps (used only for stats).
 	var allPairs []matchPair
-	fileHashes := map[string]string{} // path → content hash, memoised across pairs
+	fileHashes := map[string]string{}
 	pairs := len(genomes) * (len(genomes) - 1) / 2
 	pairNum := 0
 	for i := 0; i < len(genomes); i++ {
@@ -141,7 +131,7 @@ func runReindex(_ *cobra.Command, _ []string) error {
 					allPairs = append(allPairs, matchPair{
 						iIdx: i, iChrom: b.TargetName, iStart: em.TargetStart, iEnd: em.TargetEnd,
 						jIdx: j, jChrom: b.QueryName, jStart: em.QueryStart, jEnd: em.QueryEnd,
-						rev: b.Strand == "-",
+						reverseStrand: b.Strand == "-",
 					})
 					addCut(genomes[i].cuts, b.TargetName, em.TargetStart)
 					addCut(genomes[i].cuts, b.TargetName, em.TargetEnd)
@@ -156,15 +146,9 @@ func runReindex(_ *cobra.Command, _ []string) error {
 		}
 	}
 
-	// ── Propagate cuts across match correspondences ───────────
-	// Ensures that if genome A has a cut at x inside match A[a:b]↔B[c:d],
-	// genome B gets a cut at c+(x-a). Without this, different pairwise
-	// alignments can extend a genome's interval beyond what its partner sees,
-	// causing the chunks to have different lengths and thus different hashes.
 	fmt.Fprintln(os.Stderr, "\npropagating cuts...")
 	propagateCuts(genomes, allPairs)
 
-	// ── Open store + index ────────────────────────────────────
 	s, err := openStore(storeDir)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
@@ -177,14 +161,12 @@ func runReindex(_ *cobra.Command, _ []string) error {
 	}
 	defer idx.Close()
 
-	// ── Clear stale index entries for these genomes ──────────────
 	for _, g := range genomes {
 		if err := idx.RemoveGenome(g.name); err != nil {
 			return fmt.Errorf("clear index for %s: %w", g.name, err)
 		}
 	}
 
-	// ── Rechunk each genome at its propagated boundaries ─────────
 	type result struct {
 		m     *manifest.Manifest
 		stats rechunkStats
@@ -208,7 +190,6 @@ func runReindex(_ *cobra.Command, _ []string) error {
 		results[i] = result{m, stats, out}
 	}
 
-	// ── Summary ───────────────────────────────────────────────
 	fmt.Println()
 	var outNames []string
 	for i, g := range genomes {
@@ -228,7 +209,6 @@ func runReindex(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-// parseGenomeFlags parses ["name:path", ...] into genomeEntry slice.
 func parseGenomeFlags(flags []string) ([]genomeEntry, error) {
 	var genomes []genomeEntry
 	seen := map[string]bool{}
@@ -247,10 +227,6 @@ func parseGenomeFlags(flags []string) ([]genomeEntry, error) {
 	return genomes, nil
 }
 
-// alignCached returns minimap2 blocks for a genome pair, reusing a cached raw
-// alignment when one exists. The cache key covers only what changes the minimap2
-// output (file contents, preset, CIGAR flag); MinLength / MinIdentity are applied
-// after load via aligner.Filter, so tuning --min-exact never forces a re-align.
 func alignCached(targetFA, queryFA string, cfg aligner.Config, hashes map[string]string) ([]aligner.Block, error) {
 	th, err := fileHash(targetFA, hashes)
 	if err != nil {
@@ -275,7 +251,6 @@ func alignCached(targetFA, queryFA string, cfg aligner.Config, hashes map[string
 				fmt.Fprintf(os.Stderr, "  alignment cache hit (%d blocks)\n", len(raw))
 				return aligner.Filter(raw, cfg.MinLength, cfg.MinIdentity), nil
 			}
-			// corrupt cache entry: fall through and recompute
 		}
 	}
 
@@ -289,7 +264,6 @@ func alignCached(targetFA, queryFA string, cfg aligner.Config, hashes map[string
 	return aligner.Filter(raw, cfg.MinLength, cfg.MinIdentity), nil
 }
 
-// fileHash returns the BLAKE3 hash of a file's contents, memoised in hashes.
 func fileHash(path string, hashes map[string]string) (string, error) {
 	if h, ok := hashes[path]; ok {
 		return h, nil
@@ -303,7 +277,6 @@ func fileHash(path string, hashes map[string]string) (string, error) {
 	return h, nil
 }
 
-// writeAlnCache atomically writes raw blocks to the cache path.
 func writeAlnCache(path string, raw []aligner.Block) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
@@ -319,7 +292,6 @@ func writeAlnCache(path string, raw []aligner.Block) error {
 	return os.Rename(tmp, path)
 }
 
-// addCut adds pos to the cut-point set for chrom.
 func addCut(cuts map[string]map[int]bool, chrom string, pos int) {
 	if cuts[chrom] == nil {
 		cuts[chrom] = map[int]bool{}
@@ -327,43 +299,28 @@ func addCut(cuts map[string]map[int]bool, chrom string, pos int) {
 	cuts[chrom][pos] = true
 }
 
-// cutRef identifies one cut point: which genome, which chromosome, what position.
 type cutRef struct {
 	idx   int
 	chrom string
 	pos   int
 }
 
-// sideRef points at one side of a matchPair from the perspective of a (genome,chrom)
-// key, so a cut on that side can be mirrored onto the partner side in O(1).
 type sideRef struct {
-	p     *matchPair
-	mineI bool // true: this key is the pair's i side; false: the j side
+	p       *matchPair
+	isISide bool
 }
 
-// propagateCuts mirrors interior cut points through pairwise match correspondences
-// until no new cuts are introduced. For a match A[a:b]↔B[c:d], any cut at x
-// inside A's interval maps to c+(x-a) in B, guaranteeing both genomes produce
-// sub-regions of equal length and identical bytes — and therefore the same hash.
-//
-// Implemented as a worklist over individual cuts rather than a re-scan of every
-// cut on every round. Each cut is dequeued once; only the pairs that actually
-// touch that (genome,chrom) are inspected, via the byKey index. New cuts are
-// enqueued as they are discovered. This is O(newCuts × pairsPerChrom) instead of
-// the O(rounds × P × C²) of the naive fixpoint.
 func propagateCuts(genomes []genomeEntry, pairs []matchPair) {
-	// Index pairs by the (genome,chrom) key on each side.
 	byKey := map[cutRef][]sideRef{}
 	keyOf := func(idx int, chrom string) cutRef { return cutRef{idx: idx, chrom: chrom} }
 	for k := range pairs {
 		p := &pairs[k]
 		ik := keyOf(p.iIdx, p.iChrom)
 		jk := keyOf(p.jIdx, p.jChrom)
-		byKey[ik] = append(byKey[ik], sideRef{p: p, mineI: true})
-		byKey[jk] = append(byKey[jk], sideRef{p: p, mineI: false})
+		byKey[ik] = append(byKey[ik], sideRef{p: p, isISide: true})
+		byKey[jk] = append(byKey[jk], sideRef{p: p, isISide: false})
 	}
 
-	// Seed worklist with every existing cut.
 	queue := make([]cutRef, 0)
 	for idx := range genomes {
 		for chrom, set := range genomes[idx].cuts {
@@ -387,7 +344,7 @@ func propagateCuts(genomes []genomeEntry, pairs []matchPair) {
 			var srcStart, srcEnd, dstStart, dstEnd int
 			var dstIdx int
 			var dstChrom string
-			if sr.mineI {
+			if sr.isISide {
 				srcStart, srcEnd, dstStart, dstEnd = p.iStart, p.iEnd, p.jStart, p.jEnd
 				dstIdx, dstChrom = p.jIdx, p.jChrom
 			} else {
@@ -395,17 +352,17 @@ func propagateCuts(genomes []genomeEntry, pairs []matchPair) {
 				dstIdx, dstChrom = p.iIdx, p.iChrom
 			}
 			if c.pos <= srcStart || c.pos >= srcEnd {
-				continue // not interior to this match
+				continue
 			}
 			var y int
-			if p.rev {
+			if p.reverseStrand {
 				y = dstEnd - (c.pos - srcStart)
 			} else {
 				y = dstStart + (c.pos - srcStart)
 			}
 			dm := genomes[dstIdx].cuts[dstChrom]
 			if dm != nil && dm[y] {
-				continue // already present
+				continue
 			}
 			addCut(genomes[dstIdx].cuts, dstChrom, y)
 			queue = append(queue, cutRef{dstIdx, dstChrom, y})
@@ -413,7 +370,6 @@ func propagateCuts(genomes []genomeEntry, pairs []matchPair) {
 	}
 }
 
-// countExactBP returns the total base-pairs covered by merged exact-match intervals.
 func countExactBP(cover map[string][][2]int) int {
 	total := 0
 	for _, ivs := range cover {
@@ -493,8 +449,6 @@ func rechunkGenome(
 	return m, stats, nil
 }
 
-// buildRegionsFromCuts builds regions from propagated cut points.
-// Sub-intervals fully contained within a covered interval are marked Shared.
 func buildRegionsFromCuts(chrLen int, cuts map[int]bool, covered [][2]int) []region {
 	pts := make([]int, 0, len(cuts)+2)
 	pts = append(pts, 0)
@@ -505,7 +459,6 @@ func buildRegionsFromCuts(chrLen int, cuts map[int]bool, covered [][2]int) []reg
 	}
 	pts = append(pts, chrLen)
 	sort.Ints(pts)
-	// deduplicate
 	deduped := pts[:1]
 	for _, p := range pts[1:] {
 		if p != deduped[len(deduped)-1] {
@@ -528,7 +481,6 @@ func buildRegionsFromCuts(chrLen int, cuts map[int]bool, covered [][2]int) []reg
 	return regions
 }
 
-// mergeIntervals merges overlapping [start,end) intervals sorted by start.
 func mergeIntervals(ivs [][2]int) [][2]int {
 	if len(ivs) == 0 {
 		return nil
@@ -566,7 +518,6 @@ func countShared(regions []region) int {
 	return n
 }
 
-// indexManifest records all segments in m into the index under m.Assembly.
 func indexManifest(idx *index.Index, m *manifest.Manifest) error {
 	for _, chrom := range m.Chromosomes {
 		for _, seg := range chrom.Segments {
@@ -579,7 +530,6 @@ func indexManifest(idx *index.Index, m *manifest.Manifest) error {
 	return nil
 }
 
-// normName returns the first word of a FASTA header (minimap2 naming convention).
 func normName(name string) string {
 	return strings.Fields(name)[0]
 }

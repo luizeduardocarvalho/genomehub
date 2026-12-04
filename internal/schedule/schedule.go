@@ -1,6 +1,3 @@
-// Package schedule parses and evaluates recurring local-time activity windows
-// (for example "22:00-06:00" or "weekdays 22:00-06:00") so nodes, seeders, and
-// compute workers can run politely during off-hours.
 package schedule
 
 import (
@@ -13,33 +10,18 @@ import (
 	"time"
 )
 
-// Window is a parsed weekly activity schedule evaluated in the timestamp's
-// local timezone. The zero value is always active.
 type Window struct {
 	raw      string
 	always   bool
-	days     [7]bool // indexed by time.Weekday (Sunday=0 .. Saturday=6)
-	startMin int     // minutes since midnight [0, 1439]
-	endMin   int     // minutes since midnight [0, 1440]
+	days     [7]bool
+	startMin int
+	endMin   int
 }
 
-// Always returns a Window that is active at all times.
 func Always() Window {
 	return Window{always: true, raw: "always"}
 }
 
-// Parse parses a schedule specification.
-//
-// Supported forms (case-insensitive):
-//   - "" or "always": active at all times
-//   - "HH:MM-HH:MM": active every day in that local-time window
-//   - "<days> HH:MM-HH:MM": active on selected days, where <days> is one of
-//     "daily", "everyday", "*", "weekdays", "weekends", or a comma-separated
-//     list of weekday names/abbreviations (e.g. "mon,wed,fri").
-//
-// Overnight windows where end <= start (e.g. "22:00-06:00") wrap into the next
-// morning: for "weekdays 22:00-06:00", Friday's window runs Friday 22:00 through
-// Saturday 06:00.
 func Parse(spec string) (Window, error) {
 	trimmed := strings.TrimSpace(spec)
 	if trimmed == "" || strings.EqualFold(trimmed, "always") {
@@ -167,12 +149,10 @@ func parseClock(s string, allow24 bool) (int, error) {
 	return h*60 + m, nil
 }
 
-// AlwaysActive reports whether this window is unconditionally active.
 func (w Window) AlwaysActive() bool {
 	if w.always {
 		return true
 	}
-	// Zero-value Window (no raw spec, no days set) defaults to always active.
 	if w.raw == "" {
 		return true
 	}
@@ -186,7 +166,6 @@ func (w Window) AlwaysActive() bool {
 	return allDays && ((w.startMin == 0 && w.endMin == 24*60) || w.startMin == w.endMin)
 }
 
-// String returns the canonical text of the schedule.
 func (w Window) String() string {
 	if w.raw == "" {
 		return "always"
@@ -194,7 +173,6 @@ func (w Window) String() string {
 	return w.raw
 }
 
-// Active reports whether t falls inside the configured schedule window.
 func (w Window) Active(t time.Time) bool {
 	if w.AlwaysActive() {
 		return true
@@ -203,20 +181,15 @@ func (w Window) Active(t time.Time) bool {
 	wd := t.Weekday()
 
 	if w.startMin == w.endMin {
-		// Full 24h window on the selected days.
 		return w.days[wd]
 	}
 	if w.startMin < w.endMin {
 		return w.days[wd] && min >= w.startMin && min < w.endMin
 	}
-	// Overnight wrap: [startMin, 24:00) on selected day, or [00:00, endMin) on the
-	// following morning.
 	prev := (wd + 6) % 7
 	return (w.days[wd] && min >= w.startMin) || (w.days[prev] && min < w.endMin)
 }
 
-// NextChange returns the duration from t until Active(t) flips state.
-// Returns 0 if the window never changes state.
 func (w Window) NextChange(t time.Time) time.Duration {
 	if w.AlwaysActive() {
 		return 0
@@ -238,8 +211,6 @@ func (w Window) NextChange(t time.Time) time.Duration {
 		}
 	}
 
-	// Any state transition occurs at startMin, endMin, or midnight on one of the
-	// next 8 local calendar days.
 	for dayOffset := 0; dayOffset <= 8; dayOffset++ {
 		day := time.Date(baseYear, baseMonth, baseDay+dayOffset, 0, 0, 0, 0, loc)
 		consider(day)
@@ -257,9 +228,6 @@ func clockOnDay(midnight time.Time, mins int) time.Time {
 	return time.Date(y, m, d, mins/60, mins%60, 0, 0, midnight.Location())
 }
 
-// Gate wraps an HTTP handler so data routes return 503 Service Unavailable with
-// a Retry-After header outside the active schedule window, while keeping health
-// and observability endpoints (/healthz, /status, /metrics, /events) reachable.
 func Gate(w Window, now func() time.Time, next http.Handler) http.Handler {
 	if w.AlwaysActive() {
 		return next

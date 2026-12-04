@@ -12,7 +12,6 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/store"
 )
 
-// ReconstructResult reports a written, integrity-verified genome.
 type ReconstructResult struct {
 	Assembly    string `json:"assembly"`
 	Path        string `json:"path"`
@@ -21,26 +20,20 @@ type ReconstructResult struct {
 	Verified    bool   `json:"verified"`
 }
 
-// reconstructGenome rebuilds a genome's chromosomes from the local store,
-// verifying integrity as it goes (each chromosome's hash for a manifest genome;
-// the reference hash + each query chromosome's hash for a delta). It is the same
-// guarantee as the CLI `reconstruct`/`verify`, just driven in the node.
 func (srv *server) reconstructGenome(assembly string) ([]fasta.Chromosome, error) {
 	cur := srv.cur()
-	if p, ok := cur.Manifests[assembly]; ok {
+	if p, ok := cur.ManifestPaths[assembly]; ok {
 		return reconstructManifest(srv.store, p)
 	}
-	if _, ok := cur.Recipes[assembly]; ok {
+	if _, ok := cur.RecipePaths[assembly]; ok {
 		return srv.reconstructDelta(assembly)
 	}
-	if _, ok := cur.Deltas[assembly]; ok {
+	if _, ok := cur.DeltaPaths[assembly]; ok {
 		return srv.reconstructDelta(assembly)
 	}
 	return nil, fmt.Errorf("%s is not held by this node", assembly)
 }
 
-// reconstructManifest concatenates each chromosome's segments from the store and
-// verifies the chromosome hash.
 func reconstructManifest(s *store.Store, manifestPath string) ([]fasta.Chromosome, error) {
 	m, err := manifest.Read(manifestPath)
 	if err != nil {
@@ -68,15 +61,11 @@ func reconstructManifest(s *store.Store, manifestPath string) ([]fasta.Chromosom
 	return chroms, nil
 }
 
-// reconstructDelta rebuilds a delta-encoded genome: reassemble the delta blob
-// from store chunks (recipe) or read the raw .ghd, resolve the reference from the
-// store, and apply (delta.Apply verifies the reference hash and every query
-// chromosome hash).
 func (srv *server) reconstructDelta(assembly string) ([]fasta.Chromosome, error) {
 	cur := srv.cur()
 
 	ghdPath := ""
-	if recipePath, ok := cur.Recipes[assembly]; ok {
+	if recipePath, ok := cur.RecipePaths[assembly]; ok {
 		r, err := delta.ReadRecipe(recipePath)
 		if err != nil {
 			return nil, fmt.Errorf("read delta recipe: %w", err)
@@ -104,7 +93,7 @@ func (srv *server) reconstructDelta(assembly string) ([]fasta.Chromosome, error)
 		}
 		tmp.Close()
 		ghdPath = tmp.Name()
-	} else if p, ok := cur.Deltas[assembly]; ok {
+	} else if p, ok := cur.DeltaPaths[assembly]; ok {
 		ghdPath = p
 	} else {
 		return nil, fmt.Errorf("%s has no delta", assembly)
@@ -114,9 +103,9 @@ func (srv *server) reconstructDelta(assembly string) ([]fasta.Chromosome, error)
 	if err != nil {
 		return nil, fmt.Errorf("parse delta: %w", err)
 	}
-	refPath, ok := cur.Manifests[d.Reference]
+	refPath, ok := cur.ManifestPaths[d.Reference]
 	if !ok {
-		return nil, fmt.Errorf("reference %s not held — download it first", d.Reference)
+		return nil, fmt.Errorf("reference %s not held - download it first", d.Reference)
 	}
 	ref, err := reconstructManifest(srv.store, refPath)
 	if err != nil {
@@ -125,8 +114,6 @@ func (srv *server) reconstructDelta(assembly string) ([]fasta.Chromosome, error)
 	return delta.Apply(d, ref)
 }
 
-// safeName checks that s is a single, safe filename segment (no path
-// separators, drive prefixes, NUL bytes, or "." / ".." traversal).
 func safeName(s string) bool {
 	if s == "" || s == "." || s == ".." {
 		return false
@@ -137,11 +124,6 @@ func safeName(s string) bool {
 	return filepath.Base(s) == s
 }
 
-// reconstructPath resolves where a reconstructed FASTA is written: always a
-// single file inside the node's managed "reconstructed" directory beside
-// manifestDir. Callers may pass an optional filename (not an arbitrary path)
-// via output; path separators, traversal segments, and symlinks are rejected
-// so the HTTP API can never overwrite arbitrary files on the host.
 func (srv *server) reconstructPath(assembly, output string) (string, error) {
 	if srv.manifestDir == "" {
 		return "", fmt.Errorf("no default directory configured for reconstruction")

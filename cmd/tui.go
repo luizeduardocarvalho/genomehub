@@ -42,14 +42,14 @@ var (
 var topCmd = &cobra.Command{
 	Use:   "top",
 	Short: "Live network view: all nodes, liveness and what they hold (polls the tracker)",
-	Long:  "A k9s-style live table of every node the tracker knows — id, kind, segments held, heartbeat age, online/offline. Refreshes on an interval; Ctrl-C to quit.",
+	Long:  "A k9s-style live table of every node the tracker knows - id, kind, segments held, heartbeat age, online/offline. Refreshes on an interval; Ctrl-C to quit.",
 	RunE:  runTop,
 }
 
 var statusCmd = &cobra.Command{
 	Use:   "status",
 	Short: "Live view of a single node (polls its /status endpoint)",
-	Long: `A live panel for one node — uptime, segments held, requests served, bytes
+	Long: `A live panel for one node - uptime, segments held, requests served, bytes
 served, and what it can serve. This is the participant's self-view: a peer or
 worker watching their own box.
 
@@ -68,14 +68,12 @@ func init() {
 
 	statusCmd.Flags().StringVar(&statusServer, "server", "", "node base URL (required)")
 	statusCmd.Flags().DurationVar(&statusInterval, "interval", 2*time.Second, "refresh interval")
-	statusCmd.Flags().StringVar(&statusTracker, "tracker", "", "tracker URL — also show how the swarm sees this node")
+	statusCmd.Flags().StringVar(&statusTracker, "tracker", "", "tracker URL - also show how the swarm sees this node")
 	statusCmd.Flags().StringVar(&statusID, "id", "", "this node's id/advertised URL in the tracker (default: --server)")
 	statusCmd.MarkFlagRequired("server")
 	rootCmd.AddCommand(statusCmd)
 }
 
-// liveLoop renders frame() on an interval until the user interrupts, restoring
-// the cursor on exit.
 func liveLoop(interval time.Duration, frame func() string) error {
 	if interval <= 0 {
 		interval = 2 * time.Second
@@ -104,7 +102,7 @@ func runTop(_ *cobra.Command, _ []string) error {
 	return liveLoop(topInterval, func() string {
 		var nodes []tracker.NodeView
 		if err := getJSON(base+"/nodes", &nodes); err != nil {
-			return fmt.Sprintf("%sGenomeHub — network%s\n\ntracker %s\n\n%serror: %v%s\n", ansiBold, ansiReset, base, ansiRed, err, ansiReset)
+			return fmt.Sprintf("%sGenomeHub - network%s\n\ntracker %s\n\n%serror: %v%s\n", ansiBold, ansiReset, base, ansiRed, err, ansiReset)
 		}
 		online := 0
 		for _, n := range nodes {
@@ -113,7 +111,7 @@ func runTop(_ *cobra.Command, _ []string) error {
 			}
 		}
 		var b strings.Builder
-		fmt.Fprintf(&b, "%sGenomeHub — network%s   tracker %s   %d node(s), %d online   %s%s%s\n\n",
+		fmt.Fprintf(&b, "%sGenomeHub - network%s   tracker %s   %d node(s), %d online   %s%s%s\n\n",
 			ansiBold, ansiReset, base, len(nodes), online, ansiDim, time.Now().Format("15:04:05"), ansiReset)
 		fmt.Fprintf(&b, "%s  %-26s %-7s %8s %8s   %s%s\n", ansiDim, "NODE", "KIND", "HELD", "AGE", "STATUS", ansiReset)
 		if len(nodes) == 0 {
@@ -137,10 +135,10 @@ func runStatus(_ *cobra.Command, _ []string) error {
 	return liveLoop(statusInterval, func() string {
 		var st httpapi.Status
 		if err := getJSON(base+"/status", &st); err != nil {
-			return fmt.Sprintf("%sGenomeHub — node%s\n\n%s\n\n%serror: %v%s\n", ansiBold, ansiReset, base, ansiRed, err, ansiReset)
+			return fmt.Sprintf("%sGenomeHub - node%s\n\n%s\n\n%serror: %v%s\n", ansiBold, ansiReset, base, ansiRed, err, ansiReset)
 		}
 		var b strings.Builder
-		fmt.Fprintf(&b, "%sGenomeHub — node%s   %s   %s%s%s\n\n", ansiBold, ansiReset, base, ansiDim, time.Now().Format("15:04:05"), ansiReset)
+		fmt.Fprintf(&b, "%sGenomeHub - node%s   %s   %s%s%s\n\n", ansiBold, ansiReset, base, ansiDim, time.Now().Format("15:04:05"), ansiReset)
 		row := func(k, v string) { fmt.Fprintf(&b, "  %s%-16s%s %s\n", ansiDim, k, ansiReset, v) }
 		row("uptime", fmtAge(st.UptimeSeconds))
 		row("segments held", fmt.Sprintf("%d", st.SegmentsHeld))
@@ -158,13 +156,11 @@ func runStatus(_ *cobra.Command, _ []string) error {
 	})
 }
 
-// seedingPanel lists each genome this node can serve with a coverage bar — full
-// seed vs partial cache vs file-served delta. Answers "am I seeding X?".
 func seedingPanel(seeds []httpapi.Seeding) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n  %sSEEDING%s\n", ansiBold, ansiReset)
 	if len(seeds) == 0 {
-		fmt.Fprintf(&b, "  %s(serving nothing — not a seed for any genome)%s\n", ansiDim, ansiReset)
+		fmt.Fprintf(&b, "  %s(serving nothing - not a seed for any genome)%s\n", ansiDim, ansiReset)
 		return b.String()
 	}
 	for _, s := range seeds {
@@ -187,14 +183,12 @@ func seedingPanel(seeds []httpapi.Seeding) string {
 	return b.String()
 }
 
-// servingPanel shows live upload rate and the last requests served — the "I am a
-// source right now" feed.
 func servingPanel(st httpapi.Status) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n  %sSERVING%s   %s%.1f req/s · %s/s%s\n",
 		ansiBold, ansiReset, ansiDim, st.ReqPerSec, fmtBytesInt(int64(st.BytesPerSec)), ansiReset)
 	if len(st.Served) == 0 {
-		fmt.Fprintf(&b, "  %s(idle — no recent requests)%s\n", ansiDim, ansiReset)
+		fmt.Fprintf(&b, "  %s(idle - no recent requests)%s\n", ansiDim, ansiReset)
 		return b.String()
 	}
 	for i, h := range st.Served {
@@ -203,7 +197,7 @@ func servingPanel(st httpapi.Status) string {
 		}
 		asm := h.Assembly
 		if asm == "" {
-			asm = "—"
+			asm = "-"
 		}
 		col := ansiGreen
 		if h.Status >= 400 {
@@ -216,7 +210,6 @@ func servingPanel(st httpapi.Status) string {
 	return b.String()
 }
 
-// recentPanel shows the last local import/download operations from the event log.
 func recentPanel(evs []events.Event) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n  %sRECENT (local ops)%s\n", ansiBold, ansiReset)
@@ -224,7 +217,6 @@ func recentPanel(evs []events.Event) string {
 		fmt.Fprintf(&b, "  %s(no imports or downloads recorded)%s\n", ansiDim, ansiReset)
 		return b.String()
 	}
-	// newest first
 	for i := len(evs) - 1; i >= 0; i-- {
 		e := evs[i]
 		icon, verb := "↓", "download"
@@ -245,7 +237,6 @@ func recentPanel(evs []events.Event) string {
 	return b.String()
 }
 
-// bar renders a fixed-width ▓/░ progress bar for have/total.
 func bar(have, total, width int) string {
 	if total <= 0 {
 		return strings.Repeat("░", width)
@@ -257,10 +248,6 @@ func bar(have, total, width int) string {
 	return strings.Repeat("▓", filled) + strings.Repeat("░", width-filled)
 }
 
-// swarmStanding renders how the tracker sees this node — online/offline,
-// segments reseeded for peers, heartbeat age. id defaults to the node's own URL
-// (the default node id when --id is unset on `node`). It is best-effort: if the
-// tracker is down or has not seen us, it says so rather than failing the frame.
 func swarmStanding(serverBase string) string {
 	id := statusID
 	if id == "" {
@@ -327,7 +314,7 @@ func trunc(s string, n int) string {
 
 func orNone(xs []string) string {
 	if len(xs) == 0 {
-		return "—"
+		return "-"
 	}
 	return strings.Join(xs, ", ")
 }

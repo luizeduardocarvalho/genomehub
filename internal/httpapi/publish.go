@@ -10,14 +10,8 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/store"
 )
 
-// maxUpload caps a single uploaded segment or manifest body. Generous enough for
-// a large max-chunk config, small enough that a single request can't exhaust
-// memory. A genome is many segments, each bounded by this.
-const maxUpload = 64 << 20 // 64 MiB
+const maxUpload = 64 << 20
 
-// hasSegment answers a cheap existence probe (HEAD /segments/{hash}) so a
-// publisher uploads only the segments the origin is missing — the
-// content-addressed dedup win, in reverse.
 func (srv *server) hasSegment(w http.ResponseWriter, r *http.Request) {
 	h := strings.TrimPrefix(r.PathValue("hash"), "blake3:")
 	if ok, _ := srv.store.Has(h); ok {
@@ -27,10 +21,6 @@ func (srv *server) hasSegment(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotFound)
 }
 
-// putSegment stores an uploaded segment (POST /segments/{hash}). The uploader is
-// untrusted: the body must hash to the claimed hash or it is rejected, so a
-// malicious push cannot poison the store with mislabeled content. Idempotent —
-// re-uploading an existing segment is a no-op 200.
 func (srv *server) putSegment(w http.ResponseWriter, r *http.Request) {
 	claimed := strings.TrimPrefix(r.PathValue("hash"), "blake3:")
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxUpload))
@@ -54,10 +44,6 @@ func (srv *server) putSegment(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 }
 
-// receiveManifest accepts a published manifest (POST /genomes/{assembly}/manifest)
-// but only after verifying every segment it references is already in the store,
-// so the catalog never gains a manifest that can't be reconstructed. Segments
-// must therefore be uploaded before the manifest.
 func (srv *server) receiveManifest(w http.ResponseWriter, r *http.Request) {
 	if srv.manifestDir == "" {
 		http.Error(w, "node not configured to accept manifests (no manifest dir)", http.StatusForbidden)

@@ -1,6 +1,6 @@
-# ADR 0004 — P2P transport: HTTP-pull now, libp2p when scale demands it
+# ADR 0004 - P2P transport: HTTP-pull now, libp2p when scale demands it
 
-Status: Accepted (deferred build) — 2026-06-14
+Status: Accepted (deferred build) - 2026-06-14
 
 ## Context
 
@@ -9,11 +9,11 @@ segment with `GET /segments/{hash}` from a node's advertised URL, and the
 tracker is a central `hash → [reachable nodes]` index. This works and is live.
 
 It has one structural limit: **a seeder must be a reachable HTTP server.** A peer
-behind NAT (a home/office laptop) can download but cannot be fetched *from* —
+behind NAT (a home/office laptop) can download but cannot be fetched *from* -
 there is no reverse channel over an HTTP pull. So in the current design, only
 publicly reachable hosts can seed; most end-user machines are consumers only.
 
-The desired end state ("works like BitTorrent — everyone who downloads also
+The desired end state ("works like BitTorrent - everyone who downloads also
 seeds, from anywhere") is not achievable on HTTP pull. BitTorrent achieves it
 because peers hold **bidirectional connections that the NAT'd peer initiates**,
 plus NAT traversal (hole-punching) and relay fallback for un-punchable peers.
@@ -27,21 +27,21 @@ not the code.
 ### Why defer
 
 - **No users yet.** Frictionless NAT-seeding is a scale property (many peers
-  straining one origin's bandwidth). At launch — a few labs — the origin plus a
+  straining one origin's bandwidth). At launch - a few labs - the origin plus a
   couple of public institutional seeders carry the load trivially, with code that
   already exists and works.
 - **The cost goal is already met without seeding.** Serving the static,
   content-addressed read API from free-egress object storage (Cloudflare R2 /
   Backblaze B2) via `genomehub mirror` costs ~$0 in egress. The swarm's main
-  payoff — offloading origin egress — is moot when egress is already free. So
+  payoff - offloading origin egress - is moot when egress is already free. So
   "every user must seed" is not load-bearing for the mission today.
 - **libp2p is a heavy, permanent maintenance burden** (large dependency, new
-  failure modes, NAT/relay debugging) — not worth taking on speculatively for a
+  failure modes, NAT/relay debugging) - not worth taking on speculatively for a
   small, non-profit, lightly-staffed project.
 
 ### What the migration looks like (when triggered)
 
-The **content model is unchanged** — content-addressed BLAKE3 segments,
+The **content model is unchanged** - content-addressed BLAKE3 segments,
 manifests, delta encoding, signing, verification all stay. Only the
 exchange/transport changes:
 
@@ -83,7 +83,7 @@ Build libp2p when **either**:
   This matches scientific reality (institutions have public servers; students
   download).
 - The cheapest, most robust deployment is the **R2 static mirror** as the
-  always-available backbone, with the live HTTP swarm as an optional bonus —
+  always-available backbone, with the live HTTP swarm as an optional bonus -
   neither requires the libp2p work.
 - A smaller related UX gap (noted, not yet addressed): the `dash` TUI browses and
   drives nodes but cannot save a FASTA to the local machine; getting a file

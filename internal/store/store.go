@@ -13,8 +13,8 @@ import (
 
 type Store struct {
 	db      *badger.DB
-	cacheMu sync.Mutex // serializes BadgerDB writes/deletes with LRU index updates
-	cache   *lruCache  // nil = unbounded (origin); set via SetCacheLimit (cache node)
+	cacheMu sync.Mutex
+	cache   *lruCache
 }
 
 func Open(dir string) (*Store, error) {
@@ -26,14 +26,10 @@ func Open(dir string) (*Store, error) {
 	return &Store{db: db}, nil
 }
 
-// IsLocked reports whether err means another process holds the store open
-// (Badger allows one process per directory).
 func IsLocked(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "Cannot acquire directory lock")
 }
 
-// OpenWait opens dir like Open, but while another process holds the store it
-// retries until maxWait has passed, calling onWait once when it starts waiting.
 func OpenWait(dir string, maxWait time.Duration, onWait func()) (*Store, error) {
 	deadline := time.Now().Add(maxWait)
 	waited := false
@@ -83,7 +79,6 @@ func (s *Store) Put(data []byte) (string, error) {
 		}
 	}
 	if err == nil && s.cache != nil {
-		// Record the new (or refreshed) key, then evict LRU keys until under cap.
 		for _, ent := range s.cache.add(hash, int64(len(data))) {
 			if derr := s.db.Update(func(txn *badger.Txn) error { return txn.Delete([]byte(ent.key)) }); derr != nil {
 				s.cache.restore(ent)
@@ -104,19 +99,15 @@ func (s *Store) Get(hash string) ([]byte, error) {
 		return err
 	})
 	if err == nil && s.cache != nil {
-		s.cache.touch(hash) // reading a segment marks it recently used
+		s.cache.touch(hash)
 	}
 	return val, err
 }
 
-// isSegmentKey filters out prefixed metadata keys (e.g. seg:/ref: from internal/index)
-// when Store and Index share a BadgerDB instance.
 func isSegmentKey(k string) bool {
 	return !strings.Contains(k, ":")
 }
 
-// ListHashes returns the hex hash of every segment held in the store. It iterates
-// keys only (values not fetched), so it is cheap relative to the data size.
 func (s *Store) ListHashes() ([]string, error) {
 	var hashes []string
 	err := s.db.View(func(txn *badger.Txn) error {
@@ -149,9 +140,6 @@ func (s *Store) Has(hash string) (bool, error) {
 	return false, err
 }
 
-// Delete removes a segment by hash. Deleting an absent key is a no-op. Callers
-// must ensure no still-held genome references the hash (segments are shared, so
-// reference-counting is the caller's responsibility).
 func (s *Store) Delete(hash string) error {
 	s.cacheMu.Lock()
 	defer s.cacheMu.Unlock()
@@ -164,11 +152,6 @@ func (s *Store) Delete(hash string) error {
 	return err
 }
 
-// SetCacheLimit turns this store into a bounded LRU cache of at most maxBytes:
-// least-recently-used segments are evicted when a Put would exceed the cap. It
-// builds the recency index from the keys already present and evicts down to the
-// cap immediately. maxBytes <= 0 leaves the store unbounded (the default, and
-// what an origin should use — it is the source of truth, not a cache).
 func (s *Store) SetCacheLimit(maxBytes int64) error {
 	if maxBytes <= 0 {
 		return nil
@@ -204,7 +187,6 @@ func (s *Store) SetCacheLimit(maxBytes int64) error {
 	return nil
 }
 
-// CacheStats reports current and maximum cache bytes; both zero when unbounded.
 func (s *Store) CacheStats() (cur, max int64) {
 	if s.cache == nil {
 		return 0, 0
@@ -212,8 +194,6 @@ func (s *Store) CacheStats() (cur, max int64) {
 	return s.cache.stats()
 }
 
-// SegmentSizes returns a map of segment hash -> value size in bytes for every
-// segment in the store without loading the segment payloads into memory.
 func (s *Store) SegmentSizes() (map[string]int64, error) {
 	sizes := map[string]int64{}
 	err := s.db.View(func(txn *badger.Txn) error {
@@ -233,14 +213,10 @@ func (s *Store) SegmentSizes() (map[string]int64, error) {
 	return sizes, err
 }
 
-// DiskSize reports BadgerDB's current on-disk LSM and value-log sizes in bytes.
 func (s *Store) DiskSize() (lsm, vlog int64) {
 	return s.db.Size()
 }
 
-// GC triggers BadgerDB value-log garbage collection to reclaim disk space from
-// deleted segments. It repeats until no value log meets discardRatio (default
-// 0.5) and returns the number of value-log files rewritten.
 func (s *Store) GC(discardRatio float64) (int, error) {
 	if discardRatio <= 0 || discardRatio >= 1 {
 		discardRatio = 0.5

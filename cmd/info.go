@@ -76,15 +76,13 @@ func openStoreFriendly(dir string) (*store.Store, error) {
 	s, err := openStore(dir)
 	if err != nil {
 		if strings.Contains(err.Error(), "Cannot acquire directory lock") {
-			return nil, fmt.Errorf("store %s is locked by a running node — stop the node or use 'genomehub status' / 'genomehub dash'", dir)
+			return nil, fmt.Errorf("store %s is locked by a running node - stop the node or use 'genomehub status' / 'genomehub dash'", dir)
 		}
 		return nil, fmt.Errorf("open store: %w", err)
 	}
 	return s, nil
 }
 
-// dirSizeBytes is the disk space the files under dir occupy (allocated blocks,
-// not apparent sizes: see allocatedBytes).
 func dirSizeBytes(dir string) int64 {
 	var total int64
 	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
@@ -141,7 +139,7 @@ func runInfo(_ *cobra.Command, _ []string) error {
 		if err != nil {
 			continue
 		}
-		for asm, p := range cat.Manifests {
+		for asm, p := range cat.ManifestPaths {
 			m, err := manifest.Read(p)
 			if err != nil {
 				continue
@@ -171,7 +169,7 @@ func runInfo(_ *cobra.Command, _ []string) error {
 				Total:    len(uniq),
 			}
 		}
-		for asm, p := range cat.Recipes {
+		for asm, p := range cat.RecipePaths {
 			r, err := delta.ReadRecipe(p)
 			if err != nil {
 				continue
@@ -191,7 +189,7 @@ func runInfo(_ *cobra.Command, _ []string) error {
 				Total:    len(r.Chunks),
 			}
 		}
-		for asm := range cat.Deltas {
+		for asm := range cat.DeltaPaths {
 			if _, exists := genomesByAsm[asm]; !exists {
 				genomesByAsm[asm] = infoGenome{
 					Assembly: asm,
@@ -263,7 +261,7 @@ func runInfo(_ *cobra.Command, _ []string) error {
 		fmtBytes(out.AlignCacheDiskBytes))
 	fmt.Printf("sketches:     %d\n", out.Sketches)
 	if out.UnreferencedCount > 0 {
-		fmt.Printf("unreferenced: %d segments (%s) — run 'genomehub gc --dry-run' to inspect\n",
+		fmt.Printf("unreferenced: %d segments (%s) - run 'genomehub gc --dry-run' to inspect\n",
 			out.UnreferencedCount, fmtBytes(out.UnreferencedBytes))
 	}
 

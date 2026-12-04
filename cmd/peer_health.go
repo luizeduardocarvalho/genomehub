@@ -24,9 +24,6 @@ type peerStats struct {
 	cooldownUntil  time.Time
 }
 
-// peerHealthTracker scores candidate P2P peers by EWMA latency and recent
-// failures/404s so downloads prefer healthy, fast peers and skip degraded ones
-// without stalling on Bloom false positives or broken connections.
 type peerHealthTracker struct {
 	mu    sync.Mutex
 	peers map[string]*peerStats
@@ -49,7 +46,6 @@ func (t *peerHealthTracker) getLocked(peer string) *peerStats {
 	return st
 }
 
-// RecordSuccess updates the peer's EWMA latency and clears any error/404 streak.
 func (t *peerHealthTracker) RecordSuccess(peer string, latency time.Duration) {
 	ms := float64(latency.Microseconds()) / 1000.0
 	if ms < 0.1 {
@@ -69,10 +65,6 @@ func (t *peerHealthTracker) RecordSuccess(peer string, latency time.Duration) {
 	st.cooldownUntil = time.Time{}
 }
 
-// RecordNotFound records a peer 404 (e.g. a Bloom filter false positive). A
-// single 404 is expected occasionally under Bloom announces and does not put
-// the peer into cooldown; only sustained consecutive 404s trigger a short
-// cooldown.
 func (t *peerHealthTracker) RecordNotFound(peer string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -88,9 +80,6 @@ func (t *peerHealthTracker) RecordNotFound(peer string) {
 	}
 }
 
-// RecordFailure records a hard transport error, 5xx response, or hash mismatch
-// and places the peer in exponential cooldown so subsequent segments route
-// around it immediately.
 func (t *peerHealthTracker) RecordFailure(peer string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -104,9 +93,6 @@ func (t *peerHealthTracker) RecordFailure(peer string) {
 	st.cooldownUntil = t.now().Add(cd)
 }
 
-// RankPeers filters out peers currently in cooldown and returns the remaining
-// candidates ordered from healthiest/fastest to slowest, with ties broken
-// randomly to spread load across equal peers.
 func (t *peerHealthTracker) RankPeers(candidates []string) []string {
 	if len(candidates) == 0 {
 		return nil
@@ -124,7 +110,7 @@ func (t *peerHealthTracker) RankPeers(candidates []string) []string {
 	for _, p := range candidates {
 		st, ok := t.peers[p]
 		if ok && !st.cooldownUntil.IsZero() && now.Before(st.cooldownUntil) {
-			continue // skip degraded peer during cooldown
+			continue
 		}
 		sc := peerUnmeasuredScoreMs
 		if ok {

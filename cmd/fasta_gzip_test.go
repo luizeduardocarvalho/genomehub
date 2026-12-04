@@ -44,7 +44,7 @@ func TestImportReconstructVerifyGzipFASTA(t *testing.T) {
 	outManifest := filepath.Join(tmp, "TAIR10.manifest.json")
 	importFasta = inGZ
 	importOrganism = "Arabidopsis thaliana"
-	importAssembly = "" // test auto-derivation from .fna.gz
+	importAssembly = ""
 	importOutput = outManifest
 	importMinChunk = 1024
 	importMaxChunk = 4096

@@ -9,12 +9,6 @@ import (
 	"testing"
 )
 
-// The Cloudflare Worker tracker (tracker-worker/) reimplements the signed
-// announce digest, the canonical message and the Bloom filter in TypeScript.
-// This test writes the cross-language contract from the Go implementation to
-// tracker-worker/test/golden.json and fails when the checked-in copy drifts.
-// Regenerate with: GOLDEN_UPDATE=1 go test ./internal/tracker -run TestWorkerGolden
-
 type goldenSigned struct {
 	Op        string        `json:"op"`
 	NodeID    string        `json:"node_id"`
@@ -34,7 +28,7 @@ type goldenBloom struct {
 }
 
 type golden struct {
-	HashesDigest map[string]string `json:"hashes_digest"` // JSON-encoded hash list -> digest
+	HashesDigest map[string]string `json:"hashes_digest"`
 	Blooms       []goldenBloom     `json:"blooms"`
 	Signed       []goldenSigned    `json:"signed"`
 }

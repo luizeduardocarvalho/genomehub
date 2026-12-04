@@ -23,8 +23,6 @@ jobs:
       - run: go test -race ./...
       - run: bash -n scripts/seed.sh scripts/seed-r2.sh scripts/sim-host.sh scripts/swarm-up.sh scripts/swarm-down.sh
       - name: Bioconda recipe parses as plain YAML
-        # bioconda-utils inspects meta.yaml before rendering Jinja; e.g. a
-        # trailing ">=1.24" after a {{ }} expression breaks it (bioconda PR 72788).
         run: |
           python3 - <<'PY'
           import yaml
@@ -40,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # tags: the site shows the release version
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
@@ -77,7 +75,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      # The Worker in local workerd, driven by real genomehub binaries.
       - run: test/e2e.sh
         env:
           WRANGLER_SEND_METRICS: "false"

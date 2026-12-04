@@ -1,6 +1,3 @@
-// Serves the Markdown guides in ../docs/guides as the virtual module
-// "virtual:genomehub-docs" (rendered to HTML at build time by src/docs/render.ts),
-// and reloads the docs pages when a guide changes during `npm run dev`.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Plugin } from 'vite';

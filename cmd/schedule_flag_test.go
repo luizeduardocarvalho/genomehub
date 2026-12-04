@@ -27,7 +27,6 @@ func TestWaitForScheduleWindowCancelsCleanly(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	var paused atomic.Bool
-	// Fixed clock at 12:00 UTC (outside 22:00-06:00).
 	noon := time.Date(2026, 6, 8, 12, 0, 0, 0, time.UTC)
 	done := make(chan bool, 1)
 	go func() {

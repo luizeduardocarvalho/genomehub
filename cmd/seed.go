@@ -17,8 +17,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Reference network defaults (defaultTracker, defaultRegistry) live in config.go.
-
 var (
 	seedTracker        string
 	seedRegistry       string
@@ -68,10 +66,6 @@ func init() {
 }
 
 func runSeed(cmd *cobra.Command, args []string) error {
-	// Use the standard layout (segments/ + sibling manifests/, per the global
-	// --store default) so seed reuses anything already imported/downloaded on
-	// this machine instead of spinning up an empty parallel store. Respect an
-	// explicit --store flag if the caller passed one.
 	store := filepath.Join(seedDir, "segments")
 	catalog := filepath.Join(seedDir, "manifests")
 	if cmd.Flags().Changed("store") {
@@ -84,7 +78,6 @@ func runSeed(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	// Identity: generate once, reuse thereafter (stable node id).
 	idPath := filepath.Join(seedDir, "id.key")
 	if _, err := os.Stat(idPath); os.IsNotExist(err) {
 		s, err := sign.Generate()
@@ -109,13 +102,9 @@ func runSeed(cmd *cobra.Command, args []string) error {
 		fmt.Fprintf(os.Stderr, "tunnel: serving publicly at %s\n", url)
 	}
 	if advertise == "" {
-		fmt.Fprintln(os.Stderr, "warning: no --advertise and no --tunnel — you'll cache genomes but can't serve peers. Use --tunnel (laptop) or --advertise https://your-host (public server).")
+		fmt.Fprintln(os.Stderr, "warning: no --advertise and no --tunnel - you'll cache genomes but can't serve peers. Use --tunnel (laptop) or --advertise https://your-host (public server).")
 	}
 
-	// Lock the control plane (/actions/*: download, delete, stop seeding) behind a
-	// token, since a tunneled node is internet-reachable. Reads stay open. The
-	// token lives in the data directory so it survives restarts and the TUI
-	// (`genomehub dash`) can use it.
 	tokenPath := filepath.Join(seedDir, "control.token")
 	if authToken == "" {
 		tok, err := loadOrCreateControlToken(tokenPath)
@@ -129,9 +118,6 @@ func runSeed(cmd *cobra.Command, args []string) error {
 	}
 	nodeNewTunnel = seedTunnel
 
-	// Drive the existing node runner via its globals. Only announce to the
-	// tracker when we actually have a reachable public URL (--tunnel or --advertise),
-	// so unadvertised local runs don't pollute the public tracker with localhost.
 	storeDir = store
 	if advertise != "" {
 		nodeTracker = seedTracker
@@ -150,8 +136,6 @@ func runSeed(cmd *cobra.Command, args []string) error {
 	return runNode(cmd, args)
 }
 
-// loadOrCreateControlToken returns the token stored at path, creating a random
-// one (0600) the first time.
 func loadOrCreateControlToken(path string) (string, error) {
 	if b, err := os.ReadFile(path); err == nil {
 		if tok := strings.TrimSpace(string(b)); tok != "" {
@@ -169,8 +153,6 @@ func loadOrCreateControlToken(path string) (string, error) {
 	return tok, nil
 }
 
-// localDashAddr turns a listen address into one the TUI can dial (":8080" ->
-// "127.0.0.1:8080").
 func localDashAddr(addr string) string {
 	if strings.HasPrefix(addr, ":") {
 		return "127.0.0.1" + addr
@@ -178,7 +160,6 @@ func localDashAddr(addr string) string {
 	return addr
 }
 
-// shellQuoteArg quotes a path for a copy-pasteable shell command when needed.
 func shellQuoteArg(s string) string {
 	if s != "" && strings.IndexFunc(s, func(r rune) bool {
 		return !(r == '/' || r == '.' || r == '-' || r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9'))
@@ -188,9 +169,6 @@ func shellQuoteArg(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// startQuickTunnel launches a Cloudflare quick tunnel pointing at the local node
-// and returns the public https URL once cloudflared prints it. The returned stop
-// function tears the tunnel down.
 func startQuickTunnel(addr string) (string, func(), error) {
 	if _, err := exec.LookPath("cloudflared"); err != nil {
 		return "", nil, fmt.Errorf("cloudflared not found in PATH; install it (https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) or use --advertise with a public host")
@@ -216,7 +194,7 @@ func startQuickTunnel(addr string) (string, func(), error) {
 	go func() {
 		sc := bufio.NewScanner(stderr)
 		sent := false
-		for sc.Scan() { // keep draining so cloudflared doesn't block on a full pipe
+		for sc.Scan() {
 			if !sent {
 				if m := re.FindString(sc.Text()); m != "" {
 					urlCh <- m

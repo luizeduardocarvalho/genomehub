@@ -1,12 +1,3 @@
-// Package jobs is the distributed MEM-finding queue (ADR 0002 §5). A coordinator
-// holds pending alignment jobs; worker nodes claim them, run minimap2, and submit
-// the MEMs they found. The coordinator re-verifies every submitted MEM against
-// its own copy of the genomes — so workers are untrusted: a false MEM fails the
-// exact-match re-check and is dropped, and reputation only ever rewards useful
-// work, never gates correctness (ADR 0002 §2).
-//
-// Slice 1 is pair-level: one job = align one genome pair. Spatial tiling (one job
-// per overlapping window) is a later optimisation behind the same queue.
 package jobs
 
 import (
@@ -26,42 +17,36 @@ const (
 	Done    State = "done"
 )
 
-// Job is one alignment unit: find MEMs between Target and Query. When QueryChrom
-// is set the job is a tile — align only that query chromosome against the target,
-// so a genome pair splits into independent, parallelisable, faster jobs.
 type Job struct {
 	ID         string    `json:"id"`
-	Target     string    `json:"target"` // assembly name
+	Target     string    `json:"target"`
 	Query      string    `json:"query"`
-	QueryChrom string    `json:"query_chrom,omitempty"` // tile: empty = whole genome
+	QueryChrom string    `json:"query_chrom,omitempty"`
 	Preset     string    `json:"preset"`
 	MinExact   int       `json:"min_exact"`
 	State      State     `json:"state"`
 	Worker     string    `json:"worker,omitempty"`
 	ClaimedAt  time.Time `json:"claimed_at,omitempty"`
-	Found      int       `json:"found"` // MEMs submitted
-	Valid      int       `json:"valid"` // MEMs that passed re-verification
+	Found      int       `json:"found"`
+	Valid      int       `json:"valid"`
 }
 
-// MEM is an exact-match claim between a target and query genome.
 type MEM struct {
 	TargetChrom string `json:"target_chrom"`
 	TargetStart int    `json:"target_start"`
 	QueryChrom  string `json:"query_chrom"`
 	QueryStart  int    `json:"query_start"`
 	Length      int    `json:"length"`
-	Strand      string `json:"strand"` // "+" or "-"
+	Strand      string `json:"strand"`
 }
 
-// Queue is the job store on the coordinator, optionally persisted to a JSON
-// state file via atomic temp-file renames so restarts preserve job history.
 type Queue struct {
 	mu        sync.Mutex
 	jobs      map[string]*Job
-	order     []string // FIFO of job ids
+	order     []string
 	timeout   time.Duration
 	seq       int
-	statePath string // empty = in-memory only
+	statePath string
 }
 
 type queueSnapshot struct {
@@ -76,8 +61,6 @@ func NewQueue(timeout time.Duration) *Queue {
 	return &Queue{jobs: map[string]*Job{}, timeout: timeout}
 }
 
-// OpenQueue loads a persisted queue from statePath if it exists (or creates an
-// empty persistent queue if not). Passing statePath == "" behaves like NewQueue.
 func OpenQueue(statePath string, timeout time.Duration) (*Queue, error) {
 	q := NewQueue(timeout)
 	q.statePath = statePath
@@ -107,7 +90,6 @@ func OpenQueue(statePath string, timeout time.Duration) (*Queue, error) {
 	return q, nil
 }
 
-// saveLocked atomically persists the queue snapshot to q.statePath. Caller holds mu.
 func (q *Queue) saveLocked() {
 	if q.statePath == "" {
 		return
@@ -146,8 +128,6 @@ func (q *Queue) saveLocked() {
 	}
 }
 
-// Enqueue adds a pending job and returns a snapshot copy (safe to use outside
-// q.mu without racing concurrent Claim mutations).
 func (q *Queue) Enqueue(target, query, queryChrom, preset string, minExact int) Job {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -160,9 +140,6 @@ func (q *Queue) Enqueue(target, query, queryChrom, preset string, minExact int) 
 	return *j
 }
 
-// IsClaimedBy reports whether job id is currently claimed by worker (returning
-// a copy of the job), so submit handlers can reject unauthorized callers before
-// running expensive verification work.
 func (q *Queue) IsClaimedBy(id, worker string) (Job, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -173,7 +150,6 @@ func (q *Queue) IsClaimedBy(id, worker string) (Job, bool) {
 	return *j, true
 }
 
-// Claim hands the oldest pending job to worker, marking it claimed.
 func (q *Queue) Claim(worker string) (Job, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -194,7 +170,6 @@ func (q *Queue) Claim(worker string) (Job, bool) {
 	return Job{}, false
 }
 
-// Heartbeat refreshes a claimed job's lease; false if it's not claimed by worker.
 func (q *Queue) Heartbeat(id, worker string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -207,7 +182,6 @@ func (q *Queue) Heartbeat(id, worker string) bool {
 	return true
 }
 
-// Complete marks a claimed job done with its found/valid counts.
 func (q *Queue) Complete(id, worker string, found, valid int) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -222,8 +196,6 @@ func (q *Queue) Complete(id, worker string, found, valid int) bool {
 	return true
 }
 
-// reclaimLocked returns timed-out claimed jobs to pending and returns the count
-// reclaimed. Caller holds mu.
 func (q *Queue) reclaimLocked() int {
 	n := 0
 	for _, j := range q.jobs {
@@ -236,7 +208,6 @@ func (q *Queue) reclaimLocked() int {
 	return n
 }
 
-// GC reclaims abandoned jobs; run periodically.
 func (q *Queue) GC() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -245,7 +216,6 @@ func (q *Queue) GC() {
 	}
 }
 
-// Get returns a copy of a job by id.
 func (q *Queue) Get(id string) (Job, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -256,7 +226,6 @@ func (q *Queue) Get(id string) (Job, bool) {
 	return *j, true
 }
 
-// List returns a snapshot of all jobs in FIFO order.
 func (q *Queue) List() []Job {
 	q.mu.Lock()
 	defer q.mu.Unlock()

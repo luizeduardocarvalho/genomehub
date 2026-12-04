@@ -72,6 +72,47 @@ rules (`src/shared/command.ts`, mirrored from `cmd/download.go` and
   fails with "manifest is not signed". The page says so, and only adds
   `--no-verify` when the user explicitly ticks the box.
 
+Some CLI parsing rules the builder has to respect:
+
+- `--chrom` is a cobra string slice, which parses its value as one CSV record, so
+  a sequence name containing a comma, quote or leading space is CSV-quoted.
+- An assembly name starting with `-` would read as a flag however it is quoted,
+  so it is passed as `--assembly <name>` instead of positionally.
+- The CLI writes `<assembly>.fa` by default, so only other paths get `--output`,
+  written as `--output=<path>` so a path starting with `-` cannot read as a flag.
+
+## Implementation notes
+
+- **Release version in the nav.** `vite.config.ts` reads the newest git tag at
+  build time (falling back to `dev` outside a git checkout), so the site never
+  drifts from the CLI it documents. That is why Netlify's build command fetches
+  tags first and CI checks out with `fetch-depth: 0`.
+- **Client-side routes.** `/genomes`, `/network` and `/docs` (and everything
+  under them) are rewritten to `portal.html`, by Netlify in production and by the
+  Vite dev server locally. Links to `/` are full page loads of the landing page.
+- **Content Security Policy.** `connect-src` allows any `https:` origin because
+  the network view reads each peer's `/status` directly, and peers are arbitrary
+  hosts announced to the tracker. Everything else is `'self'` plus Google Fonts.
+- **Caching.** Vite fingerprints everything under `/assets`, so Netlify serves it
+  with a one-year `immutable` cache.
+- **Fetching.** `registry.json` is fetched once per page load and shared by every
+  route (a failed fetch is forgotten so a retry hits the network); `client.json`
+  only changes on key rotations, so it is also fetched once. A genome's
+  `summary.json` is optional (older mirrors do not publish one): a 404 just hides
+  the sequence list, while the registry entry decides whether the genome exists.
+  An older tracker encodes an empty node list as `null`, which decodes as no
+  peers. Registry URLs are accepted only as absolute `http(s)` URLs, so data can
+  never produce a `javascript:` link.
+- **Catalog search.** The search box is local state so typing stays instant; the
+  URL follows it with `replace` (not `push`) after a debounce so the back button
+  is not flooded with keystrokes. Every URL update is built from the latest URL
+  state and the latest typed text, so a pending debounce and a chip click cannot
+  overwrite each other. Columns with no data in any row are dropped instead of
+  rendered as dashes.
+- **Taxonomy chips** form a two-level tree: domains first, then, once one is
+  picked, its kingdoms (or phyla where NCBI has no kingdom, as for most protists).
+  A domain with a single subgroup does not expand.
+
 ## Publishing catalog metadata (operator runbook)
 
 The portal's taxonomy filters, lineage and sequence lists come from manifest

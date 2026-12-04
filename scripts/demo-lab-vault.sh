@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Self-contained 30-second live demo of GenomeHub Labs & Encrypted Vaults + Laptop BLAST.
-# Runs in a temporary directory and never modifies ~/.genomehub.
 set -euo pipefail
 
 BIN="${GENOMEHUB_BIN:-$(command -v genomehub || true)}"
@@ -89,7 +87,7 @@ EOF
 
 BLAST_BIN="$(command -v blastn || true)"
 if [[ -z "$BLAST_BIN" ]]; then
-  echo "(blastn not installed — using built-in awk demo stub for '-subject -')"
+  echo "(blastn not installed - using built-in awk demo stub for '-subject -')"
   BLAST_BIN="$WORK/mock-blastn.sh"
   cat > "$BLAST_BIN" <<'STUB'
 #!/bin/sh

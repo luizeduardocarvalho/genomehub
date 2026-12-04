@@ -36,7 +36,19 @@ swarm is complete again within one interval. Nothing is written to storage.
 Production settings live in `tracker-worker/wrangler.jsonc`:
 `REQUIRE_IDENTITY=true` (unsigned announces are refused), `VERIFY_ANNOUNCE=true`
 (three announced segments are fetched back from the node with `HEAD`), and
-`NODE_TIMEOUT_SECONDS=90`.
+`NODE_TIMEOUT_SECONDS=90`. The Durable Object class is declared as a SQLite-backed
+class only because that is what the Workers Free plan offers; it never writes to
+storage.
+
+The split keeps the single-threaded Durable Object cheap: everything stateless
+(body size limits, parsing, address checks, ed25519 verification, the spot check)
+runs in the Worker, and the object only updates and queries the index. It drops
+timed-out nodes at most once every half timeout.
+
+An announced address must be a clean `http(s)` origin: no userinfo, query,
+fragment or `..`, and not a link-local, multicast or unspecified IP, including
+IPv4-mapped IPv6 forms such as `::ffff:169.254.1.1`. These are the Go tracker's
+`ValidateAddress` rules.
 
 ## Deploy
 
@@ -62,6 +74,10 @@ cd tracker-worker
 npm run typecheck && npm test   # protocol + registry, incl. golden vectors from Go
 test/e2e.sh                     # Worker in local workerd + real genomehub binaries
 ```
+
+Unit tests run the pure modules (`protocol.ts`, `registry.ts`) on Node, which has
+the same WebCrypto Ed25519 as the Workers runtime; the Worker itself is covered
+only by `test/e2e.sh` ([what it checks](internals/dev-tooling.md#tracker-workerteste2esh)).
 
 `test/golden.json` pins the signed-announce digest, canonical message, ed25519
 signatures and Bloom filter to the Go implementation. The Go test

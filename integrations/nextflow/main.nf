@@ -1,14 +1,7 @@
 #!/usr/bin/env nextflow
 nextflow.enable.dsl = 2
 
-// Example Nextflow starter workflow using GenomeHub with a shared cluster store.
-//
-// Run locally:
-//   nextflow run integrations/nextflow/main.nf \
-//     --assemblies R64-1-1,ASM584v2 \
-//     --genomehub_store /shared/genomehub/segments
-
-params.assemblies           = 'R64-1-1' // any name from `genomehub search` (comma-separated)
+params.assemblies           = 'R64-1-1'
 params.chroms               = ''
 params.with_annotation      = false
 params.genomehub_store      = "${System.getenv('HOME')}/.genomehub/segments"

@@ -8,8 +8,6 @@ import (
 	"strings"
 )
 
-// Region describes a genomic interval in internal 0-based half-open coordinates
-// [Start, End). End == -1 means "to the end of the chromosome".
 type Region struct {
 	Chrom string
 	Start int
@@ -17,8 +15,6 @@ type Region struct {
 	Label string
 }
 
-// Resolve bounds the region against chromLen and returns validated 0-based
-// half-open [start, end) coordinates.
 func (r Region) Resolve(chromLen int) (start, end int, err error) {
 	if chromLen < 0 {
 		return 0, 0, fmt.Errorf("invalid chromosome length %d for %s", chromLen, r.Chrom)
@@ -37,8 +33,6 @@ func (r Region) Resolve(chromLen int) (start, end int, err error) {
 	return start, end, nil
 }
 
-// Header returns the FASTA record name for this region: Label when set (e.g.
-// from BED column 4), otherwise samtools faidx 1-based inclusive "chrom:start-end".
 func (r Region) Header(start, end int) string {
 	if r.Label != "" {
 		return r.Label
@@ -46,12 +40,6 @@ func (r Region) Header(start, end int) string {
 	return fmt.Sprintf("%s:%d-%d", r.Chrom, start+1, end)
 }
 
-// ParseRegion parses a 1-based inclusive genomic region string:
-//   - "chr1:100-200"     -> [99, 200)
-//   - "chr1:1,000-5,000" -> [999, 5000)
-//   - "chr1:100-"        -> [99, chromLen)
-//   - "chr1:100"         -> [99, 100) (single base)
-//   - "chr1"             -> [0, chromLen)
 func ParseRegion(spec string) (Region, error) {
 	s := strings.TrimSpace(spec)
 	if s == "" {
@@ -106,9 +94,6 @@ func ParseRegion(spec string) (Region, error) {
 	return Region{Chrom: chrom, Start: pos1 - 1, End: pos1}, nil
 }
 
-// ReadBED parses a BED3+ file (0-based half-open intervals). Blank lines, '#'
-// comments, and "track"/"browser" header lines are ignored. Optional column 4
-// (when present and not ".") becomes Region.Label.
 func ReadBED(path string) ([]Region, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -160,9 +145,6 @@ func ReadBED(path string) ([]Region, error) {
 	return regions, nil
 }
 
-// OverlappingSegments returns the minimal contiguous slice of segment indices
-// [firstIdx..lastIdx] needed to cover 0-based half-open [start, end), along with
-// [sliceStart:sliceEnd] offsets inside the concatenation of only those segments.
 func OverlappingSegments(segLengths []int, start, end int) (firstIdx, lastIdx, sliceStart, sliceEnd int, err error) {
 	total := 0
 	for i, n := range segLengths {

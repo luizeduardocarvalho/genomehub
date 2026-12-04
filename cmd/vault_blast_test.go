@@ -21,7 +21,6 @@ func TestVaultStripQualAndDirectBlast(t *testing.T) {
 	origID := vaultIdentityPath
 	defer func() { vaultIdentityPath = origID }()
 
-	// Create admin and member identities.
 	adminKey := filepath.Join(dir, "admin.key")
 	memberKey := filepath.Join(dir, "member.key")
 	memberPub := filepath.Join(dir, "member.pub")
@@ -38,7 +37,6 @@ func TestVaultStripQualAndDirectBlast(t *testing.T) {
 		}
 	}
 
-	// Init private vault and add member.
 	vaultIdentityPath = adminKey
 	vaultInitLab = "AntarcticMossLab"
 	vaultInitMode = vault.ModePrivate
@@ -52,7 +50,6 @@ func TestVaultStripQualAndDirectBlast(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 1. Import raw FASTQ as-is AND with --strip-qual.
 	fqPath := filepath.Join(dir, "sanionia_run1.fastq")
 	fqContent := "@read_1\nAAAAACCCCCGGGGGTTTTT\n+\nIIIIIIIIIIIIIIIIIIII\n@read_2\nTGCATGCATGCATGCATGCA\n+\nJJJJJJJJJJJJJJJJJJJJ\n"
 	if err := os.WriteFile(fqPath, []byte(fqContent), 0o644); err != nil {
@@ -80,7 +77,6 @@ func TestVaultStripQualAndDirectBlast(t *testing.T) {
 	}
 	vaultImportStripQual = false
 
-	// Verify stripped import extracts as clean FASTA without quality scores.
 	var strippedBuf bytes.Buffer
 	origOut := fastaStdout
 	fastaStdout = &strippedBuf
@@ -97,7 +93,6 @@ func TestVaultStripQualAndDirectBlast(t *testing.T) {
 		t.Fatalf("stripped import extracted:\n%q\nwant:\n%q", strippedBuf.String(), wantFASTA)
 	}
 
-	// 2. Import two identical-segment FASTA assemblies to verify convergent vault dedup BLAST.
 	fa1 := filepath.Join(dir, "bryum1.fa")
 	fa2 := filepath.Join(dir, "bryum2.fa")
 	sharedSeq := strings.Repeat("AAAAACCCCCGGGGGTTTTT", 10)
@@ -116,7 +111,6 @@ func TestVaultStripQualAndDirectBlast(t *testing.T) {
 		}
 	}
 
-	// Start vault HTTP server.
 	vDir, err := vaultDir("moss-vault")
 	if err != nil {
 		t.Fatal(err)
@@ -134,12 +128,10 @@ func TestVaultStripQualAndDirectBlast(t *testing.T) {
 	srv := httptest.NewServer(vsrv.Handler())
 	defer srv.Close()
 
-	// Switch to a clean laptop client store dir.
 	laptopDir := t.TempDir()
 	storeDir = filepath.Join(laptopDir, "segments")
 	vaultIdentityPath = memberKey
 
-	// 3. Test `vault pull --strip-qual` on the raw FASTQ.
 	var pulledFA bytes.Buffer
 	fastaStdout = &pulledFA
 	origPullStrip := vaultPullStripQual
@@ -160,7 +152,6 @@ func TestVaultStripQualAndDirectBlast(t *testing.T) {
 		t.Fatalf("vault pull --strip-qual got:\n%q\nwant:\n%q", pulledFA.String(), wantFASTA)
 	}
 
-	// 4. Test `genomehub blast --vault <server>` on raw FASTQ AND dedup FASTAs.
 	queryPath := filepath.Join(laptopDir, "cold_gene.fa")
 	if err := os.WriteFile(queryPath, []byte(">cold_gene\nCCCCCGGGGG\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -195,7 +186,6 @@ awk -v cf="` + countFile + `" '
 		blastQuery, blastMode, blastBin, blastOut, blastVaultServer, blastVaultIdentity, blastCacheMax = origQ, origM, origB, origO, origVS, origVI, origCM
 	}()
 
-	// 4a. Stream BLAST across raw FASTQ + stripped FASTA.
 	fqOut := filepath.Join(laptopDir, "fq_hits.tsv")
 	blastQuery = queryPath
 	blastMode = "auto"
@@ -220,7 +210,6 @@ awk -v cf="` + countFile + `" '
 		t.Fatalf("missing hit on Sanionia_Stripped:\n%s", hitsText)
 	}
 
-	// 4b. Dedup BLAST across Bryum_A & Bryum_B (identical convergent segment searched ONCE!).
 	_ = os.Remove(countFile)
 	dedupOut := filepath.Join(laptopDir, "dedup_hits.tsv")
 	blastMode = "auto"
@@ -243,7 +232,6 @@ awk -v cf="` + countFile + `" '
 		t.Fatalf("dedup vault blast did not map hits to both assemblies:\n%s", string(dedupText))
 	}
 
-	// 4c. Outsider identity must be rejected by private vault server.
 	blastVaultIdentity = outsiderKey
 	if err := runBlast(nil, []string{"Sanionia_RawFQ"}); err == nil {
 		t.Fatalf("expected unauthorized error for outsider identity")

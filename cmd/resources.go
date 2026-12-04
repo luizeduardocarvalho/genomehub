@@ -11,8 +11,6 @@ import (
 	"github.com/dustin/go-humanize"
 )
 
-// parseBandwidth parses human-readable upload bandwidth limits such as
-// "10MB/s", "500KB/s", "25MiB/s", or "0" (unlimited) into bytes per second.
 func parseBandwidth(spec string) (int64, error) {
 	s := strings.TrimSpace(spec)
 	if s == "" || s == "0" {
@@ -35,9 +33,6 @@ func parseBandwidth(spec string) (int64, error) {
 	return int64(n), nil
 }
 
-// parseCPULimit parses a CPU budget given as a percentage of host CPUs
-// (e.g. "50%") or an explicit core count (e.g. "2"). Empty or "0" returns 0
-// (unbounded).
 func parseCPULimit(spec string, numCPU int) (int, error) {
 	s := strings.TrimSpace(spec)
 	if s == "" || s == "0" {
@@ -68,7 +63,6 @@ func parseCPULimit(spec string, numCPU int) (int, error) {
 	return n, nil
 }
 
-// applyCPULimit parses spec and applies runtime.GOMAXPROCS when > 0.
 func applyCPULimit(spec string) (int, error) {
 	n, err := parseCPULimit(spec, runtime.NumCPU())
 	if err != nil {

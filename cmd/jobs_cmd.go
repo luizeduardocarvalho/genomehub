@@ -91,12 +91,10 @@ func runJobs(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-// renderJobs fetches the coordinator's job list and formats it as a table with a
-// summary header (counts by state, total verified MEMs).
 func renderJobs(base string) string {
 	var list []jobs.Job
 	if err := getJSON(base+"/jobs", &list); err != nil {
-		return fmt.Sprintf("%sGenomeHub — MEM jobs%s\n\n%scoordinator %s unreachable: %v%s\n", ansiBold, ansiReset, ansiRed, base, err, ansiReset)
+		return fmt.Sprintf("%sGenomeHub - MEM jobs%s\n\n%scoordinator %s unreachable: %v%s\n", ansiBold, ansiReset, ansiRed, base, err, ansiReset)
 	}
 
 	var pending, claimed, done, totalValid, totalFound int
@@ -114,7 +112,7 @@ func renderJobs(base string) string {
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "%sGenomeHub — MEM jobs%s   %d job(s): %d pending, %d running, %d done   verified %d/%d MEMs   %s%s%s\n\n",
+	fmt.Fprintf(&b, "%sGenomeHub - MEM jobs%s   %d job(s): %d pending, %d running, %d done   verified %d/%d MEMs   %s%s%s\n\n",
 		ansiBold, ansiReset, len(list), pending, claimed, done, totalValid, totalFound,
 		ansiDim, time.Now().Format("15:04:05"), ansiReset)
 	if len(list) == 0 {

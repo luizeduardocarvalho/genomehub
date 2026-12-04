@@ -58,8 +58,6 @@ func runDash(_ *cobra.Command, _ []string) error {
 	return err
 }
 
-// ── tabs ────────────────────────────────────────────────────────────────────
-
 type tab int
 
 const (
@@ -75,8 +73,6 @@ const (
 func (t tab) title() string {
 	return [...]string{"Overview", "Seeding", "Discover", "Serving", "Swarm", "Activity"}[t]
 }
-
-// ── styling (placeholder palette; the design pass refines these) ─────────────
 
 var (
 	colDim    = lipgloss.Color("240")
@@ -97,8 +93,6 @@ var (
 	stFooter    = lipgloss.NewStyle().Foreground(colDim)
 	stHeaderRow = lipgloss.NewStyle().Foreground(colDim).Bold(true)
 )
-
-// ── messages ─────────────────────────────────────────────────────────────────
 
 type tickMsg time.Time
 type statusMsg struct {
@@ -132,8 +126,6 @@ type vaultStatusMsg struct {
 	summary string
 }
 
-// ── model ────────────────────────────────────────────────────────────────────
-
 type dashModel struct {
 	base, tracker, id string
 	outDir            string
@@ -151,16 +143,15 @@ type dashModel struct {
 	ndErr    error
 	discover []httpapi.DiscoverEntry
 	dscErr   error
-	covCache map[string][2]int // assembly -> {have,total} fetched on demand for big genomes
+	covCache map[string][2]int
 	lastAt   time.Time
 
 	search    textinput.Model
 	searching bool
-	cursor    int    // selected row in the active tab's table
-	flash     string // transient action feedback shown in the footer
-	confirm   string // pending destructive action awaiting y/N, e.g. "delete:ATHENA2"
+	cursor    int
+	flash     string
+	confirm   string
 
-	// chromosome picker (opened with [c] on a Discover/Seeding genome)
 	picking      bool
 	pickAssembly string
 	pickChroms   []httpapi.ChromCoverage
@@ -284,8 +275,7 @@ func (m dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.flash = "✓ " + msg.text
-		m.covCache = nil // invalidate cached coverage after downloads/deletes/unseeds
-		// reflect the new manifest immediately
+		m.covCache = nil
 		return m, tea.Batch(m.fetchStatus(), m.fetchDiscover())
 
 	case chromsMsg:
@@ -298,7 +288,7 @@ func (m dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.pickChroms = msg.chroms
 		m.pickCursor = 0
 		m.pickSel = map[string]bool{}
-		for _, c := range msg.chroms { // default-select chromosomes you don't fully hold
+		for _, c := range msg.chroms {
 			if c.Have < c.Segments {
 				m.pickSel[c.Name] = true
 			}
@@ -309,7 +299,6 @@ func (m dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleKey(msg)
 	}
 
-	// forward to the search input while it has focus
 	if m.searching {
 		var cmd tea.Cmd
 		m.search, cmd = m.search.Update(msg)
@@ -319,7 +308,6 @@ func (m dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m dashModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	// A pending destructive action captures the next key (y confirms, else cancels).
 	if m.confirm != "" {
 		action, assembly, _ := strings.Cut(m.confirm, ":")
 		m.confirm = ""
@@ -337,11 +325,9 @@ func (m dashModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	// Chromosome picker captures keys until closed.
 	if m.picking {
 		return m.handlePickerKey(msg)
 	}
-	// Search mode swallows most keys until Esc/Enter.
 	if m.searching {
 		switch msg.String() {
 		case "esc":
@@ -356,7 +342,7 @@ func (m dashModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		default:
 			var cmd tea.Cmd
 			m.search, cmd = m.search.Update(msg)
-			m.cursor = 0 // filtering changes the list; restart selection at the top
+			m.cursor = 0
 			return m, cmd
 		}
 	}
@@ -400,25 +386,25 @@ func (m dashModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "G", "end":
 		m.cursor = max(0, m.activeRows()-1)
 		return m, m.maybeCoverageCmd()
-	case "t", "T": // track the selected genome's manifest (Discover)
+	case "t", "T":
 		if a := m.selectedAssembly(); a != "" {
 			m.flash = "tracking " + a + "…"
 			return m, m.manifestCmd(a, "tracked")
 		}
 		return m, nil
-	case "u", "U": // update (refresh) the selected genome's manifest
+	case "u", "U":
 		if a := m.selectedAssembly(); a != "" {
 			m.flash = "updating " + a + "…"
 			return m, m.manifestCmd(a, "updated")
 		}
 		return m, nil
-	case "d", "D": // download missing segments of the selected genome
+	case "d", "D":
 		if a := m.selectedAssembly(); a != "" {
 			m.flash = "downloading " + a + "…"
 			return m, m.downloadCmd(a, "", "download started for "+a)
 		}
 		return m, nil
-	case "p", "P": // pause / resume the selected genome's download
+	case "p", "P":
 		if a := m.selectedAssembly(); a != "" {
 			op, verb := "pause", "paused"
 			if d := m.dlFor(a); d != nil && d.State == "paused" {
@@ -427,12 +413,12 @@ func (m dashModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.downloadCmd(a, "/"+op, verb+" "+a)
 		}
 		return m, nil
-	case "x": // cancel the selected genome's download
+	case "x":
 		if a := m.selectedAssembly(); a != "" {
 			return m, m.downloadCmd(a, "/cancel", "cancelled "+a)
 		}
 		return m, nil
-	case "c", "C": // open the chromosome picker for the selected genome
+	case "c", "C":
 		if a := m.selectedAssembly(); a != "" {
 			if m.isDelta(a) {
 				m.flash = stDim.Render(a + ": chromosome picker not available for delta genomes")
@@ -442,28 +428,28 @@ func (m dashModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.fetchChromsCmd(a)
 		}
 		return m, nil
-	case "X": // delete the selected genome from cache (destructive → confirm)
+	case "X":
 		if a := m.selectedAssembly(); a != "" {
 			m.confirm = "delete:" + a
-			m.flash = stAmber.Render("delete " + a + " from cache? frees its unique segments — [y/N]")
+			m.flash = stAmber.Render("delete " + a + " from cache? frees its unique segments - [y/N]")
 		}
 		return m, nil
-	case "R": // reconstruct the selected genome to a FASTA on the node
+	case "R":
 		if a := m.selectedAssembly(); a != "" {
 			m.flash = "reconstructing " + a + "…"
 			return m, m.reconstructCmd(a)
 		}
 		return m, nil
-	case "L": // download and verify the selected genome to a local FASTA file
+	case "L":
 		if a := m.selectedAssembly(); a != "" {
 			m.flash = "saving " + a + " locally…"
 			return m, m.saveLocalCmd(a)
 		}
 		return m, nil
-	case "S": // stop seeding the selected genome (keep segments → confirm)
+	case "S":
 		if a := m.selectedAssembly(); a != "" {
 			m.confirm = "unseed:" + a
-			m.flash = stAmber.Render("stop seeding " + a + "? keeps segments — [y/N]")
+			m.flash = stAmber.Render("stop seeding " + a + "? keeps segments - [y/N]")
 		}
 		return m, nil
 	case "r":
@@ -471,8 +457,6 @@ func (m dashModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	return m, nil
 }
-
-// ── view ─────────────────────────────────────────────────────────────────────
 
 func (m dashModel) View() string {
 	if m.width == 0 {
@@ -513,7 +497,6 @@ func (m dashModel) tabBar() string {
 		}
 	}
 	left := strings.Join(parts, " ")
-	// Right-aligned at-a-glance counts: genomes seeded, swarm online/total.
 	counts := stDim.Render(fmt.Sprintf("seeding %d", len(m.st.Seeding)))
 	if m.tracker != "" {
 		online := 0
@@ -527,10 +510,9 @@ func (m dashModel) tabBar() string {
 	return padBetween(left, counts, m.width)
 }
 
-// orDash returns s, or an em dash when empty.
 func orDash(s string) string {
 	if strings.TrimSpace(s) == "" {
-		return "—"
+		return "-"
 	}
 	return s
 }
@@ -540,7 +522,7 @@ func (m dashModel) footer() string {
 	if m.picking {
 		keys = "[↑↓] move   [space] toggle   [a] all   [enter] download selected   [esc] cancel"
 	} else if m.searching {
-		keys = "[esc] cancel   [enter] apply   — typing filter"
+		keys = "[esc] cancel   [enter] apply   - typing filter"
 	} else if m.active == tabSeeding {
 		keys = "[/] search  [↑↓] sel  [D] dl  [L] save local  [c] chroms  [R] reconstruct  [U] update  [S] stop  [X] del  [q] quit"
 	} else if m.active == tabDiscover {
@@ -552,7 +534,6 @@ func (m dashModel) footer() string {
 	return stFooter.Render(keys)
 }
 
-// body dispatches to the active tab's renderer.
 func (m dashModel) body() string {
 	if m.picking {
 		return m.viewPicker()
@@ -577,7 +558,6 @@ func (m dashModel) body() string {
 	return ""
 }
 
-// seedStats summarises the seeding list for the Overview cards.
 type seedStats struct {
 	full, partial, delta, manifests int
 	sumHave, sumTotal               int
@@ -605,9 +585,6 @@ func (m dashModel) seedStats() seedStats {
 func (m dashModel) viewOverview() string {
 	s := m.seedStats()
 
-	// Library coverage = how much of the genomes you track you actually hold.
-	// Deliberately NOT shown as "held / cap": the store has no cap, and X/Y
-	// reads like a quota. Big count stands alone; coverage is a separate %.
 	covPct := 100.0
 	if s.sumTotal > 0 {
 		covPct = float64(s.sumHave) * 100 / float64(s.sumTotal)
@@ -647,7 +624,6 @@ func (m dashModel) viewOverview() string {
 	for _, r := range rows {
 		fmt.Fprintf(&b, "  %s %s\n", stDim.Render(fmt.Sprintf("%-18s", r[0])), r[1])
 	}
-	// The full assembly list lives in the Seeding tab — don't re-dump it here.
 	b.WriteString("\n" + stDim.Render("  → press 2 for the full genome list (searchable)"))
 	return b.String()
 }
@@ -659,7 +635,7 @@ func (m dashModel) viewSeeding() string {
 	}
 	filtered := m.filteredSeeding()
 	if len(filtered) == 0 {
-		return b.String() + stDim.Render("  (no matching genomes — you are not a seed for any)")
+		return b.String() + stDim.Render("  (no matching genomes - you are not a seed for any)")
 	}
 	fmt.Fprintf(&b, "%s\n", stHeaderRow.Render(fmt.Sprintf("  %-18s %-14s %5s   %-12s %-14s %s", "GENOME", "COVERAGE", "PCT", "SEGMENTS", "ROLE", "SPECIES")))
 	rows, more := m.window(len(filtered))
@@ -668,10 +644,8 @@ func (m dashModel) viewSeeding() string {
 		species := stDim.Render(orDash(s.Organism))
 		if s.Kind == "delta" {
 			if s.Total <= 0 {
-				// Raw blob delta: file-served directly from disk.
 				fmt.Fprintf(&b, "%s%-18s %-31s %-14s %s\n", m.caret(i), trunc(s.Assembly, 18), stDim.Render("delta (file-served)"), "", species)
 			} else {
-				// Recipe-backed delta: show real chunk coverage.
 				pct := 0
 				if s.Total > 0 {
 					pct = s.Have * 100 / s.Total
@@ -726,7 +700,7 @@ func (m dashModel) viewPicker() string {
 			sel++
 		}
 	}
-	fmt.Fprintf(&b, "  %s  %s\n\n", stTitle.Render("Chromosomes — "+m.pickAssembly),
+	fmt.Fprintf(&b, "  %s  %s\n\n", stTitle.Render("Chromosomes - "+m.pickAssembly),
 		stDim.Render(fmt.Sprintf("%d selected", sel)))
 	for i, c := range m.pickChroms {
 		box := "☐"
@@ -763,7 +737,7 @@ func (m dashModel) viewDiscover() string {
 	}
 	filtered := m.filteredDiscover()
 	if len(filtered) == 0 {
-		return b.String() + stDim.Render("  (no genomes in the registry — is the node's --registry set?)")
+		return b.String() + stDim.Render("  (no genomes in the registry - is the node's --registry set?)")
 	}
 	fmt.Fprintf(&b, "%s\n", stHeaderRow.Render(fmt.Sprintf("  %-16s %-14s %5s   %-12s %4s %4s %-13s %s",
 		"GENOME", "YOU HAVE", "PCT", "SEGMENTS", "VER", "SRC", "SPECIES", "STATE")))
@@ -801,9 +775,8 @@ func (m dashModel) viewDiscover() string {
 		}
 		src := stDim.Render(fmt.Sprintf("%4d", e.Sources))
 		if e.Sources == 0 {
-			src = stRed.Render("   0") // nobody holds it — unavailable
+			src = stRed.Render("   0")
 		}
-		// Coverage deferred for a big genome — show a placeholder until selected.
 		barCell := st.Render(bar(e.Have, e.Total, 12))
 		pctCell := st.Render(fmt.Sprintf("%4d%%", pct))
 		segCell := fmt.Sprintf("%d/%d", e.Have, e.Total)
@@ -821,7 +794,6 @@ func (m dashModel) viewDiscover() string {
 	if more != "" {
 		b.WriteString(stDim.Render("  " + more + "\n"))
 	}
-	// Detail line for the selected genome — the target of [T]/[U]/[D].
 	if m.cursor < len(filtered) {
 		e := filtered[m.cursor]
 		if d := m.dlFor(e.Assembly); d != nil && (d.State == "running" || d.State == "paused") {
@@ -840,7 +812,7 @@ func (m dashModel) viewDiscover() string {
 			} else if missing == 0 {
 				hint = "[U] update manifest"
 			}
-			b.WriteString("\n" + stDim.Render(fmt.Sprintf("  selected: %s — hold %d/%d segments, %d missing   ", e.Assembly, e.Have, e.Total, missing)) + hint)
+			b.WriteString("\n" + stDim.Render(fmt.Sprintf("  selected: %s - hold %d/%d segments, %d missing   ", e.Assembly, e.Have, e.Total, missing)) + hint)
 		}
 	}
 	return b.String()
@@ -850,7 +822,7 @@ func (m dashModel) viewServing() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "  %s\n\n", stDim.Render(fmt.Sprintf("%.1f req/s · %s/s (last 10s)", m.st.ReqPerSec, fmtBytesInt(int64(m.st.BytesPerSec)))))
 	if len(m.st.Served) == 0 {
-		return b.String() + stDim.Render("  (idle — no recent requests)")
+		return b.String() + stDim.Render("  (idle - no recent requests)")
 	}
 	fmt.Fprintf(&b, "%s\n", stHeaderRow.Render(fmt.Sprintf("  %-26s %-12s %9s %7s %s", "PATH", "GENOME", "BYTES", "AGE", "CODE")))
 	rows, more := m.window(len(m.st.Served))
@@ -858,7 +830,7 @@ func (m dashModel) viewServing() string {
 		h := m.st.Served[i]
 		asm := h.Assembly
 		if asm == "" {
-			asm = "—"
+			asm = "-"
 		}
 		st := stGreen
 		if h.Status >= 400 {
@@ -875,7 +847,7 @@ func (m dashModel) viewServing() string {
 
 func (m dashModel) viewSwarm() string {
 	if m.tracker == "" {
-		return stDim.Render("  (no --tracker set — swarm view unavailable)")
+		return stDim.Render("  (no --tracker set - swarm view unavailable)")
 	}
 	if m.ndErr != nil {
 		return stRed.Render(fmt.Sprintf("  tracker unreachable: %v", m.ndErr))
@@ -939,14 +911,9 @@ func (m dashModel) viewActivity() string {
 	return b.String()
 }
 
-// ── table windowing (scroll) ─────────────────────────────────────────────────
-
 type rowRange struct{ lo, hi int }
 
-// window computes the visible row slice so the cursor stays in view, plus a
-// "… N more" hint when the table overflows.
 func (m dashModel) window(total int) (rowRange, string) {
-	// Reserve lines for header bar, tab bar, blank, table header, footer.
 	avail := m.height - 9
 	if avail < 3 {
 		avail = 3
@@ -954,7 +921,6 @@ func (m dashModel) window(total int) (rowRange, string) {
 	if total <= avail {
 		return rowRange{0, total}, ""
 	}
-	// Center the cursor in the viewport, clamped to the ends.
 	lo := m.cursor - avail/2
 	if lo > total-avail {
 		lo = total - avail
@@ -970,8 +936,6 @@ func (m dashModel) window(total int) (rowRange, string) {
 	return rowRange{lo, hi}, hint
 }
 
-// activeRows is the number of selectable rows in the current tab — bounds the
-// cursor.
 func (m dashModel) activeRows() int {
 	switch m.active {
 	case tabSeeding:
@@ -986,7 +950,6 @@ func (m dashModel) activeRows() int {
 	return 0
 }
 
-// upstreamVersion returns the registry's version for assembly if discovered, or 0.
 func (m dashModel) upstreamVersion(assembly string) int {
 	for _, e := range m.discover {
 		if e.Assembly == assembly {
@@ -996,8 +959,6 @@ func (m dashModel) upstreamVersion(assembly string) int {
 	return 0
 }
 
-// filteredSeeding / filteredDiscover apply the search filter; shared by the
-// views and the cursor bound so selection and display stay in sync.
 func (m dashModel) filteredSeeding() []httpapi.Seeding {
 	q := strings.ToLower(strings.TrimSpace(m.search.Value()))
 	out := make([]httpapi.Seeding, 0, len(m.st.Seeding))
@@ -1020,7 +981,6 @@ func (m dashModel) filteredDiscover() []httpapi.DiscoverEntry {
 	return out
 }
 
-// clampCursor keeps the selection in range after the underlying data changes.
 func (m *dashModel) clampCursor() {
 	if r := m.activeRows(); m.cursor > r-1 {
 		if r > 0 {
@@ -1031,8 +991,6 @@ func (m *dashModel) clampCursor() {
 	}
 }
 
-// selectedAssembly returns the genome under the cursor on the Discover/Seeding
-// tabs (the target of track/update actions), or "" if none.
 func (m dashModel) selectedAssembly() string {
 	switch m.active {
 	case tabDiscover:
@@ -1047,8 +1005,6 @@ func (m dashModel) selectedAssembly() string {
 	return ""
 }
 
-// manifestCmd posts a track/update of a genome's manifest to the node and reports
-// the outcome as an actionMsg.
 func (m dashModel) manifestCmd(assembly, verb string) tea.Cmd {
 	base := m.base
 	return func() tea.Msg {
@@ -1063,7 +1019,6 @@ func (m dashModel) manifestCmd(assembly, verb string) tea.Cmd {
 	}
 }
 
-// handlePickerKey drives the chromosome picker overlay.
 func (m dashModel) handlePickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "q":
@@ -1082,7 +1037,7 @@ func (m dashModel) handlePickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			name := m.pickChroms[m.pickCursor].Name
 			m.pickSel[name] = !m.pickSel[name]
 		}
-	case "a": // toggle all
+	case "a":
 		all := true
 		for _, c := range m.pickChroms {
 			if !m.pickSel[c.Name] {
@@ -1112,7 +1067,6 @@ func (m dashModel) handlePickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// fetchChromsCmd loads per-chromosome coverage for a genome (opens the picker).
 func (m dashModel) fetchChromsCmd(assembly string) tea.Cmd {
 	base := m.base
 	return func() tea.Msg {
@@ -1122,7 +1076,6 @@ func (m dashModel) fetchChromsCmd(assembly string) tea.Cmd {
 	}
 }
 
-// downloadChromsCmd starts a download restricted to the named chromosomes.
 func (m dashModel) downloadChromsCmd(assembly string, chroms []string) tea.Cmd {
 	base := m.base
 	return func() tea.Msg {
@@ -1137,8 +1090,6 @@ func (m dashModel) downloadChromsCmd(assembly string, chroms []string) tea.Cmd {
 	}
 }
 
-// reconstructCmd asks the node to rebuild a genome's FASTA on its filesystem and
-// reports the written path (or the verification/missing-segment error).
 func (m dashModel) reconstructCmd(assembly string) tea.Cmd {
 	base := m.base
 	return func() tea.Msg {
@@ -1157,7 +1108,6 @@ func (m dashModel) reconstructCmd(assembly string) tea.Cmd {
 	}
 }
 
-// simpleActionCmd POSTs {assembly} to a node action path and reports the result.
 func (m dashModel) simpleActionCmd(path, assembly, okText string) tea.Cmd {
 	base := m.base
 	return func() tea.Msg {
@@ -1172,8 +1122,6 @@ func (m dashModel) simpleActionCmd(path, assembly, okText string) tea.Cmd {
 	}
 }
 
-// applyCovCache overlays on-demand-fetched coverage onto discover entries whose
-// coverage was deferred (big manifests), so it survives the 2s discover refresh.
 func (m *dashModel) applyCovCache() {
 	for i := range m.discover {
 		if m.discover[i].CoverageKnown {
@@ -1185,8 +1133,6 @@ func (m *dashModel) applyCovCache() {
 	}
 }
 
-// maybeCoverageCmd fetches exact coverage for the selected Discover genome when
-// it was deferred (big manifest) and not yet cached.
 func (m dashModel) maybeCoverageCmd() tea.Cmd {
 	if m.active != tabDiscover {
 		return nil
@@ -1205,7 +1151,6 @@ func (m dashModel) maybeCoverageCmd() tea.Cmd {
 	return m.coverageCmd(e.Assembly)
 }
 
-// coverageCmd asks the node to compute exact coverage of one genome on demand.
 func (m dashModel) coverageCmd(assembly string) tea.Cmd {
 	base := m.base
 	return func() tea.Msg {
@@ -1217,7 +1162,6 @@ func (m dashModel) coverageCmd(assembly string) tea.Cmd {
 	}
 }
 
-// dlFor returns the live download status for an assembly, or nil.
 func (m dashModel) dlFor(assembly string) *httpapi.DownloadStatus {
 	for i := range m.st.Downloads {
 		if m.st.Downloads[i].Assembly == assembly {
@@ -1227,8 +1171,6 @@ func (m dashModel) dlFor(assembly string) *httpapi.DownloadStatus {
 	return nil
 }
 
-// downloadCmd posts a download control (start/pause/resume/cancel) to the node.
-// sub is "" for start, or "/pause"|"/resume"|"/cancel".
 func (m dashModel) downloadCmd(assembly, sub, okText string) tea.Cmd {
 	base := m.base
 	return func() tea.Msg {
@@ -1243,7 +1185,6 @@ func (m dashModel) downloadCmd(assembly, sub, okText string) tea.Cmd {
 	}
 }
 
-// caret renders the selection marker for row i on the active tab.
 func (m dashModel) caret(i int) string {
 	if i == m.cursor && m.activeRows() > 0 {
 		return lipgloss.NewStyle().Foreground(colAccent).Bold(true).Render("▸ ")
@@ -1251,8 +1192,6 @@ func (m dashModel) caret(i int) string {
 	return "  "
 }
 
-// isDelta returns true if the selected assembly is a delta genome (recipe or
-// raw blob), consulting both the seeding and discover lists.
 func (m dashModel) isDelta(assembly string) bool {
 	for _, s := range m.st.Seeding {
 		if s.Assembly == assembly {
@@ -1267,7 +1206,6 @@ func (m dashModel) isDelta(assembly string) bool {
 	return false
 }
 
-// padBetween left-justifies left and right-justifies right across width.
 func padBetween(left, right string, width int) string {
 	lw := lipgloss.Width(left)
 	rw := lipgloss.Width(right)

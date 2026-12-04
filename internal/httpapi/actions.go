@@ -7,19 +7,15 @@ import (
 	"strings"
 )
 
-// DeleteResult reports what a cache delete removed vs kept.
 type DeleteResult struct {
 	Assembly string `json:"assembly"`
-	Deleted  int    `json:"deleted"` // segments removed (unique to this genome)
-	Kept     int    `json:"kept"`    // segments retained (shared with other held genomes)
+	Deleted  int    `json:"deleted"`
+	Kept     int    `json:"kept"`
 }
 
-// keptHashesExcluding returns the union of segment/chunk hashes referenced by
-// every OTHER manifest and delta recipe in cur so deleting assembly never drops
-// content shared across genomes (even across manifest and delta kinds).
 func (srv *server) keptHashesExcluding(cur *Catalog, assembly string) map[string]struct{} {
 	keep := map[string]struct{}{}
-	for a := range cur.Manifests {
+	for a := range cur.ManifestPaths {
 		if a == assembly {
 			continue
 		}
@@ -27,7 +23,7 @@ func (srv *server) keptHashesExcluding(cur *Catalog, assembly string) map[string
 			keep[h] = struct{}{}
 		}
 	}
-	for a := range cur.Recipes {
+	for a := range cur.RecipePaths {
 		if a == assembly {
 			continue
 		}
@@ -38,26 +34,20 @@ func (srv *server) keptHashesExcluding(cur *Catalog, assembly string) map[string
 	return keep
 }
 
-// deleteGenome drops a genome from the local cache: it removes only the segments
-// no other held genome needs (segments are shared, so blind deletion would
-// corrupt others), then stops seeding it. Returns how many were freed vs kept.
 func (srv *server) deleteGenome(assembly string) (DeleteResult, error) {
-	// Stop any in-flight download for this assembly before inspecting or deleting
-	// segments so workers cannot put segments back after deletion.
 	srv.cancelAndWaitDownload(assembly)
 	cur := srv.cur()
 
 	var mine map[string]struct{}
 	switch {
-	case cur.Recipes[assembly] != "":
+	case cur.RecipePaths[assembly] != "":
 		mine = srv.recipeSegsFor(assembly).hashes
-	case cur.Deltas[assembly] != "":
-		// Raw-blob delta: file-served, no store entries — just unseed.
+	case cur.DeltaPaths[assembly] != "":
 		if !srv.unseed(assembly) {
 			return DeleteResult{}, fmt.Errorf("%s is not in this node's catalog", assembly)
 		}
 		return DeleteResult{Assembly: assembly}, nil
-	case cur.Manifests[assembly] != "":
+	case cur.ManifestPaths[assembly] != "":
 		mine = srv.segsFor(assembly).hashes
 	default:
 		return DeleteResult{}, fmt.Errorf("%s is not in this node's catalog", assembly)
@@ -82,31 +72,27 @@ func (srv *server) deleteGenome(assembly string) (DeleteResult, error) {
 	return res, nil
 }
 
-// unseed removes a genome from the catalog so the node stops advertising/serving
-// it — without touching store segments. Persisted files owned under manifestDir
-// (along with detached .sig files) are deleted so they do not reappear on
-// restart. Handles manifests, recipe-backed deltas, and raw-blob deltas.
 func (srv *server) unseed(assembly string) bool {
 	srv.catalogMu.Lock()
 	old := srv.cur()
 	next := &Catalog{
-		Manifests: cloneMap(old.Manifests),
-		Deltas:    cloneMap(old.Deltas),
-		Recipes:   cloneMap(old.Recipes),
+		ManifestPaths: cloneMap(old.ManifestPaths),
+		DeltaPaths:    cloneMap(old.DeltaPaths),
+		RecipePaths:   cloneMap(old.RecipePaths),
 	}
 
 	var paths []string
-	if p, ok := old.Manifests[assembly]; ok {
+	if p, ok := old.ManifestPaths[assembly]; ok {
 		paths = append(paths, p)
-		delete(next.Manifests, assembly)
+		delete(next.ManifestPaths, assembly)
 	}
-	if p, ok := old.Recipes[assembly]; ok {
+	if p, ok := old.RecipePaths[assembly]; ok {
 		paths = append(paths, p)
-		delete(next.Recipes, assembly)
+		delete(next.RecipePaths, assembly)
 	}
-	if p, ok := old.Deltas[assembly]; ok {
+	if p, ok := old.DeltaPaths[assembly]; ok {
 		paths = append(paths, p)
-		delete(next.Deltas, assembly)
+		delete(next.DeltaPaths, assembly)
 	}
 	if len(paths) == 0 {
 		srv.catalogMu.Unlock()
@@ -116,7 +102,6 @@ func (srv *server) unseed(assembly string) bool {
 	srv.catalog.Store(next)
 	srv.catalogMu.Unlock()
 
-	// Only remove files we own (tracked under manifestDir); never delete origin files.
 	if srv.manifestDir != "" {
 		cleanDir := filepath.Clean(srv.manifestDir)
 		for _, p := range paths {

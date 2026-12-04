@@ -107,7 +107,7 @@ var similarCmd = &cobra.Command{
 	Use:   "similar",
 	Short: "Rank stored genomes by similarity to an assembly (uses persisted sketches)",
 	Long: `Compares one assembly's sketch against every sketch persisted on import
-(under <store>/../sketches) and lists the most similar genomes — a computational
+(under <store>/../sketches) and lists the most similar genomes - a computational
 nearest-neighbour query, no alignment. Answers "what are the N most similar
 genomes to mine?".`,
 	RunE: runSimilar,
@@ -154,7 +154,6 @@ func runSimilar(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-// sketchFASTA reads a FASTA and computes its sketch.
 func sketchFASTA(assembly, path string, kmer, size int) (sketch.Sketch, error) {
 	chroms, err := fasta.Read(path)
 	if err != nil {
@@ -167,9 +166,6 @@ func sketchFASTA(assembly, path string, kmer, size int) (sketch.Sketch, error) {
 	return sketch.Compute(assembly, seqs, kmer, size), nil
 }
 
-// loadOrComputeSketch returns a persisted sketch for assembly if one exists under
-// sketchDir() (the fast path — routing becomes a lookup), otherwise computes it
-// from the FASTA at path.
 func loadOrComputeSketch(assembly, path string, kmer, size int) (sketch.Sketch, error) {
 	if s, err := sketch.Read(filepath.Join(sketchDir(), assembly+".sketch.json")); err == nil && s.Kmer == kmer && s.Size == size {
 		fmt.Fprintf(os.Stderr, "  using stored sketch for %s\n", assembly)
@@ -266,7 +262,7 @@ func runRoute(_ *cobra.Command, _ []string) error {
 			"--genome", best.name + ":" + best.path,
 			"--genome", qName + ":" + qPath}
 	default:
-		decision = fmt.Sprintf("SKIP (best similarity %.4f < %.2f — too diverged to share)", best.sim, routeSkipThr)
+		decision = fmt.Sprintf("SKIP (best similarity %.4f < %.2f - too diverged to share)", best.sim, routeSkipThr)
 	}
 
 	fmt.Printf("\ndecision: %s\n", decision)

@@ -13,8 +13,6 @@ var (
 	reconstructFAI bool
 	rdFAI          bool
 
-	// fastaStdout is the destination used when --output - is passed.
-	// Swappable in tests without mutating os.Stdout.
 	fastaStdout io.Writer = os.Stdout
 )
 
@@ -28,9 +26,6 @@ func isStdoutPath(path string) bool {
 	return path == "-"
 }
 
-// statusOut returns os.Stderr when FASTA output is streamed to stdout ('-') so
-// piped consumers (e.g. `genomehub download TAIR10 -o - | minimap2 ...`) receive
-// pure FASTA on stdout.
 func statusOut(outPath string) io.Writer {
 	if isStdoutPath(outPath) {
 		return os.Stderr

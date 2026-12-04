@@ -7,7 +7,7 @@
 
 GenomeHub distributes genomes as content-addressed segments: you download only
 what you don't already have, and every segment is re-hashed + the manifest
-signature verified on arrival. No account, no token — reads are open.
+signature verified on arrival. No account, no token - reads are open.
 
 The reference deployment serves content from a static R2 mirror (always-up,
 no origin process); the tracker coordinates the optional peer swarm:
@@ -113,7 +113,7 @@ don't already hold are fetched, each is re-hashed (BLAKE3), and the origin's
 ed25519 signature on the manifest/delta is verified. Both uncompressed `.fa` and
 gzipped `.fa.gz` / `.fna.gz` / `.bgz` files are supported transparently.
 
-If a download is interrupted, just run it again — it resumes (already-fetched
+If a download is interrupted, just run it again - it resumes (already-fetched
 segments are skipped). Inspect local disk usage and cached genomes anytime with
 `genomehub info`, or reclaim space from unreferenced segments with
 `genomehub gc --dry-run` / `genomehub gc`.
@@ -122,19 +122,19 @@ Windows is identical with `.\genomehub.exe` and backtick line-continuations.
 
 ---
 
-## 4. (Optional) Become a seeder — one command
+## 4. (Optional) Become a seeder - one command
 
 `genomehub seed` sets everything up (data dir, identity key, sane defaults) and
 runs a node that serves what you hold.
 
-**Laptop / behind NAT** — auto-create a public tunnel (needs
+**Laptop / behind NAT** - auto-create a public tunnel (needs
 [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
 on PATH):
 ```bash
 genomehub seed --tunnel
 ```
 
-**Public host (lab server / VPS)** — advertise your reachable URL:
+**Public host (lab server / VPS)** - advertise your reachable URL:
 ```bash
 genomehub seed --advertise https://your-host:8080
 ```
@@ -144,11 +144,11 @@ genome (section 3) and you're seeding it. (Without `--tunnel`/`--advertise` you
 still cache genomes locally but won't serve others. The control plane is
 auto-locked with a random token so a tunneled node isn't exposed.)
 
-Why a tunnel is needed: peers fetch over HTTP, so a seeder must be reachable —
+Why a tunnel is needed: peers fetch over HTTP, so a seeder must be reachable -
 a NAT'd laptop can't accept inbound. In practice the swarm leans on a few
 **public institutional seeders** (origin + partner labs); laptops seed via tunnel
 while online. Frictionless "download = seed from anywhere" needs a true P2P
-transport (see [ADR 0004](adr/0004-p2p-transport-libp2p.md)) — future work.
+transport (see [ADR 0004](adr/0004-p2p-transport-libp2p.md)) - future work.
 
 ---
 
@@ -182,10 +182,10 @@ would leave the package manager out of sync.
 
 ## Troubleshooting
 
-- **`tls: ... timeout` / connection hangs** — the tracker runs on a small VM that
+- **`tls: ... timeout` / connection hangs** - the tracker runs on a small VM that
   can stall under load; downloads still work from the mirror (`--server`), so
   retry, or drop `--tracker` to read straight from the mirror.
-- **`signature does not match`** or **`is not signed`** — usually an outdated
+- **`signature does not match`** or **`is not signed`** - usually an outdated
   genomehub after the origin rotated its signing key: run `genomehub version`
   and update (see above). Otherwise you passed the wrong `--verify-key` or are
   pointed at the wrong mirror; use the origin's published public key (above).
@@ -193,5 +193,5 @@ would leave the package manager out of sync.
   mirror advertises. Releases before v0.6.1 do not know the current key; if you
   cannot update yet, pass
   `--verify-key 96ce13dea10cac4446b5ce45222186f76cda7254b45f0f400cf2eb233728764a,65e6372c3568e6202a4b8e55a93ab46be3efbe97482a91276d2b442bb57bab70`.
-- **Windows TUI looks garbled** — use Windows Terminal / PowerShell 7, not legacy
+- **Windows TUI looks garbled** - use Windows Terminal / PowerShell 7, not legacy
   `cmd.exe`.

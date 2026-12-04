@@ -32,7 +32,7 @@ segment and chromosome hash, and streams pure 60-column FASTA to stdout without
 writing full FASTA files to disk.
 
 Pair with --cache-max (e.g. 10GB) to stream through 250+ GB of genomes on a
-laptop with limited free disk — old cached segments are automatically evicted
+laptop with limited free disk - old cached segments are automatically evicted
 as you move from one genome to the next.
 
 Examples:

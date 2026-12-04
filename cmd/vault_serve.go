@@ -138,7 +138,7 @@ func runVaultServe(_ *cobra.Command, _ []string) error {
 	fmt.Fprintf(os.Stderr, "  mode:  %s (%s)\n", r.Mode, authDesc)
 	fmt.Fprintf(os.Stderr, "  store: %s (isolated 0700; never announced to public tracker)\n", vDir)
 	if vaultServeTLSCert == "" && !isLoopbackHost(listenAddrHost(vaultServeAddr)) {
-		fmt.Fprintf(os.Stderr, "  warning: serving vault over plain HTTP on non-loopback address %q — use --tls-cert/--tls-key or restrict to a WireGuard/Tailscale VPN\n", vaultServeAddr)
+		fmt.Fprintf(os.Stderr, "  warning: serving vault over plain HTTP on non-loopback address %q - use --tls-cert/--tls-key or restrict to a WireGuard/Tailscale VPN\n", vaultServeAddr)
 	}
 
 	if err := listenAndServe(httpSrv, vaultServeTLSCert, vaultServeTLSKey); err != nil && err != http.ErrServerClosed {
@@ -202,7 +202,7 @@ func warnIfPlainHTTPVault(w io.Writer, serverURL string) bool {
 		return false
 	}
 	if strings.EqualFold(u.Scheme, "http") && !isLoopbackHost(u.Hostname()) {
-		fmt.Fprintf(w, "warning: connecting to vault %s over plain HTTP (non-loopback) — payloads remain E2E encrypted, but use https:// or a Tailscale/WireGuard VPN to protect auth headers and traffic metadata\n", serverURL)
+		fmt.Fprintf(w, "warning: connecting to vault %s over plain HTTP (non-loopback) - payloads remain E2E encrypted, but use https:// or a Tailscale/WireGuard VPN to protect auth headers and traffic metadata\n", serverURL)
 		return true
 	}
 	return false
@@ -235,7 +235,7 @@ func openRemoteVaultSessionWithAdmin(serverURL string, id *vault.Identity, cache
 		return nil, err
 	}
 	if firstPin && strings.TrimSpace(adminKey) == "" {
-		fmt.Fprintf(os.Stderr, "pinned vault %s admin key %s (epoch %d) — pass --admin-key to verify out-of-band\n",
+		fmt.Fprintf(os.Stderr, "pinned vault %s admin key %s (epoch %d) - pass --admin-key to verify out-of-band\n",
 			r.VaultID, r.SignedBy[:min(12, len(r.SignedBy))], r.KeyEpoch)
 	}
 	keys, err := r.UnwrapVaultKeysOrdered(id)
@@ -320,10 +320,6 @@ func (vs *remoteVaultSession) fetchSegment(seg vault.VaultSegment) ([]byte, erro
 	return vault.OpenSegment(blob, segKey)
 }
 
-// streamDatasetToWriter decrypts and verifies vm into dst. When stripQual is
-// true and vm is a FASTQ dataset, quality scores are stripped on-the-fly so dst
-// receives clean BLAST-ready FASTA. When vm is FormatFASTA, chroms are formatted
-// as standard 60-col FASTA.
 func (vs *remoteVaultSession) streamDatasetToWriter(vm *vault.VaultManifest, dst io.Writer, stripQual bool) error {
 	if vm.Format == vault.FormatFASTA {
 		for _, st := range vm.Streams {
@@ -454,9 +450,6 @@ func runVaultPull(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-// formatVaultDashSummary formats a single-line status summary for `dash`:
-// shows "🔒 opaque (...)" when id is nil or cannot unlock the vault, or
-// "🔒 <vault_id> (unlocked: ...)" when id holds valid member access.
 func formatVaultDashSummary(serverURL string, id *vault.Identity) string {
 	base := strings.TrimRight(strings.TrimSpace(serverURL), "/")
 	if base == "" {

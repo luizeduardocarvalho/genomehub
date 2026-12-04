@@ -12,8 +12,6 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/fasta"
 )
 
-// roundTrip builds a delta from blocks then applies it, asserting the
-// reconstructed query equals the original.
 func roundTrip(t *testing.T, ref, query []fasta.Chromosome, blocks []aligner.Block) *Delta {
 	t.Helper()
 	d := Build("Q", "R", ref, query, blocks)
@@ -36,7 +34,6 @@ func roundTrip(t *testing.T, ref, query []fasta.Chromosome, blocks []aligner.Blo
 }
 
 func TestRoundTrip_SNP(t *testing.T) {
-	// query differs from ref by a single SNP at position 5 (X op).
 	ref := []fasta.Chromosome{{Name: "chr1", Sequence: []byte("AAAAACCCCCGGGGG")}}
 	query := []fasta.Chromosome{{Name: "chr1", Sequence: []byte("AAAAATCCCCGGGGG")}}
 	blocks := []aligner.Block{{
@@ -51,9 +48,7 @@ func TestRoundTrip_SNP(t *testing.T) {
 }
 
 func TestRoundTrip_InsertionAndDeletion(t *testing.T) {
-	// query = ref with 2bp insertion after pos 5 and a 3bp deletion later.
 	ref := []fasta.Chromosome{{Name: "chr1", Sequence: []byte("AAAAACCCCCGGGGGTTTTT")}}
-	// after 5=, insert "NN" (I2), 5= (CCCCC), delete GGG (D3), 7= (GGTTTTT)
 	query := []fasta.Chromosome{{Name: "chr1", Sequence: []byte("AAAAANNCCCCCGGTTTTT")}}
 	blocks := []aligner.Block{{
 		QueryName: "chr1", QueryStart: 0, QueryEnd: 19,
@@ -67,7 +62,6 @@ func TestRoundTrip_InsertionAndDeletion(t *testing.T) {
 }
 
 func TestRoundTrip_NovelHeadAndTail(t *testing.T) {
-	// query has unaligned novel sequence before and after the aligned block.
 	ref := []fasta.Chromosome{{Name: "chr1", Sequence: []byte("CCCCCGGGGG")}}
 	query := []fasta.Chromosome{{Name: "chr1", Sequence: []byte("TTCCCCCGGGGGAA")}}
 	blocks := []aligner.Block{{
@@ -76,13 +70,12 @@ func TestRoundTrip_NovelHeadAndTail(t *testing.T) {
 		Strand: "+", CIGAR: "10=",
 	}}
 	d := roundTrip(t, ref, query, blocks)
-	if d.LiteralBases != 4 { // "TT" + "AA"
+	if d.LiteralBases != 4 {
 		t.Errorf("LiteralBases: got %d want 4", d.LiteralBases)
 	}
 }
 
 func TestRoundTrip_Unaligned(t *testing.T) {
-	// no blocks at all → whole query is literal, still round-trips.
 	ref := []fasta.Chromosome{{Name: "chr1", Sequence: []byte("CCCCCGGGGG")}}
 	query := []fasta.Chromosome{{Name: "chr2", Sequence: []byte("ACGTACGTAC")}}
 	d := roundTrip(t, ref, query, nil)
@@ -111,7 +104,6 @@ func TestBinaryCodecRoundTrip(t *testing.T) {
 		{Name: "chr2", Sequence: []byte("GGGGGCCCCCAAAAA")},
 	}
 	query := []fasta.Chromosome{
-		// ref with a SNP at pos5 (C→T) and an "NNN" insertion after the first 15 ref bases.
 		{Name: "chr1", Sequence: []byte("AAAAATCCCCGGGGGNNNTTTTTACGTACGTAC")},
 		{Name: "chr2", Sequence: []byte("GGGGGCCCCCAAAAA")},
 	}
@@ -131,7 +123,6 @@ func TestBinaryCodecRoundTrip(t *testing.T) {
 		t.Fatalf("ReadBinary: %v", err)
 	}
 
-	// The decoded delta must reconstruct the original query.
 	chroms, err := Apply(got, ref)
 	if err != nil {
 		t.Fatalf("Apply after binary round-trip: %v", err)
@@ -161,8 +152,6 @@ func TestPack2bit(t *testing.T) {
 }
 
 func TestCopyMerge(t *testing.T) {
-	// adjacent = ops broken by the CIGAR but contiguous in ref should merge to
-	// a single copy op.
 	ref := []fasta.Chromosome{{Name: "chr1", Sequence: []byte("AAAAACCCCC")}}
 	query := []fasta.Chromosome{{Name: "chr1", Sequence: []byte("AAAAACCCCC")}}
 	d := Build("Q", "R", ref, query, []aligner.Block{{
@@ -215,8 +204,8 @@ func TestReadBinary_RejectsUntrustedAllocationsAndOverflows(t *testing.T) {
 			name: "huge_nChrom",
 			data: func() []byte {
 				var body []byte
-				body = appendUvarint(body, 0)     // nRef = 0
-				body = appendUvarint(body, 1<<50) // nChrom
+				body = appendUvarint(body, 0)
+				body = appendUvarint(body, 1<<50)
 				return buildCraftedGHD1(meta, body)
 			}(),
 		},
@@ -224,12 +213,12 @@ func TestReadBinary_RejectsUntrustedAllocationsAndOverflows(t *testing.T) {
 			name: "huge_nOps",
 			data: func() []byte {
 				var body []byte
-				body = appendUvarint(body, 0) // nRef
-				body = appendUvarint(body, 1) // nChrom
+				body = appendUvarint(body, 0)
+				body = appendUvarint(body, 1)
 				body = appendUvarint(body, 4)
 				body = append(body, "chr1"...)
-				body = appendUvarint(body, 10) // length
-				body = appendUvarint(body, 0)  // hash
+				body = appendUvarint(body, 10)
+				body = appendUvarint(body, 0)
 				body = appendUvarint(body, 1<<50)
 				return buildCraftedGHD1(meta, body)
 			}(),
@@ -238,16 +227,16 @@ func TestReadBinary_RejectsUntrustedAllocationsAndOverflows(t *testing.T) {
 			name: "2bit_uint64_overflow",
 			data: func() []byte {
 				var body []byte
-				body = appendUvarint(body, 0) // nRef
-				body = appendUvarint(body, 1) // nChrom
+				body = appendUvarint(body, 0)
+				body = appendUvarint(body, 1)
 				body = appendUvarint(body, 4)
 				body = append(body, "chr1"...)
-				body = appendUvarint(body, 10) // length
-				body = appendUvarint(body, 0)  // hash
-				body = appendUvarint(body, 1)  // nOps = 1
-				body = append(body, 1)         // tag = literal
+				body = appendUvarint(body, 10)
+				body = appendUvarint(body, 0)
+				body = appendUvarint(body, 1)
+				body = append(body, opTagLiteral)
 				body = appendUvarint(body, math.MaxUint64)
-				body = append(body, 1) // enc = 2-bit packed
+				body = append(body, literal2BitPacked)
 				return buildCraftedGHD1(meta, body)
 			}(),
 		},
@@ -255,16 +244,16 @@ func TestReadBinary_RejectsUntrustedAllocationsAndOverflows(t *testing.T) {
 			name: "truncated_raw_literal",
 			data: func() []byte {
 				var body []byte
-				body = appendUvarint(body, 0) // nRef
-				body = appendUvarint(body, 1) // nChrom
+				body = appendUvarint(body, 0)
+				body = appendUvarint(body, 1)
 				body = appendUvarint(body, 4)
 				body = append(body, "chr1"...)
 				body = appendUvarint(body, 10)
 				body = appendUvarint(body, 0)
-				body = appendUvarint(body, 1) // nOps = 1
-				body = append(body, 1)        // tag = literal
+				body = appendUvarint(body, 1)
+				body = append(body, opTagLiteral)
 				body = appendUvarint(body, 100<<20)
-				body = append(body, 0) // enc = raw (truncated at EOF)
+				body = append(body, literalRaw)
 				return buildCraftedGHD1(meta, body)
 			}(),
 		},
@@ -310,15 +299,13 @@ func TestApply_RejectsInvalidChromLength(t *testing.T) {
 
 func TestRoundTrip_CigarMWithSNPsAndLongestOverlapSelection(t *testing.T) {
 	ref := []fasta.Chromosome{{Name: "chr1", Sequence: []byte("AAAAACCCCCGGGGGTTTTT")}}
-	// Two SNPs inside a '20M' alignment op (pos 5 C->T, pos 15 T->A).
 	query := []fasta.Chromosome{{Name: "chr1", Sequence: []byte("AAAAATCCCCGGGGGAATTT")}}
 	blocks := []aligner.Block{
-		// Short earlier block overlapping a much longer block; longest must win.
 		{QueryName: "chr1", QueryStart: 0, QueryEnd: 4, TargetName: "chr1", TargetStart: 0, TargetEnd: 4, Strand: "+", CIGAR: "4M"},
 		{QueryName: "chr1", QueryStart: 0, QueryEnd: 20, TargetName: "chr1", TargetStart: 0, TargetEnd: 20, Strand: "+", CIGAR: "20M"},
 	}
 	d := roundTrip(t, ref, query, blocks)
-	if d.LiteralBases != 3 { // positions 5 ('T'), 15 ('A'), 16 ('A')
+	if d.LiteralBases != 3 {
 		t.Fatalf("LiteralBases = %d, want 3 (only SNP mismatches should be literal)", d.LiteralBases)
 	}
 }

@@ -11,8 +11,6 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/sign"
 )
 
-// runMetaMirror mirrors catalog (metadata only, no --sign-key) with verifyKey
-// and returns the output directory and the run's error.
 func runMetaMirror(t *testing.T, catalog, verifyKey string) (string, error) {
 	t.Helper()
 	prevStore, prevCat, prevOut, prevKey, prevMeta, prevVerify := storeDir, mirrorCatalog, mirrorOut, mirrorSignKey, mirrorMetaOnly, mirrorVerify
@@ -80,7 +78,7 @@ func TestMirrorRefusesStaleOrForeignSignatures(t *testing.T) {
 		"stale after an edit": func(t *testing.T, cat string) string {
 			p := writeEnrichManifest(t, cat, "G1", "Testus", 1000)
 			signFile(t, signer, p)
-			writeEnrichManifest(t, cat, "G1", "Testus edited", 1000) // rewrites the manifest, keeps the old .sig
+			writeEnrichManifest(t, cat, "G1", "Testus edited", 1000)
 			return signer.PublicHex()
 		},
 		"made with another key": func(t *testing.T, cat string) string {

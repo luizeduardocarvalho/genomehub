@@ -78,7 +78,6 @@ func TestPassphraseEncryptedIdentityAtRest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Verify raw private key hex does NOT appear anywhere in the on-disk JSON.
 	raw, err := os.ReadFile(privPath)
 	if err != nil {
 		t.Fatal(err)
@@ -88,17 +87,14 @@ func TestPassphraseEncryptedIdentityAtRest(t *testing.T) {
 		t.Fatalf("encrypted identity leaked plaintext key bytes on disk")
 	}
 
-	// Loading without passphrase returns ErrPassphraseRequired.
 	if _, err := LoadIdentity(privPath); !errors.Is(err, ErrPassphraseRequired) {
 		t.Fatalf("LoadIdentity without passphrase = %v, want ErrPassphraseRequired", err)
 	}
 
-	// Wrong passphrase fails authentication.
 	if _, err := LoadIdentityWithPassphrase(privPath, "wrong-pass"); err == nil {
 		t.Fatalf("expected error on wrong passphrase")
 	}
 
-	// Correct passphrase restores exact Ed25519 + X25519 keys.
 	loaded, err := LoadIdentityWithPassphrase(privPath, pass)
 	if err != nil {
 		t.Fatalf("LoadIdentityWithPassphrase failed: %v", err)
@@ -120,12 +116,10 @@ func TestSegmentKeyedConvergentEncryptionAndPadding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 1-byte version + 12-byte nonce + 4096-byte padded plaintext + 16-byte GCM tag = 4125 bytes.
 	if len(blob1) != 1+12+PadBlockSize+16 {
 		t.Fatalf("blob1 len = %d, want %d (4KB padded)", len(blob1), 1+12+PadBlockSize+16)
 	}
 
-	// Intra-vault deduplication: identical plaintext + same vaultKey -> identical ciphertext & hash.
 	blob1b, hash1b, segKey1b, err := SealSegment(k1, plain)
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +128,6 @@ func TestSegmentKeyedConvergentEncryptionAndPadding(t *testing.T) {
 		t.Fatalf("expected deterministic intra-vault deduplication")
 	}
 
-	// Cross-vault unlinkability: identical plaintext + different vaultKey -> different ciphertext & hash.
 	blob2, hash2, _, err := SealSegment(k2, plain)
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +136,6 @@ func TestSegmentKeyedConvergentEncryptionAndPadding(t *testing.T) {
 		t.Fatalf("expected cross-vault ciphertexts to be unlinkable")
 	}
 
-	// Decryption round-trip.
 	got, err := OpenSegment(blob1, segKey1)
 	if err != nil {
 		t.Fatalf("OpenSegment failed: %v", err)
@@ -152,14 +144,12 @@ func TestSegmentKeyedConvergentEncryptionAndPadding(t *testing.T) {
 		t.Fatalf("decrypted mismatch: got %q, want %q", got, plain)
 	}
 
-	// Tampering any ciphertext byte fails authentication.
 	tampered := append([]byte(nil), blob1...)
 	tampered[len(tampered)-1] ^= 0xff
 	if _, err := OpenSegment(tampered, segKey1); err == nil {
 		t.Fatalf("expected tampered ciphertext to fail authentication")
 	}
 
-	// Non-zero padding byte rejected by Unpad4K.
 	badPad := Pad4K(plain)
 	badPad[len(badPad)-1] = 0x01
 	if _, err := Unpad4K(badPad); err == nil {
@@ -186,7 +176,6 @@ func TestRosterMembershipRotationAndEmbargo(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Persistence round-trip + signature verification.
 	rosterPath := filepath.Join(t.TempDir(), "vault.json")
 	if err := SaveRoster(rosterPath, r); err != nil {
 		t.Fatal(err)
@@ -205,12 +194,10 @@ func TestRosterMembershipRotationAndEmbargo(t *testing.T) {
 		t.Fatalf("reviewer failed to unwrap vault key: %v", err)
 	}
 
-	// Non-admin cannot add members.
 	if err := loaded.AddMember(postdoc, key1, reviewer.Public(), RoleAdmin); err == nil {
 		t.Fatalf("expected non-admin AddMember to fail")
 	}
 
-	// Remove reviewer and rotate key -> epoch increments, reviewer can no longer unwrap.
 	key2, err := loaded.RemoveMemberAndRotate(admin, reviewer.Public().SignPub)
 	if err != nil {
 		t.Fatalf("RemoveMemberAndRotate failed: %v", err)
@@ -225,7 +212,6 @@ func TestRosterMembershipRotationAndEmbargo(t *testing.T) {
 		t.Fatalf("remaining postdoc should unwrap rotated key: %v", err)
 	}
 
-	// Encrypted manifest + embargo guardrail.
 	embargo := time.Date(2028, 12, 1, 0, 0, 0, 0, time.UTC)
 	vm := &VaultManifest{
 		Version:      1,
@@ -262,7 +248,6 @@ func TestVendorDropBoxSealAndOpen(t *testing.T) {
 	lab, _ := GenerateIdentity("AntarcticLab")
 	outsider, _ := GenerateIdentity("Outsider")
 
-	// Multi-chunk (~150 KB) mock Nanopore FASTQ file.
 	srcPath := filepath.Join(dir, "run042.fastq")
 	srcData := bytes.Repeat([]byte("@read1\nACGTACGTACGTACGTACGT\n+\nIIIIIIIIIIIIIIIIIIII\n"), 3000)
 	if err := os.WriteFile(srcPath, srcData, 0o644); err != nil {
@@ -290,12 +275,10 @@ func TestVendorDropBoxSealAndOpen(t *testing.T) {
 		t.Fatalf("unsealed FASTQ mismatch (len %d vs %d)", len(got), len(srcData))
 	}
 
-	// Outsider cannot decrypt.
 	if _, err := OpenSealedFile(outsider, sealPath, filepath.Join(dir, "nope.fastq")); err == nil {
 		t.Fatalf("expected outsider decryption to fail")
 	}
 
-	// Truncating the archive fails final-chunk authentication.
 	rawSeal, err := os.ReadFile(sealPath)
 	if err != nil {
 		t.Fatal(err)
@@ -326,13 +309,11 @@ func TestRosterMultiEpochKeyHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Seal an epoch-1 manifest before rotation.
 	m1Enc, err := SealManifest(key1, &VaultManifest{Version: 1, VaultID: r.VaultID, KeyEpoch: 1, Assembly: "Epoch1_Moss", Format: FormatFASTA})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// Revoke reviewer -> rotates to epoch 2, archiving epoch 1 key for remaining members.
 	key2, err := r.RemoveMemberAndRotate(admin, revoked.Public().SignPub)
 	if err != nil {
 		t.Fatalf("RemoveMemberAndRotate: %v", err)
@@ -341,18 +322,15 @@ func TestRosterMultiEpochKeyHistory(t *testing.T) {
 		t.Fatalf("expected epoch 2 and fresh key")
 	}
 
-	// Seal an epoch-2 manifest.
 	m2Enc, err := SealManifest(key2, &VaultManifest{Version: 1, VaultID: r.VaultID, KeyEpoch: 2, Assembly: "Epoch2_Moss", Format: FormatFASTQ})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// Add a brand-new postdoc at epoch 2 -> receives epoch 2 + historical epoch 1 key.
 	if err := r.AddMember(admin, key2, newPostdoc.Public(), RoleMember); err != nil {
 		t.Fatalf("AddMember(newPostdoc): %v", err)
 	}
 
-	// Persist and reload roster to verify canonical signing with PriorKeys.
 	rosterPath := filepath.Join(t.TempDir(), "vault.json")
 	if err := SaveRoster(rosterPath, r); err != nil {
 		t.Fatal(err)
@@ -362,12 +340,10 @@ func TestRosterMultiEpochKeyHistory(t *testing.T) {
 		t.Fatalf("LoadRoster after rotation: %v", err)
 	}
 
-	// Removed reviewer has zero access to either epoch.
 	if _, err := loaded.UnwrapAllVaultKeys(revoked); err == nil {
 		t.Fatalf("revoked member must not unwrap any epoch keys")
 	}
 
-	// Both Alice (continuing) and NewPostdoc (joined at epoch 2) can decrypt BOTH epoch 1 and epoch 2 manifests.
 	for _, tc := range []struct {
 		name string
 		id   *Identity

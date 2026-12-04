@@ -12,7 +12,6 @@ import (
 
 func TestWriteMirrorKeyLayout(t *testing.T) {
 	dir := t.TempDir()
-	// A slashed key must materialize as nested directories + file.
 	if err := writeMirror(dir, "genomes/TAIR10/manifest", []byte("m")); err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +28,6 @@ func TestWriteMirrorKeyLayout(t *testing.T) {
 func TestMirrorSig(t *testing.T) {
 	raw := []byte(`{"assembly":"X"}`)
 
-	// With a signer: a fresh, verifiable signature over the served bytes.
 	s, _ := sign.Generate()
 	sig, ok := mirrorSig(s, "/nonexistent.manifest.json", raw)
 	if !ok {
@@ -39,7 +37,6 @@ func TestMirrorSig(t *testing.T) {
 		t.Fatal("mirror signature should verify against the signer's key")
 	}
 
-	// Without a signer: copy an existing .sig if present, else none.
 	dir := t.TempDir()
 	mpath := filepath.Join(dir, "g.manifest.json")
 	os.WriteFile(mpath, raw, 0o644)

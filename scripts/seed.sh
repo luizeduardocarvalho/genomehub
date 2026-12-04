@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Host-side data prep for the docker-compose simulation. Imports a reference
-# genome into an origin store and encodes a second genome as a delta against it,
-# laying out ./sim/origin-store and ./sim/catalog for the `origin` container to
-# serve. Runs on the host (needs minimap2); the containers themselves only
-# serve/download and need no aligner.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

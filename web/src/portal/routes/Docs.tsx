@@ -8,7 +8,6 @@ import './docs.css';
 
 const guides = rendered as Guide[];
 
-/** /docs: every guide with its one-line summary. */
 export function DocsIndex() {
   useTitle('Docs');
   return (
@@ -38,14 +37,12 @@ export function DocsIndex() {
   );
 }
 
-/** Copy buttons on every command block, added after the guide's HTML renders. */
 function useCopyButtons(ref: { current: HTMLElement | null }, key: string) {
   useEffect(() => {
     const root = ref.current;
     if (!root) return;
     for (const pre of root.querySelectorAll('pre')) {
       if (pre.parentElement?.classList.contains('code-block')) continue;
-      // The button lives in a wrapper, so it stays put while long lines scroll.
       const wrap = document.createElement('div');
       wrap.className = 'code-block';
       pre.replaceWith(wrap);
@@ -74,7 +71,6 @@ function useCopyButtons(ref: { current: HTMLElement | null }, key: string) {
   }, [key]);
 }
 
-/** /docs/:slug: one guide, with the guide list and an outline. */
 export function DocsGuide() {
   const { params } = useRoute();
   const index = guides.findIndex(g => g.slug === params.slug);
@@ -83,7 +79,6 @@ export function DocsGuide() {
   const body = useRef<HTMLDivElement>(null);
   useCopyButtons(body, guide?.slug ?? '');
 
-  // In-page anchors after a client-side navigation.
   useEffect(() => {
     if (!guide || !location.hash) return;
     document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();

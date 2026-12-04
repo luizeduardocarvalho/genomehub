@@ -20,7 +20,6 @@ func TestResolvePublicKeysAndVerifyAny(t *testing.T) {
 		t.Fatalf("Generate s3: %v", err)
 	}
 
-	// 1. Comma-separated hex keys (with duplicate deduplication).
 	keys, err := ResolvePublicKeys(s1.PublicHex() + ", " + s2.PublicHex() + ", " + s1.PublicHex())
 	if err != nil {
 		t.Fatalf("ResolvePublicKeys comma: %v", err)
@@ -29,7 +28,6 @@ func TestResolvePublicKeysAndVerifyAny(t *testing.T) {
 		t.Fatalf("keys = %v, want [%s, %s]", keys, s1.PublicHex(), s2.PublicHex())
 	}
 
-	// 2. Multi-line trust bundle file with comments and optional labels.
 	bundlePath := filepath.Join(t.TempDir(), "trusted.keys")
 	bundle := "# GenomeHub trusted publishers\n\n" +
 		s1.PublicHex() + "  # Primary origin 2026\n" +
@@ -42,7 +40,6 @@ func TestResolvePublicKeysAndVerifyAny(t *testing.T) {
 		t.Fatalf("ResolvePublicKeys(file) = %v, %v", fromFile, err)
 	}
 
-	// 3. VerifyAny matches either trusted signer and rejects untrusted s3.
 	msg := []byte("manifest-bytes")
 	matched, ok, err := VerifyAny(fromFile, msg, s2.Sign(msg))
 	if err != nil || !ok || matched != s2.PublicHex() {
@@ -52,7 +49,6 @@ func TestResolvePublicKeysAndVerifyAny(t *testing.T) {
 		t.Fatalf("VerifyAny(untrusted s3) = (%v, %v), want (false, nil)", ok, err)
 	}
 
-	// 4. Error cases: empty, invalid hex, wrong length, empty file.
 	if _, err := ResolvePublicKeys(""); err == nil {
 		t.Fatal("expected error for empty spec")
 	}

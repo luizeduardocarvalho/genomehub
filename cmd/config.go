@@ -11,23 +11,13 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Reference network defaults so `genomehub download <assembly>`, `search`, and
-// `seed` work out of the box with no flags. These are vars (not consts) so
-// institutional or custom-domain builds can override them at compile time via
-// -ldflags (see Makefile and docs/custom-domain.md). Users can also override
-// any of them via CLI flags, GENOMEHUB_* env vars, or `genomehub config set`.
 var (
-	defaultTracker  = "https://genomehub-tracker.genomehub-tracker-worker.workers.dev"
-	defaultRegistry = "https://pub-0d606518eb99438ea971b92f0721f593.r2.dev"
-	// The public mirror's origin key, then an offline backup key. Trusting the
-	// backup in every release means a lost origin key is recovered by signing
-	// with the backup, with no client update (docs/custom-domain.md).
+	defaultTracker   = "https://genomehub-tracker.genomehub-tracker-worker.workers.dev"
+	defaultRegistry  = "https://pub-0d606518eb99438ea971b92f0721f593.r2.dev"
 	defaultVerifyKey = "96ce13dea10cac4446b5ce45222186f76cda7254b45f0f400cf2eb233728764a," +
 		"65e6372c3568e6202a4b8e55a93ab46be3efbe97482a91276d2b442bb57bab70"
 )
 
-// cliConfig is the persisted user config (~/.genomehub/config.json). It supplies
-// fallbacks for values otherwise passed by flag/env.
 type cliConfig struct {
 	AuthToken string `json:"auth_token,omitempty"`
 	Server    string `json:"server,omitempty"`
@@ -54,7 +44,7 @@ func loadCLIConfig() cliConfig {
 	}
 	data, err := os.ReadFile(p)
 	if err != nil {
-		return c // missing/unreadable config is just empty
+		return c
 	}
 	_ = json.Unmarshal(data, &c)
 	return c
@@ -75,17 +65,9 @@ func saveCLIConfig(c cliConfig) error {
 	if err := os.WriteFile(p, data, 0o600); err != nil {
 		return err
 	}
-	return os.Chmod(p, 0o600) // tighten mode even if the file previously existed with looser perms
+	return os.Chmod(p, 0o600)
 }
 
-// resolveNetwork resolves server, tracker, and verify-key with precedence:
-//
-//	CLI flag > GENOMEHUB_* env var > ~/.genomehub/config.json > built-in defaults
-//
-// Built-in tracker and verify-key defaults apply only when the resolved server
-// is the official defaultRegistry so pointing --server at a local/private node
-// never fails verification against the public R2 signing key or leaks lookups
-// to the public tracker. Passing "none" explicitly disables tracker/verify-key.
 func resolveNetwork(flagServer, flagTracker, flagVerifyKey string, noVerify bool) (server, tracker, verifyKey string) {
 	cfg := loadCLIConfig()
 

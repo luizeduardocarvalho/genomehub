@@ -1,8 +1,5 @@
-# The site is the Vite build in web/: a static landing page (index.html) plus
-# the client-routed portal (portal.html) for /genomes and /network.
 [build]
   base = "web"
-  # Tags give the nav its release version (vite.config.ts appVersion).
   command = "git fetch --tags --force --quiet || true; npm ci && npm run build"
   publish = "dist"
   ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../netlify.toml"
@@ -10,9 +7,6 @@
 [build.environment]
   NODE_VERSION = "24"
 
-# Catalog files are proxied same-origin because the public r2.dev bucket URL
-# sends no CORS headers. Only the small JSON documents are proxied; segment
-# blobs never pass through Netlify's metered bandwidth.
 [[redirects]]
   from = "/r2/registry.json"
   to = "https://pub-0d606518eb99438ea971b92f0721f593.r2.dev/registry.json"
@@ -31,7 +25,6 @@
   status = 200
   force = true
 
-# Portal routes are rendered client-side by portal.html.
 [[redirects]]
   from = "/genomes"
   to = "/portal.html"
@@ -60,15 +53,12 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    # connect-src allows https: so the network view can read a peer's /status
-    # directly; peers are arbitrary hosts announced to the tracker.
     Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "DENY"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
 
-# Vite fingerprints everything under /assets, so it can be cached forever.
 [[headers]]
   for = "/assets/*"
   [headers.values]

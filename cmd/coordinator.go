@@ -31,7 +31,7 @@ var coordinatorCmd = &cobra.Command{
 	Long: `Holds the distributed MEM-finding queue (ADR 0002 §5). Workers claim alignment
 jobs, run minimap2, and submit MEMs; the coordinator re-verifies every MEM by exact
 byte comparison against its own copy of the genomes (reconstructed from its catalog)
-— so workers are untrusted. Validated MEMs are written to --mem-dir.
+- so workers are untrusted. Validated MEMs are written to --mem-dir.
 
 Endpoints:
   POST /jobs/enqueue {target, query, preset, min_exact}
@@ -60,14 +60,11 @@ func runCoordinator(_ *cobra.Command, _ []string) error {
 		return fmt.Errorf("scan catalog: %w", err)
 	}
 
-	// Resolver reconstructs a genome from its manifest + the local store, for
-	// MEM verification. Serialized by resolveMu so concurrent HTTP requests do
-	// not collide on BadgerDB's exclusive LOCK file.
 	var resolveMu sync.Mutex
 	resolve := func(assembly string) (map[string][]byte, error) {
 		resolveMu.Lock()
 		defer resolveMu.Unlock()
-		path, ok := cat.Manifests[assembly]
+		path, ok := cat.ManifestPaths[assembly]
 		if !ok {
 			return nil, fmt.Errorf("no manifest for assembly %q", assembly)
 		}
@@ -95,7 +92,7 @@ func runCoordinator(_ *cobra.Command, _ []string) error {
 	coord := jobs.NewCoordinator(q, resolve, coordMemDir)
 
 	fmt.Fprintf(os.Stderr, "coordinator on %s (catalog %s, mems → %s)\n", coordAddr, coordCatalog, coordMemDir)
-	fmt.Fprintf(os.Stderr, "  genomes available: %d manifests\n", len(cat.Manifests))
+	fmt.Fprintf(os.Stderr, "  genomes available: %d manifests\n", len(cat.ManifestPaths))
 	if statePath != "" {
 		fmt.Fprintf(os.Stderr, "  queue state:       %s (%d job(s) loaded)\n", statePath, len(q.List()))
 	}

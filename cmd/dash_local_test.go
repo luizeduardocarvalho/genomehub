@@ -17,7 +17,6 @@ import (
 )
 
 func TestDashSaveLocalFASTA(t *testing.T) {
-	// Set up a simulated remote node with one imported genome.
 	remoteDir := t.TempDir()
 	remoteStore, err := store.Open(filepath.Join(remoteDir, "segments"))
 	if err != nil {
@@ -65,7 +64,6 @@ func TestDashSaveLocalFASTA(t *testing.T) {
 	srv := httptest.NewServer(httpapi.NewHandler(remoteStore, cat, "", "", "", ""))
 	defer srv.Close()
 
-	// Point local client store and output dir to separate fresh temp dirs.
 	clientDir := t.TempDir()
 	origStore := storeDir
 	storeDir = filepath.Join(clientDir, "segments")

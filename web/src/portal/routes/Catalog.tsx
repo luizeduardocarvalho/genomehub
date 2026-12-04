@@ -15,12 +15,8 @@ export function Catalog() {
   const loc = useLocation();
   const query = queryFromSearch(loc.query);
 
-  // The search box is local state so typing stays instant; the URL follows it
-  // (replace, not push) so the back button is not flooded with keystrokes.
   const [text, setText] = useState(query.q);
   useEffect(() => setText(query.q), [query.q]);
-  // Always build from the latest URL state and the latest typed text, so a
-  // pending debounce and a chip click can never overwrite each other.
   const latest = useRef({ query, text });
   latest.current = { query, text };
   const setQuery = (next: Partial<CatalogQuery>, push = false) => {
@@ -188,8 +184,6 @@ function FacetRow({
 }
 
 export function GenomeList({ entries }: { entries: RegistryEntry[] }) {
-  // Columns with no data anywhere (e.g. a mirror that predates enrichment)
-  // are dropped rather than rendered as a wall of dashes.
   const showLevel = entries.some(e => e.assembly_level);
   const showSeqs = entries.some(e => e.chromosomes !== undefined);
   const cols = ['minmax(0,2.3fr)', 'minmax(0,1.6fr)', showLevel && 'minmax(0,1.1fr)', showSeqs && '92px', '92px'].filter(Boolean).join(' ');

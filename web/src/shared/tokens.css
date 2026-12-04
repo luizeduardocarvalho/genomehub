@@ -1,4 +1,3 @@
-/* ══ GenomeHub design tokens: shared by the landing page and the portal ══ */
 :root {
   color-scheme: dark;
   --bg:#090c10; --bg-2:#0b0f16; --bg-card:#0e1420; --bg-deep:#0a0e14; --bg-input:#070b11; --bg-hover:#0f1824;
@@ -36,7 +35,6 @@ code, kbd, pre { font-family:var(--mono); }
 @keyframes pulse-dot { 0%,100%{opacity:1} 55%{opacity:.15} }
 .dot-online { color:var(--green); animation:pulse-dot 2s ease-in-out infinite; }
 
-/* ══ NAV (shared) ══ */
 .nav {
   position:sticky; top:0; z-index:100; display:flex; align-items:center;
   height:48px; padding:0 var(--gutter); background:rgba(9,12,16,.92);
@@ -58,7 +56,6 @@ code, kbd, pre { font-family:var(--mono); }
 .btn-cta:hover { border-color:var(--cyan); }
 .btn-cta span { font-size:9px; }
 
-/* ══ Buttons ══ */
 .btn {
   display:inline-block; font:inherit; font-size:12px; padding:10px 22px; letter-spacing:.06em; cursor:pointer;
 }
@@ -69,7 +66,6 @@ code, kbd, pre { font-family:var(--mono); }
 
 .kicker { color:var(--dim); font-size:10px; text-transform:uppercase; letter-spacing:.2em; margin-bottom:10px; }
 
-/* ══ FOOTER (shared) ══ */
 .footer { padding:28px var(--gutter); display:flex; align-items:center; flex-wrap:wrap; gap:8px 0; border-top:1px solid var(--line-soft); }
 .footer .brand { font-size:12px; }
 .footer .desc { color:var(--dim); font-size:11px; }

@@ -1,13 +1,5 @@
-// The tracker's state, matching the Go Registry (internal/tracker/tracker.go):
-// which nodes are live and which segment hashes each holds, as an exact set or
-// a Bloom filter. It is deliberately in-memory: nodes re-announce everything on
-// every tick (30 s by default), so a restarted tracker is whole again within
-// one heartbeat interval, exactly like the Go tracker. Pure TypeScript, so the
-// Durable Object is a thin wrapper and the rules are unit-tested directly.
-
 import { BloomFilter, bloomProbes } from './protocol';
 
-/** Mirrors tracker.NodeView, the rows of GET /nodes. */
 export interface NodeView {
   node_id: string;
   address: string;
@@ -17,13 +9,11 @@ export interface NodeView {
   online: boolean;
 }
 
-/** Mirrors tracker.BatchPeersResponse, the answer to POST /peers. */
 export interface BatchPeers {
   peers: Record<string, string[]>;
   online: number;
 }
 
-/** A validated, authenticated announce, as the Worker hands it to the registry. */
 export interface Announce {
   nodeId: string;
   address: string;
@@ -35,7 +25,7 @@ export interface Announce {
 interface NodeState {
   address: string;
   kind: string;
-  lastSeen: number; // ms
+  lastSeen: number;
   held: Set<string>;
   bloom?: BloomFilter;
   bloomCount: number;
@@ -43,7 +33,7 @@ interface NodeState {
 
 export class Registry {
   private nodes = new Map<string, NodeState>();
-  private content = new Map<string, Set<string>>(); // hash -> node ids
+  private content = new Map<string, Set<string>>();
   private lastSweep = 0;
 
   constructor(readonly timeoutMs: number) {}
@@ -52,7 +42,6 @@ export class Registry {
     return now - n.lastSeen <= this.timeoutMs;
   }
 
-  /** Register or refresh a node, replacing its held set (Go: announceWithBloom). */
   announce(a: Announce, now: number): void {
     this.sweep(now);
     this.remove(a.nodeId);
@@ -66,7 +55,6 @@ export class Registry {
     this.nodes.set(a.nodeId, { address: a.address, kind: a.kind, lastSeen: now, held, bloom, bloomCount: a.bloom?.count ?? 0 });
   }
 
-  /** Refresh liveness; false when the node is unknown so it re-announces. */
   heartbeat(nodeId: string, now: number): boolean {
     const n = this.nodes.get(nodeId);
     if (!n) return false;
@@ -90,19 +78,16 @@ export class Registry {
     this.nodes.delete(nodeId);
   }
 
-  /** Drop timed-out nodes, at most every half timeout (Go: the GC ticker). */
   sweep(now: number): void {
     if (now - this.lastSweep < this.timeoutMs / 2) return;
     this.lastSweep = now;
     for (const [id, n] of this.nodes) if (!this.live(n, now)) this.remove(id);
   }
 
-  /** Live holders of one hash, sorted (Go: peers). */
   peers(hash: string, now: number): string[] {
     return this.peersMany([hash], now).peers[hash] ?? [];
   }
 
-  /** Live holders of many hashes; hashes nobody holds are omitted (Go: peersMany). */
   peersMany(hashes: readonly string[], now: number): BatchPeers {
     const liveNodes = new Map<string, NodeState>();
     const bloomNodes: NodeState[] = [];
@@ -129,7 +114,6 @@ export class Registry {
     return out;
   }
 
-  /** Every known node with liveness, sorted by id (Go: nodeViews). */
   nodeViews(now: number): NodeView[] {
     return [...this.nodes.entries()]
       .map(([id, n]) => {
@@ -146,7 +130,6 @@ export class Registry {
       .sort((a, b) => (a.node_id < b.node_id ? -1 : a.node_id > b.node_id ? 1 : 0));
   }
 
-  /** Prometheus exposition, same metric names as the Go tracker. */
   metrics(now: number): string {
     let online = 0;
     let offline = 0;

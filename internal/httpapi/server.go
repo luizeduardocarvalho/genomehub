@@ -1,9 +1,3 @@
-// Package httpapi is the node-facing HTTP surface: a read-only, content-addressed
-// API over the local segment store plus a catalog of manifests and deltas. The
-// same handler serves an origin or, later, a peer — a client cannot tell the
-// difference, because every segment is fetched by hash and re-verified by the
-// receiver. Transport is plain HTTP/1.1 for now; the routes are transport-
-// agnostic, so HTTP/2 (h2c) or QUIC is a later swap behind the same paths.
 package httpapi
 
 import (
@@ -31,30 +25,23 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/store"
 )
 
-// Option configures a handler. Added as a variadic tail to NewHandler so
-// existing 6-arg callers (and tests) keep compiling.
 type Option func(*server)
 
-// WithSigner makes this node an origin that signs the manifests it installs and
-// serves their detached signatures at /genomes/{assembly}/manifest.sig.
 func WithSigner(s *sign.Signer) Option {
 	return func(srv *server) { srv.signer = s }
 }
 
-// Catalog maps assembly names to the manifest / delta files that describe them.
 type Catalog struct {
-	Manifests map[string]string // assembly -> manifest path
-	Deltas    map[string]string // assembly -> raw delta (.ghd) path
-	Recipes   map[string]string // assembly -> delta recipe (chunked) path
+	ManifestPaths map[string]string
+	DeltaPaths    map[string]string
+	RecipePaths   map[string]string
 }
 
-// ScanCatalog builds a Catalog by reading every *.manifest.json and
-// *.delta.{ghd,json} in dir and indexing them by their declared assembly name.
 func ScanCatalog(dir string) (*Catalog, error) {
-	c := &Catalog{Manifests: map[string]string{}, Deltas: map[string]string{}, Recipes: map[string]string{}}
+	c := &Catalog{ManifestPaths: map[string]string{}, DeltaPaths: map[string]string{}, RecipePaths: map[string]string{}}
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
-		return c, nil // an empty/absent catalog dir is just an empty catalog
+		return c, nil
 	}
 	if err != nil {
 		return nil, err
@@ -69,38 +56,32 @@ func ScanCatalog(dir string) (*Catalog, error) {
 		case strings.HasSuffix(name, ".deltarecipe.json"):
 			r, err := delta.ReadRecipe(p)
 			if err == nil && r.Assembly != "" {
-				c.Recipes[r.Assembly] = p
+				c.RecipePaths[r.Assembly] = p
 			}
 		case strings.HasSuffix(name, ".manifest.json"):
 			m, err := manifest.Read(p)
 			if err == nil && m.Assembly != "" {
-				c.Manifests[m.Assembly] = p
+				c.ManifestPaths[m.Assembly] = p
 			}
 		case strings.HasSuffix(name, ".delta.ghd"), strings.HasSuffix(name, ".delta.json"):
 			d, err := delta.Read(p)
 			if err == nil && d.Assembly != "" {
-				c.Deltas[d.Assembly] = p
+				c.DeltaPaths[d.Assembly] = p
 			}
 		}
 	}
 	return c, nil
 }
 
-// Seeding is per-assembly coverage: how much of a genome this node can actually
-// serve. For a manifest genome it is held∩manifest segments over total; a node
-// with Have==Total is a full seed, a partial node is a useful but incomplete
-// cache. Deltas/recipes are file-served, reported with Total==0 (n/a bar).
 type Seeding struct {
 	Assembly string `json:"assembly"`
-	Organism string `json:"organism,omitempty"` // species, from the manifest
-	Version  int    `json:"version,omitempty"`  // local manifest version
-	Kind     string `json:"kind"`               // "manifest" | "delta"
+	Organism string `json:"organism,omitempty"`
+	Version  int    `json:"version,omitempty"`
+	Kind     string `json:"kind"`
 	Have     int    `json:"have"`
 	Total    int    `json:"total"`
 }
 
-// ServeHit is one recently served request, for the participant's "I am a source"
-// activity feed. Assembly is attributed when the path or segment hash maps to one.
 type ServeHit struct {
 	Path     string `json:"path"`
 	Assembly string `json:"assembly,omitempty"`
@@ -109,7 +90,6 @@ type ServeHit struct {
 	AgoSec   int    `json:"ago_seconds"`
 }
 
-// Status is the node's self-report, consumed by the status/top/control TUIs.
 type Status struct {
 	UptimeSeconds int      `json:"uptime_seconds"`
 	SegmentsHeld  int      `json:"segments_held"`
@@ -118,17 +98,14 @@ type Status struct {
 	Requests      int64    `json:"requests"`
 	BytesServed   int64    `json:"bytes_served"`
 
-	// Participant view (Tier 1–3).
-	Seeding     []Seeding        `json:"seeding"`       // per-genome coverage
-	ReqPerSec   float64          `json:"req_per_sec"`   // serving rate, last 10s
-	BytesPerSec float64          `json:"bytes_per_sec"` // upload rate, last 10s
-	Served      []ServeHit       `json:"served"`        // last requests served
-	Recent      []events.Event   `json:"recent"`        // last imports/downloads (event log)
-	Downloads   []DownloadStatus `json:"downloads"`     // in-node downloads in progress
+	Seeding     []Seeding        `json:"seeding"`
+	ReqPerSec   float64          `json:"req_per_sec"`
+	BytesPerSec float64          `json:"bytes_per_sec"`
+	Served      []ServeHit       `json:"served"`
+	Recent      []events.Event   `json:"recent"`
+	Downloads   []DownloadStatus `json:"downloads"`
 }
 
-// RegistryEntry is a genome summary for browsing — no segment hashes, so it is
-// cheap to list even for huge genomes. Served by /registry.
 type RegistryEntry struct {
 	Assembly      string            `json:"assembly"`
 	Organism      string            `json:"organism,omitempty"`
@@ -144,30 +121,22 @@ type RegistryEntry struct {
 	Bases         int               `json:"bases"`
 	Chromosomes   int               `json:"chromosomes,omitempty"`
 	CreatedAt     *time.Time        `json:"created_at,omitempty"`
-	Signed        bool              `json:"signed,omitempty"` // a detached manifest.sig is published
-	Kind          string            `json:"kind"`             // "manifest" | "delta"
+	Signed        bool              `json:"signed,omitempty"`
+	Kind          string            `json:"kind"`
 }
 
-// DiscoverEntry is a registry genome plus this node's coverage of it — the basis
-// of the TUI Discover tab ("ATHENA2 exists, you already hold 60%"). Served by
-// /discover, which pulls the upstream registry and intersects with the store.
 type DiscoverEntry struct {
 	RegistryEntry
 	Have          int  `json:"have"`
 	Total         int  `json:"total"`
-	Local         bool `json:"local"`                   // already in this node's catalog
-	LocalVersion  int  `json:"local_version,omitempty"` // local manifest version when Local is true
-	Sources       int  `json:"sources"`                 // how many nodes' registries list it (availability)
-	CoverageKnown bool `json:"coverage_known"`          // false = too big to compute eagerly; fetch /coverage/{a} on demand
+	Local         bool `json:"local"`
+	LocalVersion  int  `json:"local_version,omitempty"`
+	Sources       int  `json:"sources"`
+	CoverageKnown bool `json:"coverage_known"`
 }
 
-// maxEagerSegments bounds how big a genome's manifest may be before discover
-// skips computing exact coverage for it (a huge manifest — e.g. CVI0 at ~349 MB
-// — would stall a browse). Coverage for bigger genomes is computed on demand via
-// GET /coverage/{assembly} when the row is selected.
 const maxEagerSegments = 20000
 
-// hit is one served request retained for rate + feed computation.
 type hit struct {
 	t        time.Time
 	bytes    int
@@ -177,51 +146,43 @@ type hit struct {
 }
 
 const (
-	rateWindow  = 10 * time.Second // sliding window for req/s + bytes/s
-	feedSize    = 16               // last-N served requests kept for display
-	recentLimit = 8                // last-N import/download events surfaced
+	rateWindow  = 10 * time.Second
+	feedSize    = 16
+	recentLimit = 8
 )
 
-// server holds the node's serving state and live counters.
 type server struct {
 	store       *store.Store
-	catalogMu   sync.Mutex              // serializes read-modify-write updates to catalog
-	catalog     atomic.Pointer[Catalog] // swapped copy-on-write when a manifest is tracked/updated
+	catalogMu   sync.Mutex
+	catalog     atomic.Pointer[Catalog]
 	start       time.Time
 	eventsPath  string
-	manifestDir string // where tracked/updated manifests are persisted
-	registryURL string // upstream registry (origin) for the discover endpoint
-	trackerURL  string // tracker for peer-routed segment fetch (may be "")
+	manifestDir string
+	registryURL string
+	trackerURL  string
 	reqs        atomic.Int64
 	bytes       atomic.Int64
 
-	signer *sign.Signer // when set, manifests installed here are signed (origin)
+	signer *sign.Signer
 
 	mu        sync.Mutex
-	rateWin   []hit             // requests within rateWindow (pruned)
-	feed      []hit             // last feedSize requests (ring)
-	segOf     map[string]string // segment hash (no prefix) -> assembly
-	covCache  map[string]segset // local assembly -> its manifest segment hash set
-	discCache map[string]segset // remote (registry) assembly -> hash set, for discover coverage
+	rateWin   []hit
+	feed      []hit
+	segOf     map[string]string
+	covCache  map[string]segset
+	discCache map[string]segset
 
 	dlMu    sync.Mutex
-	dlTasks map[string]*dlTask // assembly -> download task (running or finished)
+	dlTasks map[string]*dlTask
 }
 
-// segset is a manifest's segment-hash set plus its total, cached so coverage is
-// recomputed each poll without re-parsing the manifest.
 type segset struct {
 	hashes  map[string]struct{}
 	total   int
-	entry   RegistryEntry  // registry listing for this genome (zero if unreadable)
-	summary *GenomeSummary // nil if the manifest could not be read
+	entry   RegistryEntry
+	summary *GenomeSummary
 }
 
-// NewHandler builds the HTTP handler for a node. eventsPath is the local activity
-// log to surface in /status (may be ""); registryURL is the upstream registry
-// (origin) the discover/track endpoints pull from (may be ""); manifestDir is
-// where tracked manifests are persisted (may be ""); manifests are lazily parsed
-// for coverage.
 func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestDir, trackerURL string, opts ...Option) http.Handler {
 	srv := &server{start: time.Now(), store: s, eventsPath: eventsPath,
 		manifestDir: manifestDir, registryURL: strings.TrimRight(registryURL, "/"),
@@ -248,8 +209,8 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		st := Status{
 			UptimeSeconds: int(time.Since(srv.start).Seconds()),
 			SegmentsHeld:  len(heldSet),
-			Manifests:     keys(srv.cur().Manifests),
-			Deltas:        keys(srv.cur().Deltas),
+			Manifests:     keys(srv.cur().ManifestPaths),
+			Deltas:        keys(srv.cur().DeltaPaths),
 			Requests:      srv.reqs.Load(),
 			BytesServed:   srv.bytes.Load(),
 			Seeding:       srv.seeding(heldSet),
@@ -263,23 +224,14 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		json.NewEncoder(w).Encode(st)
 	})
 
-	// Browsable summary of every genome this node knows (its catalog). Origin's
-	// is the network registry; a peer's lists what it can describe.
 	registry := func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, srv.registry()) }
 	mux.HandleFunc("GET /registry", registry)
-	// Same document under the mirror's file name, so a node can stand in for
-	// the static mirror as a data source for the web portal.
 	mux.HandleFunc("GET /registry.json", registry)
 
-	// Discover: the upstream registry's genomes, each annotated with how much of
-	// it this node already holds — so a partial seeder learns "you have 60% of
-	// ATHENA2" for a genome it never imported.
 	mux.HandleFunc("GET /discover", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, srv.discover())
 	})
 
-	// On-demand exact coverage for one genome — used by the TUI when a big genome
-	// (whose coverage discover deferred) is selected.
 	mux.HandleFunc("GET /coverage/{assembly}", func(w http.ResponseWriter, r *http.Request) {
 		a := r.PathValue("assembly")
 		held := map[string]struct{}{}
@@ -297,9 +249,6 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		})
 	})
 
-	// Track / update a genome's manifest: fetch it from the registry, persist it,
-	// and start serving + reporting coverage for it. Lock-free (a manifest is a
-	// file), so it works while the node is live. The TUI's [T]/[U] keys hit this.
 	mux.HandleFunc("POST /actions/manifest", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Assembly string `json:"assembly"`
@@ -316,10 +265,6 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		writeJSON(w, map[string]any{"assembly": req.Assembly, "version": ver, "tracked": true})
 	})
 
-	// Download the missing segments of a genome into the local store, as a
-	// cancellable in-node task (the node owns the store lock, so this is the only
-	// process that can fetch while serving). pause/resume/cancel control it; live
-	// progress shows up in /status.Downloads.
 	dlAction := func(op string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			var req struct {
@@ -346,7 +291,6 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 			w.WriteHeader(http.StatusNoContent)
 		}
 	}
-	// Per-chromosome coverage for the download picker.
 	mux.HandleFunc("GET /genomes/{assembly}/chromosomes", func(w http.ResponseWriter, r *http.Request) {
 		cov, err := srv.chromCoverage(r.PathValue("assembly"))
 		if err != nil {
@@ -361,8 +305,6 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 	mux.HandleFunc("POST /actions/download/resume", dlAction("resume"))
 	mux.HandleFunc("POST /actions/download/cancel", dlAction("cancel"))
 
-	// Delete a genome from the local cache: free segments no other held genome
-	// needs, and stop seeding it.
 	mux.HandleFunc("POST /actions/delete", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Assembly string `json:"assembly"`
@@ -379,7 +321,6 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		writeJSON(w, res)
 	})
 
-	// Stop seeding a genome (remove its manifest) without deleting its segments.
 	mux.HandleFunc("POST /actions/unseed", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Assembly string `json:"assembly"`
@@ -395,8 +336,6 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	// Reconstruct a held genome to a FASTA on the node's filesystem, verifying
-	// integrity (chromosome hashes; for a delta, the reference + query hashes).
 	mux.HandleFunc("POST /actions/reconstruct", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Assembly string `json:"assembly"`
@@ -428,7 +367,6 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		writeJSON(w, ReconstructResult{Assembly: req.Assembly, Path: path, Chromosomes: len(chroms), Bases: bases, Verified: true})
 	})
 
-	// Raw, content-addressed segment bytes. The client re-hashes to verify.
 	mux.HandleFunc("GET /segments/{hash}", func(w http.ResponseWriter, r *http.Request) {
 		hash := strings.TrimPrefix(r.PathValue("hash"), "blake3:")
 		data, err := s.Get(hash)
@@ -440,17 +378,13 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		w.Write(data)
 	})
 
-	// Write surface (gated by ControlAuth — see IsControlPath). A publisher
-	// probes HEAD to skip segments the origin already holds, uploads the rest,
-	// then POSTs the manifest (accepted only once all its segments are present).
 	mux.HandleFunc("HEAD /segments/{hash}", srv.hasSegment)
 	mux.HandleFunc("POST /segments/{hash}", srv.putSegment)
 	mux.HandleFunc("POST /genomes/{assembly}/manifest", srv.receiveManifest)
 
-	// Display summary: metadata + sequence names/lengths, no segment hashes.
 	mux.HandleFunc("GET /genomes/{assembly}/summary.json", func(w http.ResponseWriter, r *http.Request) {
 		a := r.PathValue("assembly")
-		if _, ok := srv.cur().Manifests[a]; !ok {
+		if _, ok := srv.cur().ManifestPaths[a]; !ok {
 			http.Error(w, "no manifest for assembly", http.StatusNotFound)
 			return
 		}
@@ -465,7 +399,7 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 	})
 
 	mux.HandleFunc("GET /genomes/{assembly}/manifest", func(w http.ResponseWriter, r *http.Request) {
-		p, ok := srv.cur().Manifests[r.PathValue("assembly")]
+		p, ok := srv.cur().ManifestPaths[r.PathValue("assembly")]
 		if !ok {
 			http.Error(w, "no manifest for assembly", http.StatusNotFound)
 			return
@@ -474,11 +408,8 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		http.ServeFile(w, r, p)
 	})
 
-	// Detached ed25519 signature over the manifest bytes. Served from the file
-	// beside the manifest, so a peer relaying a tracked/downloaded manifest also
-	// relays the origin's signature it cached — authenticity survives the hop.
 	mux.HandleFunc("GET /genomes/{assembly}/manifest.sig", func(w http.ResponseWriter, r *http.Request) {
-		p, ok := srv.cur().Manifests[r.PathValue("assembly")]
+		p, ok := srv.cur().ManifestPaths[r.PathValue("assembly")]
 		if !ok {
 			http.Error(w, "no manifest for assembly", http.StatusNotFound)
 			return
@@ -492,8 +423,6 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		http.ServeFile(w, r, sigPath)
 	})
 
-	// The origin's signing public key, so a client can pin it (and a peer can
-	// surface which origin it trusts). 404 on an unsigned node.
 	mux.HandleFunc("GET /pubkey", func(w http.ResponseWriter, _ *http.Request) {
 		if srv.signer == nil {
 			http.Error(w, "node does not sign", http.StatusNotFound)
@@ -508,9 +437,9 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		cur := srv.cur()
 		if strings.HasSuffix(a, ".sig") {
 			base := strings.TrimSuffix(a, ".sig")
-			p, ok := cur.Recipes[base]
+			p, ok := cur.RecipePaths[base]
 			if !ok {
-				p, ok = cur.Deltas[base]
+				p, ok = cur.DeltaPaths[base]
 			}
 			if !ok {
 				http.Error(w, "no delta for assembly", http.StatusNotFound)
@@ -525,15 +454,12 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 			http.ServeFile(w, r, sigPath)
 			return
 		}
-		// Prefer the chunked recipe (swarms across peers); fall back to the raw
-		// blob. The client distinguishes by content: a recipe is JSON, a raw
-		// delta starts with the "GHD1" magic.
-		if p, ok := cur.Recipes[a]; ok {
+		if p, ok := cur.RecipePaths[a]; ok {
 			w.Header().Set("Content-Type", "application/json")
 			http.ServeFile(w, r, p)
 			return
 		}
-		if p, ok := cur.Deltas[a]; ok {
+		if p, ok := cur.DeltaPaths[a]; ok {
 			w.Header().Set("Content-Type", "application/octet-stream")
 			http.ServeFile(w, r, p)
 			return
@@ -541,22 +467,21 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 		http.Error(w, "no delta for assembly", http.StatusNotFound)
 	})
 
-	// Human/debug view of what this node can serve.
 	mux.HandleFunc("GET /catalog", func(w http.ResponseWriter, _ *http.Request) {
 		type entry struct {
 			Assembly string `json:"assembly"`
 			Kind     string `json:"kind"`
 		}
 		var list []entry
-		for a := range srv.cur().Manifests {
+		for a := range srv.cur().ManifestPaths {
 			list = append(list, entry{a, "manifest"})
 		}
-		for a := range srv.cur().Recipes {
+		for a := range srv.cur().RecipePaths {
 			list = append(list, entry{a, "delta-recipe"})
 		}
-		for a := range srv.cur().Deltas {
-			if _, chunked := srv.cur().Recipes[a]; chunked {
-				continue // recipe already listed; don't double-count
+		for a := range srv.cur().DeltaPaths {
+			if _, chunked := srv.cur().RecipePaths[a]; chunked {
+				continue
 			}
 			list = append(list, entry{a, "delta"})
 		}
@@ -568,8 +493,6 @@ func NewHandler(s *store.Store, cat *Catalog, eventsPath, registryURL, manifestD
 	return srv.logging(mux)
 }
 
-// logging records each request's method, path, status and bytes written (for the
-// server/client boundary log) and updates the node's live counters + activity feed.
 func (srv *server) logging(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec := &statusRecorder{ResponseWriter: w, status: 200}
@@ -577,8 +500,6 @@ func (srv *server) logging(next http.Handler) http.Handler {
 		next.ServeHTTP(rec, r)
 		srv.reqs.Add(1)
 		srv.bytes.Add(int64(rec.bytes))
-		// /status and /healthz are observers polling us — don't count them as
-		// "serving data", or the activity feed is all self-poll noise.
 		if p := r.URL.Path; p != "/status" && p != "/healthz" {
 			srv.record(hit{t: time.Now(), bytes: rec.bytes, status: rec.status,
 				path: p, assembly: srv.assemblyOf(p)})
@@ -587,8 +508,6 @@ func (srv *server) logging(next http.Handler) http.Handler {
 	})
 }
 
-// record appends a served request to the sliding rate window and the display
-// feed, pruning the window to rateWindow.
 func (srv *server) record(h hit) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
@@ -603,8 +522,6 @@ func (srv *server) record(h hit) {
 	}
 }
 
-// activity returns req/s and bytes/s over the last rateWindow plus the recent
-// served feed (newest first).
 func (srv *server) activity() (reqps, bps float64, feed []ServeHit) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
@@ -631,12 +548,9 @@ func (srv *server) activity() (reqps, bps float64, feed []ServeHit) {
 	return reqps, bps, feed
 }
 
-// seeding reports per-manifest coverage against the held segment set, plus a
-// flat entry per delta/recipe (file-served, no bar). Manifest segment sets are
-// parsed once and cached; coverage is a set-intersection each poll.
 func (srv *server) seeding(held map[string]struct{}) []Seeding {
-	out := make([]Seeding, 0, len(srv.cur().Manifests)+len(srv.cur().Deltas))
-	for _, a := range keys(srv.cur().Manifests) {
+	out := make([]Seeding, 0, len(srv.cur().ManifestPaths)+len(srv.cur().DeltaPaths))
+	for _, a := range keys(srv.cur().ManifestPaths) {
 		ss := srv.segsFor(a)
 		have := 0
 		for h := range ss.hashes {
@@ -646,10 +560,8 @@ func (srv *server) seeding(held map[string]struct{}) []Seeding {
 		}
 		out = append(out, Seeding{Assembly: a, Organism: ss.entry.Organism, Version: ss.entry.Version, Kind: "manifest", Have: have, Total: ss.total})
 	}
-	// Recipe-backed deltas: coverage = chunks held / total chunks.
-	// Raw delta blobs: file-served from disk, always Have=1/Total=1 once tracked.
 	seen := map[string]struct{}{}
-	for _, a := range keys(srv.cur().Recipes) {
+	for _, a := range keys(srv.cur().RecipePaths) {
 		rss := srv.recipeSegsFor(a)
 		have := 0
 		for h := range rss.hashes {
@@ -660,7 +572,7 @@ func (srv *server) seeding(held map[string]struct{}) []Seeding {
 		out = append(out, Seeding{Assembly: a, Kind: "delta", Have: have, Total: rss.total})
 		seen[a] = struct{}{}
 	}
-	for _, a := range keys(srv.cur().Deltas) {
+	for _, a := range keys(srv.cur().DeltaPaths) {
 		if _, dup := seen[a]; dup {
 			continue
 		}
@@ -669,30 +581,23 @@ func (srv *server) seeding(held map[string]struct{}) []Seeding {
 	return out
 }
 
-// cur returns the live catalog (swapped copy-on-write when a manifest is
-// tracked or updated).
 func (srv *server) cur() *Catalog { return srv.catalog.Load() }
 
-// trackManifest fetches assembly's manifest from the upstream registry, persists
-// it to manifestDir, and splices it into a fresh catalog so the node serves it
-// and reports its coverage — all without touching the store lock (a manifest is
-// a file, not a store entry). Used by both "track" (first time) and "update"
-// (refresh to a newer version). Returns the manifest version.
 func (c *Catalog) hasLocal(assembly string) bool {
-	if _, ok := c.Manifests[assembly]; ok {
+	if _, ok := c.ManifestPaths[assembly]; ok {
 		return true
 	}
-	if _, ok := c.Recipes[assembly]; ok {
+	if _, ok := c.RecipePaths[assembly]; ok {
 		return true
 	}
-	_, ok := c.Deltas[assembly]
+	_, ok := c.DeltaPaths[assembly]
 	return ok
 }
 
 const (
-	maxActionBody = 1 << 20  // 1 MiB cap for /actions/* JSON requests
-	maxRemoteBody = 64 << 20 // 64 MiB cap for remote manifest/delta/registry reads
-	maxDiscCache  = 2048     // cap unauthenticated /coverage/{assembly} cache
+	maxActionBody = 1 << 20
+	maxRemoteBody = 64 << 20
+	maxDiscCache  = 2048
 )
 
 func decodeActionJSON(w http.ResponseWriter, r *http.Request, v any) error {
@@ -725,8 +630,6 @@ func (srv *server) trackManifest(assembly string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	// Relay the upstream detached signature if this node is not signing itself,
-	// or clean up any stale .sig left from an earlier version.
 	if srv.signer == nil {
 		if sig, err := getRemoteBytes(srv.registryURL + "/genomes/" + assembly + "/manifest.sig"); err == nil && len(sig) > 0 {
 			_ = os.WriteFile(path+".sig", sig, 0o644)
@@ -737,10 +640,6 @@ func (srv *server) trackManifest(assembly string) (int, error) {
 	return m.Version, nil
 }
 
-// installManifest persists m to manifestDir and splices it into the catalog
-// copy-on-write, invalidating cached coverage. Shared by trackManifest (pull
-// from upstream) and receiveManifest (push from a publisher). Caller ensures
-// manifestDir is configured.
 func (srv *server) installManifest(m *manifest.Manifest) (string, error) {
 	return srv.installManifestRaw(m, nil)
 }
@@ -762,28 +661,23 @@ func (srv *server) installManifestRaw(m *manifest.Manifest, raw []byte) (string,
 			return "", fmt.Errorf("persist manifest: %w", err)
 		}
 	}
-	// Sign over the exact bytes that GET will serve (the file we just wrote).
 	if srv.signer != nil {
 		if err := signManifestFile(srv.signer, path); err != nil {
 			return "", fmt.Errorf("sign manifest: %w", err)
 		}
 	}
 
-	// Splice into a fresh catalog (copy-on-write) under catalogMu so concurrent
-	// publishes/tracks/unseeds cannot clobber each other's updates.
 	srv.catalogMu.Lock()
 	old := srv.cur()
 	next := &Catalog{
-		Manifests: cloneMap(old.Manifests),
-		Deltas:    cloneMap(old.Deltas),
-		Recipes:   cloneMap(old.Recipes),
+		ManifestPaths: cloneMap(old.ManifestPaths),
+		DeltaPaths:    cloneMap(old.DeltaPaths),
+		RecipePaths:   cloneMap(old.RecipePaths),
 	}
-	next.Manifests[m.Assembly] = path
+	next.ManifestPaths[m.Assembly] = path
 	srv.catalog.Store(next)
 	srv.catalogMu.Unlock()
 
-	// Invalidate cached coverage so it is recomputed against the new manifest
-	// (e.g. an update that added segments drops a full seed to partial).
 	srv.mu.Lock()
 	delete(srv.covCache, m.Assembly)
 	delete(srv.discCache, m.Assembly)
@@ -791,8 +685,6 @@ func (srv *server) installManifestRaw(m *manifest.Manifest, raw []byte) (string,
 	return path, nil
 }
 
-// signManifestFile writes path+".sig" containing the detached signature over
-// the manifest file's exact bytes (the bytes GET serves).
 func signManifestFile(s *sign.Signer, path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -801,9 +693,6 @@ func signManifestFile(s *sign.Signer, path string) error {
 	return os.WriteFile(path+".sig", s.Sign(data), 0o644)
 }
 
-// SignCatalogManifests ensures every manifest, delta recipe, and raw delta in
-// cat has a valid detached signature beside it, signing any that are missing
-// or stale (e.g. after a manifest update or key rotation).
 func SignCatalogManifests(cat *Catalog, s *sign.Signer) (int, error) {
 	n := 0
 	pubHex := s.PublicHex()
@@ -823,7 +712,7 @@ func SignCatalogManifests(cat *Catalog, s *sign.Signer) (int, error) {
 		}
 		return nil
 	}
-	for _, m := range []map[string]string{cat.Manifests, cat.Recipes, cat.Deltas} {
+	for _, m := range []map[string]string{cat.ManifestPaths, cat.RecipePaths, cat.DeltaPaths} {
 		if err := signMap(m); err != nil {
 			return n, err
 		}
@@ -854,9 +743,6 @@ func isJSONDelta(b []byte) bool {
 	return len(probe.Chromosomes) > 0 && len(probe.Chunks) == 0
 }
 
-// trackDelta fetches assembly's delta (recipe or raw blob) from the upstream
-// registry, persists it to manifestDir, splices it into the catalog, and
-// returns the reference assembly name. Idempotent — safe to call on re-download.
 func (srv *server) trackDelta(assembly string) (string, error) {
 	if !safeName(assembly) {
 		return "", fmt.Errorf("invalid assembly name %q", assembly)
@@ -917,14 +803,14 @@ func (srv *server) trackDelta(assembly string) (string, error) {
 	srv.catalogMu.Lock()
 	old := srv.cur()
 	next := &Catalog{
-		Manifests: cloneMap(old.Manifests),
-		Deltas:    cloneMap(old.Deltas),
-		Recipes:   cloneMap(old.Recipes),
+		ManifestPaths: cloneMap(old.ManifestPaths),
+		DeltaPaths:    cloneMap(old.DeltaPaths),
+		RecipePaths:   cloneMap(old.RecipePaths),
 	}
 	if isRaw {
-		next.Deltas[assembly] = path
+		next.DeltaPaths[assembly] = path
 	} else {
-		next.Recipes[assembly] = path
+		next.RecipePaths[assembly] = path
 	}
 	srv.catalog.Store(next)
 	srv.catalogMu.Unlock()
@@ -935,16 +821,14 @@ func (srv *server) trackDelta(assembly string) (string, error) {
 	return refAssembly, nil
 }
 
-// localRefAssembly reads the reference assembly name from a locally cataloged
-// delta (recipe or raw blob). Returns "" if the assembly is not a local delta.
 func (srv *server) localRefAssembly(assembly string) string {
 	cur := srv.cur()
-	if p, ok := cur.Recipes[assembly]; ok {
+	if p, ok := cur.RecipePaths[assembly]; ok {
 		if r, err := delta.ReadRecipe(p); err == nil {
 			return r.Reference
 		}
 	}
-	if p, ok := cur.Deltas[assembly]; ok {
+	if p, ok := cur.DeltaPaths[assembly]; ok {
 		if d, err := delta.Read(p); err == nil {
 			return d.Reference
 		}
@@ -952,11 +836,8 @@ func (srv *server) localRefAssembly(assembly string) string {
 	return ""
 }
 
-// recipeChunkHashes returns the chunk-hash set for a recipe-backed delta. The
-// caller uses it to partition have vs missing, exactly like chromHashes does for
-// manifest genomes.
 func (srv *server) recipeChunkHashes(assembly string) (map[string]struct{}, error) {
-	p, ok := srv.cur().Recipes[assembly]
+	p, ok := srv.cur().RecipePaths[assembly]
 	if !ok {
 		return nil, fmt.Errorf("%s: not a recipe-backed delta in catalog", assembly)
 	}
@@ -971,8 +852,6 @@ func (srv *server) recipeChunkHashes(assembly string) (map[string]struct{}, erro
 	return out, nil
 }
 
-// recipeSegsFor returns (and lazily caches) the chunk-hash set for a
-// recipe-backed delta, analogous to segsFor for manifest genomes.
 func (srv *server) recipeSegsFor(assembly string) segset {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
@@ -984,7 +863,7 @@ func (srv *server) recipeSegsFor(assembly string) segset {
 		return ss
 	}
 	ss := segset{hashes: map[string]struct{}{}}
-	if p, ok := srv.cur().Recipes[assembly]; ok {
+	if p, ok := srv.cur().RecipePaths[assembly]; ok {
 		if r, err := delta.ReadRecipe(p); err == nil {
 			for _, c := range r.Chunks {
 				h := strings.TrimPrefix(c.Hash, "blake3:")
@@ -998,13 +877,8 @@ func (srv *server) recipeSegsFor(assembly string) segset {
 	return ss
 }
 
-// registry lists genome summaries for every genome in this node's catalog —
-// the browsable index. Cheap: no segment hashes, just counts and metadata.
-// signed reports whether a detached signature is published for a genome's
-// manifest. Checked per request, not cached with the parsed manifest: a
-// tracked manifest's .sig is relayed after the manifest itself is installed.
 func (srv *server) signed(assembly string) bool {
-	p, ok := srv.cur().Manifests[assembly]
+	p, ok := srv.cur().ManifestPaths[assembly]
 	if !ok {
 		return false
 	}
@@ -1014,8 +888,8 @@ func (srv *server) signed(assembly string) bool {
 
 func (srv *server) registry() []RegistryEntry {
 	cur := srv.cur()
-	out := make([]RegistryEntry, 0, len(cur.Manifests)+len(cur.Recipes)+len(cur.Deltas))
-	for _, a := range keys(cur.Manifests) {
+	out := make([]RegistryEntry, 0, len(cur.ManifestPaths)+len(cur.RecipePaths)+len(cur.DeltaPaths))
+	for _, a := range keys(cur.ManifestPaths) {
 		ss := srv.segsFor(a)
 		e := ss.entry
 		e.Assembly, e.Segments, e.Kind = a, ss.total, "manifest"
@@ -1023,15 +897,15 @@ func (srv *server) registry() []RegistryEntry {
 		out = append(out, e)
 	}
 	listed := map[string]struct{}{}
-	for _, a := range keys(cur.Recipes) {
-		r, err := delta.ReadRecipe(cur.Recipes[a])
+	for _, a := range keys(cur.RecipePaths) {
+		r, err := delta.ReadRecipe(cur.RecipePaths[a])
 		if err != nil {
 			continue
 		}
 		out = append(out, RegistryEntry{Assembly: a, Kind: "delta", Segments: len(r.Chunks)})
 		listed[a] = struct{}{}
 	}
-	for _, a := range keys(cur.Deltas) {
+	for _, a := range keys(cur.DeltaPaths) {
 		if _, dup := listed[a]; dup {
 			continue
 		}
@@ -1040,10 +914,6 @@ func (srv *server) registry() []RegistryEntry {
 	return out
 }
 
-// discover aggregates the registries of every node the tracker knows (plus the
-// configured origin) into one genome list, annotated with this node's coverage
-// of each and how many sources hold it. Discovery therefore survives origin going
-// down and surfaces genomes that only peers hold — not just one upstream.
 func (srv *server) discover() []DiscoverEntry {
 	held := map[string]struct{}{}
 	if hs, err := srv.store.ListHashes(); err == nil {
@@ -1052,7 +922,6 @@ func (srv *server) discover() []DiscoverEntry {
 		}
 	}
 
-	// Union every reachable registry: keep the newest version, count sources.
 	union := map[string]RegistryEntry{}
 	sources := map[string]int{}
 	add := func(reg []RegistryEntry) {
@@ -1067,13 +936,12 @@ func (srv *server) discover() []DiscoverEntry {
 	got := false
 	for _, b := range bases {
 		var reg []RegistryEntry
-		// Live nodes serve /registry; static object-storage mirrors serve /registry.json.
 		if getRemoteJSON(b+"/registry", &reg) == nil || getRemoteJSON(b+"/registry.json", &reg) == nil {
 			add(reg)
 			got = true
 		}
 	}
-	if !got { // tracker + origin all unreachable: at least describe ourselves
+	if !got {
 		add(srv.registry())
 	}
 
@@ -1083,12 +951,10 @@ func (srv *server) discover() []DiscoverEntry {
 		local := cur.hasLocal(a)
 		entry := DiscoverEntry{RegistryEntry: e, Local: local, Sources: sources[a]}
 		if local {
-			if _, isMan := cur.Manifests[a]; isMan {
+			if _, isMan := cur.ManifestPaths[a]; isMan {
 				entry.LocalVersion = srv.segsFor(a).entry.Version
 			}
 		}
-		// Exact coverage for genomes we already hold (free) or small enough to
-		// fetch cheaply; defer the rest so a giant manifest never stalls a browse.
 		if local || e.Segments <= maxEagerSegments {
 			entry.Have, entry.Total = srv.coverageOf(a, local, held, bases)
 			entry.CoverageKnown = true
@@ -1101,8 +967,6 @@ func (srv *server) discover() []DiscoverEntry {
 	return out
 }
 
-// coverageOf returns this node's (have, total) segment coverage of a genome,
-// fetching+caching its manifest hashes as needed.
 func (srv *server) coverageOf(assembly string, local bool, held map[string]struct{}, bases []string) (have, total int) {
 	hashes := srv.discoverHashes(assembly, local, bases)
 	for h := range hashes {
@@ -1114,8 +978,6 @@ func (srv *server) coverageOf(assembly string, local bool, held map[string]struc
 	return have, total
 }
 
-// registryBases lists the registry/manifest base URLs to consult: every online
-// node the tracker knows, plus the configured origin (deduped).
 func (srv *server) registryBases() []string {
 	seen := map[string]bool{}
 	var out []string
@@ -1143,14 +1005,10 @@ func (srv *server) registryBases() []string {
 	return out
 }
 
-// discoverHashes returns the hash set for an assembly: chunk hashes for
-// recipe-backed deltas, segment hashes for manifest genomes. Local catalog
-// entries are free (cached); remote entries are fetched once then cached.
-// For delta genomes the remote fetch tries /deltas/{a} if /manifest 404s.
 func (srv *server) discoverHashes(assembly string, local bool, bases []string) map[string]struct{} {
 	if local {
 		cur := srv.cur()
-		if _, ok := cur.Manifests[assembly]; ok {
+		if _, ok := cur.ManifestPaths[assembly]; ok {
 			return srv.segsFor(assembly).hashes
 		}
 		return srv.recipeSegsFor(assembly).hashes
@@ -1176,7 +1034,6 @@ func (srv *server) discoverHashes(assembly string, local bool, bases []string) m
 			}
 			break
 		}
-		// Try recipe (delta genome): fetch /deltas/{a} and parse as recipe JSON.
 		resp, err := httpClient.Get(b + "/deltas/" + assembly)
 		if err != nil {
 			continue
@@ -1188,7 +1045,7 @@ func (srv *server) discoverHashes(assembly string, local bool, bases []string) m
 		body, err := readBounded(resp.Body, maxRemoteBody)
 		resp.Body.Close()
 		if err != nil || isGHD1(body) {
-			continue // raw blob has no granular hashes
+			continue
 		}
 		var r delta.Recipe
 		if json.Unmarshal(body, &r) == nil && len(r.Chunks) > 0 {
@@ -1198,8 +1055,6 @@ func (srv *server) discoverHashes(assembly string, local bool, bases []string) m
 			break
 		}
 	}
-	// Do not cache empty results (avoids poisoning on transient errors and
-	// prevents unauthenticated OOM via random unknown assembly names).
 	if len(ss.hashes) > 0 {
 		srv.mu.Lock()
 		if len(srv.discCache) >= maxDiscCache {
@@ -1211,8 +1066,6 @@ func (srv *server) discoverHashes(assembly string, local bool, bases []string) m
 	return ss.hashes
 }
 
-// segsFor returns (and lazily builds) the cached segment-hash set for a manifest
-// assembly, also populating the hash->assembly reverse index for attribution.
 func (srv *server) segsFor(assembly string) segset {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
@@ -1224,7 +1077,7 @@ func (srv *server) segsFor(assembly string) segset {
 		return ss
 	}
 	ss := segset{hashes: map[string]struct{}{}}
-	if p, ok := srv.cur().Manifests[assembly]; ok {
+	if p, ok := srv.cur().ManifestPaths[assembly]; ok {
 		if m, err := manifest.Read(p); err == nil {
 			for _, c := range m.Chromosomes {
 				for _, seg := range c.Segments {
@@ -1243,8 +1096,6 @@ func (srv *server) segsFor(assembly string) segset {
 	return ss
 }
 
-// assemblyOf attributes a request path to an assembly: direct for /deltas/{a}
-// and /genomes/{a}/manifest, reverse-indexed for /segments/{hash}.
 func (srv *server) assemblyOf(path string) string {
 	switch {
 	case strings.HasPrefix(path, "/deltas/"):
@@ -1265,10 +1116,8 @@ func (srv *server) assemblyOf(path string) string {
 	return ""
 }
 
-// ensureSegIndex makes sure every manifest has been parsed at least once so the
-// hash->assembly index is populated before a segment lookup.
 func (srv *server) ensureSegIndex() {
-	for _, a := range keys(srv.cur().Manifests) {
+	for _, a := range keys(srv.cur().ManifestPaths) {
 		srv.segsFor(a)
 	}
 }
@@ -1278,9 +1127,6 @@ func writeJSON(w http.ResponseWriter, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-// isSafePeerURL checks that a tracker-advertised peer URL uses http/https, has
-// no userinfo/query/fragment/path-traversal, and does not directly name a
-// link-local/cloud-metadata or unspecified IP.
 func isSafePeerURL(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -1309,9 +1155,6 @@ func isBlockedSSRFIP(ip net.IP) bool {
 	return ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified()
 }
 
-// safePeerTransport blocks outbound connections to link-local/cloud-metadata
-// IPs (e.g. 169.254.169.254) even via DNS resolution, while allowing normal
-// public, LAN, and localhost peers used in swarms and tests.
 func safePeerDialContext(ctx context.Context, network, addr string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -1330,9 +1173,6 @@ func safePeerDialContext(ctx context.Context, network, addr string) (net.Conn, e
 	return d.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
 }
 
-// httpClient bounds every outbound call (registry pulls, manifest + segment
-// fetches) so one slow or dead peer can't stall discover/download, and blocks
-// redirects and link-local/metadata SSRF targets.
 var httpClient = &http.Client{
 	Timeout: 30 * time.Second,
 	Transport: &http.Transport{
@@ -1367,8 +1207,6 @@ func getRemoteBytes(rawURL string) ([]byte, error) {
 	return readBounded(resp.Body, maxRemoteBody)
 }
 
-// getRemoteJSON GETs url and decodes JSON into v (bounded). Used by discover to
-// pull the upstream registry and remote manifests.
 func getRemoteJSON(url string, v any) error {
 	raw, err := getRemoteBytes(url)
 	if err != nil {
@@ -1377,7 +1215,6 @@ func getRemoteJSON(url string, v any) error {
 	return json.Unmarshal(raw, v)
 }
 
-// keys returns the sorted keys of a map.
 func keys(m map[string]string) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

@@ -9,14 +9,8 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/sign"
 )
 
-// Signature failures are where users get stuck after a key rotation, so the
-// errors below say which key was trusted and where it came from, which key the
-// mirror says it signs with, and what to do next.
-
 const trustBuiltin = "builtin"
 
-// verifyKeySource names where resolveNetwork took the trusted key from (same
-// precedence: flag, env, config file, built-in default).
 func verifyKeySource(flagVerifyKey string) string {
 	switch {
 	case strings.TrimSpace(flagVerifyKey) != "":
@@ -30,7 +24,6 @@ func verifyKeySource(flagVerifyKey string) string {
 	}
 }
 
-// dropPinHint says how to stop overriding the built-in key for each source.
 func dropPinHint(source string) string {
 	switch {
 	case source == "--verify-key":
@@ -59,8 +52,6 @@ func shortKeys(keys []string) string {
 	return strings.Join(out, ", ")
 }
 
-// unsignedError explains a missing detached signature (kind is "manifest" or
-// "delta", sigPath the URL path that was requested).
 func (d *downloader) unsignedError(kind, assembly, sigPath string, status int) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s %s is not signed: %s%s returned HTTP %d, so it cannot be verified.\n", kind, assembly, d.server, sigPath, status)
@@ -72,7 +63,6 @@ func (d *downloader) unsignedError(kind, assembly, sigPath string, status int) e
 	return fmt.Errorf("%s", b.String())
 }
 
-// untrustedError explains a signature that no trusted key verifies.
 func (d *downloader) untrustedError(kind, assembly string) error {
 	trusted := d.verifyKeys()
 	source := d.trustSource
@@ -80,9 +70,6 @@ func (d *downloader) untrustedError(kind, assembly string) error {
 		source = "your configuration"
 	}
 
-	// The mirror's advertised key is not evidence of anything (whoever serves
-	// a forged manifest can serve a matching pubkey), but it tells a rotated
-	// key apart from tampering in the common, honest case.
 	var mirrorKey string
 	if body, status, err := d.get("/pubkey"); err == nil && status == http.StatusOK {
 		if keys, err := sign.ResolvePublicKeys(strings.TrimSpace(string(body))); err == nil && len(keys) == 1 {
@@ -109,7 +96,6 @@ func (d *downloader) untrustedError(kind, assembly string) error {
 
 	switch {
 	case mirrorTrusted:
-		// The mirror claims a key we trust, yet the bytes do not verify.
 		b.WriteString("  The mirror signs with a trusted key, but this signature does not match: the file was altered\n")
 		b.WriteString("  in transit, by a peer, or on the mirror. Do not bypass this with --no-verify; retry with\n")
 		b.WriteString("  --tracker none to read straight from the mirror, and report it if it persists.")

@@ -29,8 +29,8 @@ brew install --cask luizeduardocarvalho/tap/genomehub
 ## 2. Submit to Bioconda (`conda install -c bioconda genomehub`)
 
 Files:
-- [`bioconda/meta.yaml`](bioconda/meta.yaml) - the current release's source tarball SHA-256, for `linux-64`, `linux-aarch64`, `osx-64` and `osx-arm64`. Keep `{{ compiler('go-nocgo') }}` without a version spec: Bioconda's linter reads the recipe as plain YAML before rendering it, and a trailing `>=1.24` parses as a folded block scalar and fails the build (CI checks this).
-- [`bioconda/build.sh`](bioconda/build.sh) — pure-Go static build into `${PREFIX}/bin/genomehub`.
+- [`bioconda/meta.yaml`](bioconda/meta.yaml) - the current release's source tarball SHA-256, for `linux-64`, `linux-aarch64`, `osx-64` and `osx-arm64`. Keep `{{ compiler('go-nocgo') }}` without a version spec: Bioconda's linter reads the recipe as plain YAML before rendering it, and a trailing `>=1.24` parses as a folded block scalar and fails the build (bioconda-recipes PR 72788; CI checks this).
+- [`bioconda/build.sh`](bioconda/build.sh) - pure-Go static build into `${PREFIX}/bin/genomehub`.
 
 Steps to submit:
 
@@ -39,4 +39,4 @@ Steps to submit:
    ```bash
    curl -fsSL https://github.com/luizeduardocarvalho/genomehub/archive/refs/tags/v<VERSION>.tar.gz | shasum -a 256
    ```
-3. Open a PR on `bioconda/bioconda-recipes` — Bioconda CI builds and tests all platforms automatically (GenomeHub is licensed under `Apache-2.0`).
+3. Open a PR on `bioconda/bioconda-recipes` - Bioconda CI builds and tests all platforms automatically (GenomeHub is licensed under `Apache-2.0`).

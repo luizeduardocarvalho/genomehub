@@ -57,6 +57,10 @@ snakemake -s integrations/snakemake/Snakefile \
   --cores 4
 ```
 
+`genomehub_region` writes `regions/{assembly}/{region_name}.fa`, one folder per
+assembly. A flat `{assembly}_{region_name}.fa` cannot be split back into its
+wildcards, because `_` appears in both assembly and region names.
+
 ## Streaming directly into tools (no intermediate FASTA)
 
 Inside any shell block (Nextflow, Snakemake, or Slurm):

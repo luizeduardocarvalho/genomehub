@@ -10,8 +10,6 @@ import (
 )
 
 func FuzzReadBinary(f *testing.F) {
-	// Seed with a valid encoded GHD1 delta containing both copy and literal ops
-	// (2-bit packed ACGT and raw literal with N).
 	d := &Delta{
 		Version:       1,
 		Assembly:      "Q1",
@@ -38,7 +36,6 @@ func FuzzReadBinary(f *testing.F) {
 		}
 	}
 
-	// Edge-case seeds: empty, bad magic, bad version, truncated header, huge counts.
 	f.Add([]byte{})
 	f.Add([]byte("GHD1"))
 	f.Add([]byte("GHD1\x01"))
@@ -47,7 +44,6 @@ func FuzzReadBinary(f *testing.F) {
 	f.Add([]byte("NOT_GHD1_DATA"))
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		// Must never panic or OOM on arbitrary input.
 		_, _ = readBinaryReader(bufio.NewReader(bytes.NewReader(data)))
 	})
 }

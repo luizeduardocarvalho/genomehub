@@ -1,5 +1,3 @@
-// Package ncbi is a small client for the NCBI Datasets v2 API: assembly
-// metadata by accession or assembly name, and taxonomic lineage by taxid.
 package ncbi
 
 import (
@@ -16,19 +14,15 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/manifest"
 )
 
-// DefaultBase is the public NCBI Datasets v2 API.
 const DefaultBase = "https://api.ncbi.nlm.nih.gov/datasets/v2"
 
-// ErrNotFound reports that NCBI has no record for the requested key.
 var ErrNotFound = errors.New("not found in NCBI Datasets")
 
-// Client talks to an NCBI Datasets v2 compatible API.
 type Client struct {
 	Base string
 	HTTP *http.Client
 }
 
-// New returns a client for base (DefaultBase when empty) with a sane timeout.
 func New(base string) *Client {
 	if base == "" {
 		base = DefaultBase
@@ -36,7 +30,6 @@ func New(base string) *Client {
 	return &Client{Base: strings.TrimRight(base, "/"), HTTP: &http.Client{Timeout: 60 * time.Second}}
 }
 
-// Assembly is the subset of an NCBI genome dataset report GenomeHub records.
 type Assembly struct {
 	Accession     string
 	AssemblyName  string
@@ -44,11 +37,10 @@ type Assembly struct {
 	Submitter     string
 	Organism      string
 	TaxonomyID    int
-	TotalLength   int64  // total sequence length in bases (0 if NCBI omits it)
-	Paired        string // the GenBank/RefSeq twin of this record, if any
+	TotalLength   int64
+	Paired        string
 }
 
-// Source is the human-readable database label implied by the accession prefix.
 func (a Assembly) Source() string {
 	switch {
 	case strings.HasPrefix(strings.ToUpper(a.Accession), "GCF_"):
@@ -78,8 +70,6 @@ type datasetReport struct {
 	} `json:"reports"`
 }
 
-// flexInt decodes NCBI counts, which arrive as JSON strings ("29828291"),
-// occasionally as numbers, and sometimes empty; anything unusable is 0.
 type flexInt int64
 
 func (f *flexInt) UnmarshalJSON(b []byte) error {
@@ -109,7 +99,6 @@ func (r datasetReport) assemblies() []Assembly {
 	return out
 }
 
-// AssemblyByAccession looks up one GCF_/GCA_ accession.
 func (c *Client) AssemblyByAccession(accession string) (Assembly, error) {
 	var rep datasetReport
 	if err := c.getJSON("/genome/accession/"+url.PathEscape(accession)+"/dataset_report", &rep); err != nil {
@@ -122,10 +111,6 @@ func (c *Client) AssemblyByAccession(accession string) (Assembly, error) {
 	return as[0], nil
 }
 
-// AssemblyByName looks up an assembly by its submitted name (e.g. "TAIR10.1").
-// NCBI usually returns the GenBank and RefSeq copies of the same assembly; the
-// RefSeq (GCF_) record is preferred because it is the curated reference.
-// Names that resolve to several distinct assemblies are rejected as ambiguous.
 func (c *Client) AssemblyByName(name string) (Assembly, error) {
 	var rep datasetReport
 	if err := c.getJSON("/genome/assembly_name/"+url.PathEscape(name)+"/dataset_report", &rep); err != nil {
@@ -140,10 +125,6 @@ func (c *Client) AssemblyByName(name string) (Assembly, error) {
 	if len(exact) == 0 {
 		return Assembly{}, fmt.Errorf("assembly name %q: %w", name, ErrNotFound)
 	}
-	// NCBI lists an assembly's GenBank (GCA_) and RefSeq (GCF_) records as a
-	// pair, and their versions can differ (GCA_000002445.1 / GCF_000002445.2).
-	// Anything else sharing the name is a different genome and must not be
-	// guessed between.
 	twins := func(a, b Assembly) bool { return a.Paired == b.Accession || b.Paired == a.Accession }
 	best := exact[0]
 	for _, a := range exact[1:] {
@@ -167,7 +148,6 @@ type taxonReport struct {
 	} `json:"reports"`
 }
 
-// Lineage returns the major-rank classification of taxid.
 func (c *Client) Lineage(taxid int) (*manifest.Lineage, error) {
 	var rep taxonReport
 	if err := c.getJSON(fmt.Sprintf("/taxonomy/taxon/%d/dataset_report", taxid), &rep); err != nil {
@@ -179,7 +159,7 @@ func (c *Client) Lineage(taxid int) (*manifest.Lineage, error) {
 	cl := rep.Reports[0].Taxonomy.Classification
 	domain := cl["domain"].Name
 	if domain == "" {
-		domain = cl["acellular_root"].Name // "Viruses"
+		domain = cl["acellular_root"].Name
 	}
 	l := &manifest.Lineage{
 		Domain:  domain,

@@ -21,7 +21,6 @@ func TestGzipRoundTrip(t *testing.T) {
 			t.Fatalf("Write(%s): %v", name, err)
 		}
 
-		// Verify file on disk actually starts with gzip magic bytes.
 		raw, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatalf("ReadFile(%s): %v", name, err)
@@ -46,8 +45,6 @@ func TestGzipRoundTrip(t *testing.T) {
 }
 
 func TestReadGzipMagicWithoutExtensionAndBGZFMultistream(t *testing.T) {
-	// Concatenated two-member gzip stream (same multistream structure as BGZF),
-	// saved under a plain .fa filename to verify magic-byte sniffing.
 	var buf bytes.Buffer
 	for _, chunk := range []string{">chr1 desc\nacgt\n", ">chr2\nGGCC\n"} {
 		gw := gzip.NewWriter(&buf)

@@ -95,7 +95,7 @@ func TestTabSwitchAndJump(t *testing.T) {
 func TestSearchModeRoutesText(t *testing.T) {
 	m := sized()
 	m = send(m, statusMsg{st: sampleStatus()})
-	m = send(m, key("2")) // Seeding
+	m = send(m, key("2"))
 	m = send(m, key("/"))
 	if !m.searching {
 		t.Fatal("/ should enter search")
@@ -106,7 +106,7 @@ func TestSearchModeRoutesText(t *testing.T) {
 	if got := m.search.Value(); got != "ath" {
 		t.Fatalf("search value = %q want ath", got)
 	}
-	if n := len(m.filteredSeeding()); n != 2 { // both contain "ath" (ATHENA, ATHENA2)
+	if n := len(m.filteredSeeding()); n != 2 {
 		t.Fatalf("filtered = %d want 2", n)
 	}
 	m = send(m, key("esc"))
@@ -119,11 +119,11 @@ func TestConfirmGuard(t *testing.T) {
 	m := sized()
 	m = send(m, discoverMsg{entries: sampleDiscover()})
 	m.active = tabDiscover
-	m = send(m, key("X")) // delete selected -> arms confirm
+	m = send(m, key("X"))
 	if !strings.HasPrefix(m.confirm, "delete:") {
 		t.Fatalf("X should arm delete confirm, got %q", m.confirm)
 	}
-	m = send(m, key("n")) // anything but y cancels
+	m = send(m, key("n"))
 	if m.confirm != "" {
 		t.Fatal("n should clear pending confirm")
 	}
@@ -131,19 +131,16 @@ func TestConfirmGuard(t *testing.T) {
 
 func TestDeferredCoverageMerge(t *testing.T) {
 	m := sized()
-	// A big genome whose coverage was deferred by the node.
 	m = send(m, discoverMsg{entries: []httpapi.DiscoverEntry{
 		{RegistryEntry: httpapi.RegistryEntry{Assembly: "CVI0", Segments: 3_000_000}, Total: 3_000_000, CoverageKnown: false},
 	}})
 	if m.discover[0].CoverageKnown {
 		t.Fatal("expected deferred coverage")
 	}
-	// On-demand coverage arrives → merged.
 	m = send(m, coverageMsg{assembly: "CVI0", have: 1_500_000, total: 3_000_000})
 	if !m.discover[0].CoverageKnown || m.discover[0].Have != 1_500_000 {
 		t.Fatalf("coverage not merged: %+v", m.discover[0])
 	}
-	// A fresh discover poll (still deferred) must not wipe the cached coverage.
 	m = send(m, discoverMsg{entries: []httpapi.DiscoverEntry{
 		{RegistryEntry: httpapi.RegistryEntry{Assembly: "CVI0", Segments: 3_000_000}, Total: 3_000_000, CoverageKnown: false},
 	}})
@@ -161,11 +158,10 @@ func TestChromPicker(t *testing.T) {
 	if !m.picking {
 		t.Fatal("chromsMsg should open picker")
 	}
-	// default selection: chromosomes not fully held (chr4) preselected, chr1 not.
 	if m.pickSel["chr1"] || !m.pickSel["chr4"] {
 		t.Fatalf("default selection wrong: %+v", m.pickSel)
 	}
-	m = send(m, key(" ")) // toggle chr1 (cursor at 0)
+	m = send(m, key(" "))
 	if !m.pickSel["chr1"] {
 		t.Fatal("space should toggle chr1 on")
 	}

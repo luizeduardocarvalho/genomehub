@@ -1,32 +1,19 @@
-// GenomeHub tracker on Cloudflare: the same HTTP API as `genomehub tracker`
-// (internal/tracker/tracker.go), served by a Worker in front of one Durable
-// Object that holds the registry.
-//
-// The Worker does everything stateless (parsing, size limits, address checks,
-// ed25519 verification, spot-checking that a node serves what it announces)
-// so the single-threaded Durable Object only updates and queries the index.
-
 import { DurableObject } from 'cloudflare:workers';
 import { Registry, type Announce, type BatchPeers, type NodeView } from './registry';
 import { BloomFilter, HttpError, isValidHash, MAX_BATCH_HASHES, validateAddress, verifyRequest, type AnnounceRequest } from './protocol';
 
 export interface Env {
   REGISTRY: DurableObjectNamespace<TrackerRegistry>;
-  /** "true": reject unsigned announce/heartbeat/leave (Go: --require-identity). */
   REQUIRE_IDENTITY?: string;
-  /** "true": probe a sample of announced segments at the node (Go: --verify-announce). */
   VERIFY_ANNOUNCE?: string;
-  /** Seconds without an announce/heartbeat before a node is offline (Go: --timeout). */
   NODE_TIMEOUT_SECONDS?: string;
 }
 
-const MAX_ANNOUNCE_BODY = 16 << 20; // hundreds of thousands of hashes
-const MAX_SMALL_BODY = 64 << 10; // heartbeat / leave
-const MAX_BATCH_BODY = 2 << 20; // MAX_BATCH_HASHES hex hashes plus JSON
+const MAX_ANNOUNCE_BODY = 16 << 20;
+const MAX_SMALL_BODY = 64 << 10;
+const MAX_BATCH_BODY = 2 << 20;
 const VERIFY_SAMPLE = 3;
 const PROBE_TIMEOUT_MS = 3000;
-
-// ── Durable Object: the registry ──────────────────────────────────────────
 
 export class TrackerRegistry extends DurableObject<Env> {
   private registry: Registry;
@@ -61,8 +48,6 @@ export class TrackerRegistry extends DurableObject<Env> {
   }
 }
 
-// ── Worker: the HTTP API ──────────────────────────────────────────────────
-
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS', 'Access-Control-Allow-Headers': '*' };
 
 function text(status: number, body: string, extra: Record<string, string> = {}): Response {
@@ -73,7 +58,6 @@ function json(value: unknown, extra: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(value) + '\n', { headers: { 'Content-Type': 'application/json', ...extra } });
 }
 
-/** Read a JSON body of at most `limit` bytes; malformed input is a 400 with `what`. */
 async function readJSON<T>(req: Request, limit: number, what: string): Promise<T> {
   const declared = Number(req.headers.get('Content-Length') ?? '0');
   if (declared > limit) throw new HttpError(413, 'http: request body too large');
@@ -108,7 +92,6 @@ async function readJSON<T>(req: Request, limit: number, what: string): Promise<T
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-/** Probe a random sample of announced hashes at the node (Go: verifyHeld). */
 async function verifyHeld(address: string, hashes: string[]): Promise<void> {
   const sample = [...hashes];
   for (let i = sample.length - 1; i > 0; i--) {

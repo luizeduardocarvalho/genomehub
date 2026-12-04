@@ -16,8 +16,6 @@ func TestDeleteCrossKindRefCountAndVersionTracking(t *testing.T) {
 	s := openStore(t)
 	manDir := t.TempDir()
 
-	// Create a shared chunk used by BOTH a manifest genome and a delta recipe,
-	// plus one unique chunk for the delta recipe.
 	sharedBytes := []byte("SHARED_BETWEEN_MANIFEST_AND_RECIPE")
 	uniqueDeltaBytes := []byte("UNIQUE_DELTA_CHUNK_BYTES")
 	hShared, err := s.Put(sharedBytes)
@@ -62,7 +60,6 @@ func TestDeleteCrossKindRefCountAndVersionTracking(t *testing.T) {
 		t.Fatalf("write recipe sig: %v", err)
 	}
 
-	// Upstream origin advertises REF at version 2 so DiscoverEntry reports an upgrade.
 	originStore := openStore(t)
 	originCatDir := t.TempDir()
 	hOrig, _ := originStore.Put(sharedBytes)
@@ -81,7 +78,6 @@ func TestDeleteCrossKindRefCountAndVersionTracking(t *testing.T) {
 	peerSrv := httptest.NewServer(httpapi.NewHandler(s, cat, "", originSrv.URL, manDir, ""))
 	defer peerSrv.Close()
 
-	// 1. /status exposes Seeding.Version (v1), and /discover exposes LocalVersion=1 vs Version=2.
 	var st httpapi.Status
 	getJSON(t, peerSrv.URL+"/status", &st)
 	foundRef := false
@@ -103,8 +99,6 @@ func TestDeleteCrossKindRefCountAndVersionTracking(t *testing.T) {
 		t.Fatalf("discover = %+v, want Version=2 LocalVersion=1", disc)
 	}
 
-	// 2. Deleting delta recipe QRY must delete hUnique, KEEP hShared (used by REF),
-	// and remove QRY.deltarecipe.json + .sig.
 	if code := postJSON(t, peerSrv.URL+"/actions/delete", map[string]string{"assembly": "QRY"}); code != http.StatusOK {
 		t.Fatalf("POST /actions/delete(QRY) status = %d, want 200", code)
 	}

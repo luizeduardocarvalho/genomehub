@@ -1,4 +1,4 @@
-# ADR 0007 — Run the public tracker on Cloudflare Workers
+# ADR 0007 - Run the public tracker on Cloudflare Workers
 
 - Status: Accepted
 - Date: 2026-12-03

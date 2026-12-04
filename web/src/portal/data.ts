@@ -7,11 +7,6 @@ export type AsyncState<T> =
   | { status: 'ready'; data: T; error?: undefined }
   | { status: 'error'; data?: undefined; error: Error };
 
-/**
- * Run an abortable loader whenever `deps` change. `reload()` re-runs it; when
- * `keepPrevious` is set a reload keeps showing the last data instead of
- * flashing a loading state (used for live polling).
- */
 export function useAsync<T>(load: (signal: AbortSignal) => Promise<T>, deps: unknown[], { keepPrevious = false } = {}) {
   const [state, setState] = useState<AsyncState<T>>({ status: 'loading' });
   const [nonce, setNonce] = useState(0);
@@ -35,24 +30,20 @@ export function useAsync<T>(load: (signal: AbortSignal) => Promise<T>, deps: unk
   return [state, reload] as const;
 }
 
-// The registry is shared by every route: fetch it once per page load and reuse
-// it while the user moves between the catalog and genome pages.
 let registryPromise: Promise<RegistryEntry[]> | undefined;
 
 export function getRegistry(): Promise<RegistryEntry[]> {
   registryPromise ??= loadRegistry().catch(err => {
-    registryPromise = undefined; // let a retry hit the network again
+    registryPromise = undefined;
     throw err;
   });
   return registryPromise;
 }
 
-/** Test hook: forget the cached registry. */
 export function resetRegistryCache() {
   registryPromise = undefined;
 }
 
-// The mirror's client requirement changes only on key rotations: one fetch per page load.
 let compatPromise: Promise<ClientCompat | undefined> | undefined;
 
 export function useClientCompat(): ClientCompat | undefined {
@@ -71,14 +62,12 @@ export function useRegistry() {
   return useAsync(() => getRegistry(), []);
 }
 
-/** Set the document title for the current route. */
 export function useTitle(title: string) {
   useEffect(() => {
     document.title = title ? `${title} · GenomeHub` : 'GenomeHub';
   }, [title]);
 }
 
-/** Re-run `fn` every `ms` while the tab is visible, and once when it becomes visible again. */
 export function useInterval(fn: () => void, ms: number) {
   const ref = useRef(fn);
   ref.current = fn;

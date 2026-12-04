@@ -15,7 +15,6 @@ func randSeq(n int, seed int64) []byte {
 	return s
 }
 
-// mutate returns a copy of seq with ~rate fraction of bases substituted.
 func mutate(seq []byte, rate float64, seed int64) []byte {
 	r := rand.New(rand.NewSource(seed))
 	bases := []byte("ACGT")
@@ -50,8 +49,8 @@ func TestUnrelated(t *testing.T) {
 
 func TestSimilarityOrdering(t *testing.T) {
 	base := randSeq(100000, 7)
-	near := mutate(base, 0.01, 11) // ~99% identity
-	far := mutate(base, 0.15, 13)  // ~85% identity
+	near := mutate(base, 0.01, 11)
+	far := mutate(base, 0.15, 13)
 	a := Compute("base", [][]byte{base}, DefaultKmer, DefaultSize)
 	n := Compute("near", [][]byte{near}, DefaultKmer, DefaultSize)
 	f := Compute("far", [][]byte{far}, DefaultKmer, DefaultSize)
@@ -61,11 +60,9 @@ func TestSimilarityOrdering(t *testing.T) {
 	if !(simNear > simFar) {
 		t.Errorf("expected near (%v) > far (%v)", simNear, simFar)
 	}
-	// 1% divergence should land high (same-species delta range, > 0.95).
 	if simNear < 0.95 {
 		t.Errorf("near similarity %v < 0.95 (expected same-species range)", simNear)
 	}
-	// 15% divergence should land in the segment-dedup range, well below 0.95.
 	if simFar > 0.95 {
 		t.Errorf("far similarity %v > 0.95 (expected diverged range)", simFar)
 	}
@@ -76,7 +73,6 @@ func TestCanonicalStrand(t *testing.T) {
 	rc := reverseComplement(seq)
 	a := Compute("fwd", [][]byte{seq}, DefaultKmer, DefaultSize)
 	b := Compute("rev", [][]byte{rc}, DefaultKmer, DefaultSize)
-	// Reverse complement has the same canonical k-mers → near-identical sketch.
 	if j := Jaccard(a, b); j < 0.99 {
 		t.Errorf("reverse-complement Jaccard: got %v want ~1.0", j)
 	}

@@ -12,24 +12,17 @@ import (
 )
 
 const (
-	// MaxBloomBits caps an incoming Bloom filter to 4 MiB (33,554,432 bits),
-	// enough for > 3M segments at ~1% false-positive rate while bounding memory.
 	MaxBloomBits uint64 = 32 * 1024 * 1024
-	// MaxBloomK bounds probe count per lookup to prevent CPU amplification.
-	MaxBloomK uint8 = 16
+	MaxBloomK    uint8  = 16
 )
 
-// BloomPayload is the compact JSON wire representation of a node's held-segment
-// Bloom filter in POST /announce.
 type BloomPayload struct {
-	Bits  string `json:"bits"`            // standard base64-encoded bitset
-	M     uint64 `json:"m"`               // number of bits in the filter
-	K     uint8  `json:"k"`               // number of hash probes per item
-	Count int    `json:"count,omitempty"` // number of segments inserted
+	Bits  string `json:"bits"`
+	M     uint64 `json:"m"`
+	K     uint8  `json:"k"`
+	Count int    `json:"count,omitempty"`
 }
 
-// BloomFilter is a compact probabilistic set of content-addressed segment hashes.
-// It guarantees zero false negatives and a bounded false-positive rate.
 type BloomFilter struct {
 	m     uint64
 	k     uint8
@@ -37,8 +30,6 @@ type BloomFilter struct {
 	count int
 }
 
-// NewBloom creates a BloomFilter sized for expectedItems at target false-positive
-// rate fpRate (e.g. 0.01 for 1%).
 func NewBloom(expectedItems int, fpRate float64) *BloomFilter {
 	if expectedItems < 1 {
 		expectedItems = 1
@@ -55,7 +46,6 @@ func NewBloom(expectedItems int, fpRate float64) *BloomFilter {
 	if m > MaxBloomBits {
 		m = MaxBloomBits
 	}
-	// Round up to a whole byte boundary.
 	m = ((m + 7) / 8) * 8
 
 	kFloat := math.Round((float64(m) / float64(expectedItems)) * ln2)
@@ -77,11 +67,10 @@ func bloomProbes(hash string) (uint64, uint64) {
 	norm := strings.TrimPrefix(hash, "blake3:")
 	sum := blake3.Sum256([]byte(norm))
 	h1 := binary.LittleEndian.Uint64(sum[0:8])
-	h2 := binary.LittleEndian.Uint64(sum[8:16]) | 1 // odd stride avoids degenerate cycles
+	h2 := binary.LittleEndian.Uint64(sum[8:16]) | 1
 	return h1, h2
 }
 
-// Add inserts hash into the Bloom filter.
 func (b *BloomFilter) Add(hash string) {
 	h1, h2 := bloomProbes(hash)
 	for i := uint64(0); i < uint64(b.k); i++ {
@@ -91,8 +80,6 @@ func (b *BloomFilter) Add(hash string) {
 	b.count++
 }
 
-// MayContain reports whether hash may be in the filter (false positives are
-// possible at the configured rate; false negatives are impossible).
 func (b *BloomFilter) MayContain(hash string) bool {
 	if b == nil || b.m == 0 || len(b.bits) == 0 {
 		return false
@@ -107,7 +94,6 @@ func (b *BloomFilter) MayContain(hash string) bool {
 	return true
 }
 
-// Encode serializes the Bloom filter into its compact JSON payload.
 func (b *BloomFilter) Encode() BloomPayload {
 	return BloomPayload{
 		Bits:  base64.StdEncoding.EncodeToString(b.bits),
@@ -117,7 +103,6 @@ func (b *BloomFilter) Encode() BloomPayload {
 	}
 }
 
-// DecodeBloom validates and decodes a wire BloomPayload into a BloomFilter.
 func DecodeBloom(p *BloomPayload) (*BloomFilter, error) {
 	if p == nil {
 		return nil, nil
@@ -147,9 +132,6 @@ func DecodeBloom(p *BloomPayload) (*BloomFilter, error) {
 	}, nil
 }
 
-// AnnounceDigest computes the signed content digest for an announce/leave body.
-// When bloom is nil, it returns HashesDigest(hashes) verbatim for 100% backward
-// compatibility with existing signed nodes.
 func AnnounceDigest(hashes []string, bloom *BloomPayload) string {
 	hd := HashesDigest(hashes)
 	if bloom == nil {

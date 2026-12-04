@@ -20,7 +20,6 @@ func TestBloomZeroFalseNegativesAndLowFPRate(t *testing.T) {
 		bf.Add(fmt.Sprintf("blake3:%064x", i))
 	}
 
-	// Zero false negatives (both with and without blake3: prefix).
 	for i := 0; i < n; i++ {
 		h := fmt.Sprintf("%064x", i)
 		if !bf.MayContain(h) || !bf.MayContain("blake3:"+h) {
@@ -28,7 +27,6 @@ func TestBloomZeroFalseNegativesAndLowFPRate(t *testing.T) {
 		}
 	}
 
-	// Round-trip through JSON payload.
 	payload := bf.Encode()
 	dec, err := DecodeBloom(&payload)
 	if err != nil {
@@ -40,7 +38,6 @@ func TestBloomZeroFalseNegativesAndLowFPRate(t *testing.T) {
 		}
 	}
 
-	// Empirical false-positive rate over 2000 absent items should stay well below 3%.
 	fps := 0
 	for i := n; i < 2*n; i++ {
 		if dec.MayContain(fmt.Sprintf("%064x", i)) {
@@ -60,7 +57,7 @@ func TestDecodeBloomValidation(t *testing.T) {
 		{M: 64, K: 0, Bits: "AAAAAAAAAAA="},
 		{M: 64, K: MaxBloomK + 1, Bits: "AAAAAAAAAAA="},
 		{M: 64, K: 3, Bits: "not-valid-base64!!!"},
-		{M: 64, K: 3, Bits: "AA=="}, // wrong byte length for 64 bits
+		{M: 64, K: 3, Bits: "AA=="},
 		{M: 64, K: 3, Count: -1, Bits: "AAAAAAAAAAA="},
 	}
 	for i, tc := range bad {
@@ -76,7 +73,6 @@ func TestTrackerBloomAndExactMixedAnnounce(t *testing.T) {
 	srv := httptest.NewServer(reg.Handler())
 	defer srv.Close()
 
-	// Node 1: exact hash list (backward-compatible legacy announce).
 	s1, err := sign.Generate()
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +92,6 @@ func TestTrackerBloomAndExactMixedAnnounce(t *testing.T) {
 	a1.Signature = hex.EncodeToString(s1.Sign(CanonicalMessage("announce", a1.NodeID, a1.Address, a1.Timestamp, HashesDigest(a1.Hashes))))
 	postAnnounce(t, srv.URL, a1, http.StatusNoContent)
 
-	// Node 2: compact Bloom filter announce holding hShared and hBloomOnly.
 	s2, err := sign.Generate()
 	if err != nil {
 		t.Fatal(err)
@@ -116,31 +111,26 @@ func TestTrackerBloomAndExactMixedAnnounce(t *testing.T) {
 	a2.Signature = hex.EncodeToString(s2.Sign(CanonicalMessage("announce", a2.NodeID, a2.Address, a2.Timestamp, AnnounceDigest(a2.Hashes, a2.Bloom))))
 	postAnnounce(t, srv.URL, a2, http.StatusNoContent)
 
-	// Tampered Bloom payload must fail signature verification.
 	tampered := a2
 	badBP := bp
 	badBP.Count = 999
 	tampered.Bloom = &badBP
 	postAnnounce(t, srv.URL, tampered, http.StatusUnauthorized)
 
-	// Query hShared -> both exact peer1 and bloom peer2 returned.
 	gotShared := getPeers(t, srv.URL, hShared)
 	if len(gotShared) != 2 || gotShared[0] != "http://peer1.example:8080" || gotShared[1] != "http://peer2.example:8080" {
 		t.Fatalf("peers(%s) = %v, want [peer1, peer2]", hShared, gotShared)
 	}
 
-	// Query hBloomOnly -> bloom peer2 returned.
 	gotBloom := getPeers(t, srv.URL, hBloomOnly)
 	if len(gotBloom) != 1 || gotBloom[0] != "http://peer2.example:8080" {
 		t.Fatalf("peers(%s) = %v, want [peer2]", hBloomOnly, gotBloom)
 	}
 
-	// Query hAbsent -> no peers (with 100-slot 0.1% filter for 2 items, FP is negligible).
 	if gotAbsent := getPeers(t, srv.URL, hAbsent); len(gotAbsent) != 0 {
 		t.Fatalf("peers(%s) = %v, want empty", hAbsent, gotAbsent)
 	}
 
-	// Verify /nodes reports Held=2 for the Bloom-announcing node.
 	resp, err := http.Get(srv.URL + "/nodes")
 	if err != nil {
 		t.Fatal(err)

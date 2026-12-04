@@ -44,8 +44,6 @@ func TestWriteBGZFWithFAIAndGZI(t *testing.T) {
 		t.Fatalf("read bgz: %v", err)
 	}
 
-	// 1. Walk every BGZF block using the 'BC' extra subfield BSIZE header and
-	// confirm the final block is the exact 28-byte BGZF EOF marker.
 	var blockOffsets []uint64
 	pos := 0
 	for pos < len(rawBGZ) {
@@ -74,18 +72,15 @@ func TestWriteBGZFWithFAIAndGZI(t *testing.T) {
 		t.Fatalf("final block is not the standard 28-byte BGZF EOF block")
 	}
 
-	// 2. Verify .gzi entries match every data block boundary after block 0, and
-	// seeking directly to each compressed offset yields the exact uncompressed slice.
 	gzi, err := ReadGZI(gziPath)
 	if err != nil {
 		t.Fatalf("ReadGZI failed: %v", err)
 	}
-	wantDataBlocks := len(blockOffsets) - 1 // exclude EOF block
+	wantDataBlocks := len(blockOffsets) - 1
 	if len(gzi) != wantDataBlocks-1 {
 		t.Fatalf("gzi entries = %d, want %d (data blocks - 1)", len(gzi), wantDataBlocks-1)
 	}
 
-	// Decompress full stream via stdlib gzip to get ground-truth uncompressed FASTA bytes.
 	gzr, err := gzip.NewReader(bytes.NewReader(rawBGZ))
 	if err != nil {
 		t.Fatalf("gzip.NewReader failed: %v", err)
@@ -100,7 +95,6 @@ func TestWriteBGZFWithFAIAndGZI(t *testing.T) {
 		if e.CompressedOffset != blockOffsets[i+1] {
 			t.Fatalf("gzi[%d].CompressedOffset = %d, want %d", i, e.CompressedOffset, blockOffsets[i+1])
 		}
-		// Random-access decompress starting directly at CompressedOffset!
 		subReader, err := gzip.NewReader(bytes.NewReader(rawBGZ[e.CompressedOffset:]))
 		if err != nil {
 			t.Fatalf("gzip.NewReader at gzi[%d] offset %d: %v", i, e.CompressedOffset, err)
@@ -117,7 +111,6 @@ func TestWriteBGZFWithFAIAndGZI(t *testing.T) {
 		}
 	}
 
-	// 3. Verify .fai matches uncompressed WriteWithFAI byte-for-byte.
 	plainPath := filepath.Join(dir, "plain.fa")
 	plainFAI, err := WriteWithFAI(plainPath, chroms)
 	if err != nil {
@@ -135,7 +128,6 @@ func TestWriteBGZFWithFAIAndGZI(t *testing.T) {
 		t.Fatalf(".fai mismatch between BGZF and plain FASTA:\ngot:\n%s\nwant:\n%s", gotFAIBytes, wantFAIBytes)
 	}
 
-	// 4. Verify fasta.Read round-trips the .bgz file identically.
 	roundTrip, err := Read(bgzPath)
 	if err != nil {
 		t.Fatalf("Read(.bgz) failed: %v", err)

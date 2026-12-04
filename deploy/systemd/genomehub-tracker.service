@@ -15,7 +15,6 @@ ExecStart=/usr/local/bin/genomehub tracker \
 Restart=on-failure
 RestartSec=5s
 
-# Security hardening
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict

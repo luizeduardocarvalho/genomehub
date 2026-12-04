@@ -23,9 +23,9 @@ func setupRelatedAssembliesServer(t *testing.T) (*httptest.Server, string, strin
 	}
 	t.Cleanup(func() { s.Close() })
 
-	segCore := []byte("AAAAACCCCCGGGGGTTTTT") // 20 bp shared across G1 and G2
-	segA := []byte("ACGTACGTAC")              // 10 bp unique to G1
-	segB := []byte("TGCATGCATG")              // 10 bp unique to G2
+	segCore := []byte("AAAAACCCCCGGGGGTTTTT")
+	segA := []byte("ACGTACGTAC")
+	segB := []byte("TGCATGCATG")
 
 	hCore, err := s.Put(segCore)
 	if err != nil {
@@ -45,7 +45,6 @@ func setupRelatedAssembliesServer(t *testing.T) (*httptest.Server, string, strin
 		t.Fatal(err)
 	}
 
-	// G1: segA (offset 0..10) + segCore (offset 10..30)
 	seq1 := append(append([]byte(nil), segA...), segCore...)
 	m1 := manifest.Manifest{
 		Version:  1,
@@ -64,7 +63,6 @@ func setupRelatedAssembliesServer(t *testing.T) (*httptest.Server, string, strin
 		t.Fatal(err)
 	}
 
-	// G2: segCore (offset 0..20) + segB (offset 20..30)
 	seq2 := append(append([]byte(nil), segCore...), segB...)
 	m2 := manifest.Manifest{
 		Version:  1,
@@ -143,8 +141,6 @@ func TestDedupAndStreamBlast(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Fake blastn binary: counts subject FASTA records in a counter file and
-	// emits a hit on any record containing "CCCCCGGGGG" at 1-based positions 6..15.
 	countFile := filepath.Join(clientDir, "subject_records.count")
 	fakeBlast := filepath.Join(clientDir, "fake-blastn.sh")
 	script := `#!/bin/sh
@@ -181,7 +177,6 @@ awk '/^>/{name=substr($0,2); next} /CCCCCGGGGG/{pos=index($0,"CCCCCGGGGG"); prin
 		t.Fatalf("runBlast(dedup) failed: %v", err)
 	}
 
-	// Verify blastn received ONLY 3 unique segments (hA, hCore, hB), NOT 4!
 	cntBytes, err := os.ReadFile(countFile)
 	if err != nil {
 		t.Fatal(err)
@@ -190,9 +185,6 @@ awk '/^>/{name=substr($0,2); next} /CCCCCGGGGG/{pos=index($0,"CCCCCGGGGG"); prin
 		t.Fatalf("dedup BLAST searched %q subject records, want 3 unique segments (not 4 naive); hCore=%s", strings.TrimSpace(string(cntBytes)), hCore)
 	}
 
-	// Verify hit on hCore (offset 6..15 inside segCore) mapped to BOTH:
-	//   Moss1 chr1: 10 + 6 = 16 .. 10 + 15 = 25
-	//   Moss2 chr2:  0 + 6 =  6 ..  0 + 15 = 15
 	gotDedup, err := os.ReadFile(dedupOut)
 	if err != nil {
 		t.Fatal(err)
@@ -205,7 +197,6 @@ awk '/^>/{name=substr($0,2); next} /CCCCCGGGGG/{pos=index($0,"CCCCCGGGGG"); prin
 		t.Fatalf("missing mapped Moss2 coordinate (6..15) in dedup BLAST output:\n%s", text)
 	}
 
-	// Verify stream mode produces identical mapped coordinates!
 	streamOut := filepath.Join(clientDir, "stream.tsv")
 	blastMode = "stream"
 	blastOut = streamOut

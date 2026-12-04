@@ -57,7 +57,6 @@ func runVaultRekey(_ *cobra.Command, _ []string) error {
 		return err
 	}
 
-	// Verify admin role and decrypt ALL existing manifests BEFORE mutating disk.
 	mDir := filepath.Join(vDir, "manifests")
 	mFiles, err := filepath.Glob(filepath.Join(mDir, "*.manifest.enc"))
 	if err != nil {
@@ -88,7 +87,6 @@ func runVaultRekey(_ *cobra.Command, _ []string) error {
 		}
 	}
 
-	// Rotate roster key and purge prior_keys in memory (also checks admin role).
 	newKey, err := r.RotateAndPurgePriorKeys(admin)
 	if err != nil {
 		return err
@@ -100,7 +98,6 @@ func runVaultRekey(_ *cobra.Command, _ []string) error {
 	}
 	defer vs.Close()
 
-	// Re-encrypt every unique segment once under newKey (preserving intra-vault dedup!).
 	rekeyedSegs := map[string]vault.VaultSegment{}
 	newSegHashes := map[string]struct{}{}
 	newManifestPaths := map[string]struct{}{}
@@ -164,12 +161,10 @@ func runVaultRekey(_ *cobra.Command, _ []string) error {
 		newManifestPaths[newPath] = struct{}{}
 	}
 
-	// Commit rotated roster (with PriorKeys purged) before removing old blobs.
 	if err := vault.SaveRoster(rosterPath, r); err != nil {
 		return err
 	}
 
-	// Remove obsolete opaque manifests and old ciphertext blobs.
 	for _, item := range loaded {
 		if _, keep := newManifestPaths[item.oldPath]; !keep {
 			_ = os.Remove(item.oldPath)

@@ -20,31 +20,26 @@ test.describe('docs', () => {
     await expect(page).toHaveURL('/docs/getting-started');
     await expect(page.locator('h1')).toHaveText('Getting started');
     if (isMobile) {
-      // Phones get "All guides" plus the pager instead of the full list.
       await expect(page.getByRole('link', { name: 'All guides' })).toBeVisible();
     } else {
       await expect(page.getByRole('navigation', { name: 'Guides' }).getByRole('link', { name: 'Getting started' })).toHaveAttribute('aria-current', 'page');
     }
 
-    // Outline links jump to their sections.
     const outline = page.getByRole('navigation', { name: 'On this page' });
     await outline.getByRole('link', { name: 'Download it' }).click();
     await expect(page).toHaveURL(/#download-it$/);
     await expect(page.locator('#download-it')).toBeInViewport();
 
-    // Every command block has a working copy button.
     if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     const install = page.locator('.prose .code-block').first();
     await install.getByRole('button', { name: 'Copy to clipboard' }).click();
     await expect(install.getByRole('button')).toHaveText('copied');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('install.sh | sh');
 
-    // A link to another guide, written as a .md path in the source.
     await page.locator('.prose').getByRole('link', { name: 'Download recipes' }).first().click();
     await expect(page).toHaveURL('/docs/download-recipes');
     await expect(page.locator('h1')).toHaveText('Download recipes');
 
-    // Pager.
     await page.getByRole('navigation', { name: 'More guides' }).getByRole('link', { name: /Next/ }).click();
     await expect(page).toHaveURL('/docs/pipelines');
     expect(await page.evaluate(() => (window as unknown as { __spa?: boolean }).__spa)).toBe(true);

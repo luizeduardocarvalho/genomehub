@@ -69,7 +69,6 @@ func runAlign(_ *cobra.Command, _ []string) error {
 		return nil
 	}
 
-	// default: TSV to stdout — easy to pipe/grep
 	fmt.Printf("query\tquery_start\tquery_end\ttarget\ttarget_start\ttarget_end\tidentity\tblock_len\n")
 	for _, b := range blocks {
 		fmt.Printf("%s\t%d\t%d\t%s\t%d\t%d\t%.2f%%\t%d\n",

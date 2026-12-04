@@ -6,10 +6,10 @@
 # Sources: Ensembl (release-111) / Ensembl Genomes (release-58, http: their
 # https cert is broken) for the canonical models; NCBI RefSeq/GenBank FTP for
 # everything else. The `assembly` column is the name of the assembly actually
-# downloaded — where it drifts from the originally-requested build, the request
+# downloaded - where it drifts from the originally-requested build, the request
 # is noted in a trailing comment on the line.
 #
-# NOT INCLUDED (JGI Phytozome/MycoCosm portal-only, auth-gated — no open mirror
+# NOT INCLUDED (JGI Phytozome/MycoCosm portal-only, auth-gated - no open mirror
 # under the exact requested version): Ppatens_v3, MpTak_v6.1, Copci_AmutBmut1,
 # Pleos_PC15_v2, Lenedo1, Schco3. Closest OPEN assemblies are listed instead
 # (different version). To get the exact JGI build, paste your portal-signed URL.
@@ -79,5 +79,5 @@ ASM30057v2	Agaricus bisporus var. bisporus H97	https://ftp.ncbi.nlm.nih.gov/geno
 ASM5601036v1	Lentinula edodes	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/056/010/365/GCA_056010365.1_ASM5601036v1/GCA_056010365.1_ASM5601036v1_genomic.fna.gz	# requested Lenedo1 (JGI portal-only)
 ASM5686996v1	Schizophyllum commune	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/056/869/965/GCA_056869965.1_ASM5686996v1/GCA_056869965.1_ASM5686996v1_genomic.fna.gz	# requested Schco3 (JGI portal-only)
 ASM980591v1	Neurospora crassa OR74A	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/009/805/915/GCA_009805915.1_ASM980591v1/GCA_009805915.1_ASM980591v1_genomic.fna.gz	# NC12 / Neurospora crassa
-# Pleos_PC15_v2	Pleurotus ostreatus	(JGI MycoCosm portal-only — paste signed URL)
-# Copci_AmutBmut1	Coprinopsis cinerea	(JGI MycoCosm portal-only — paste signed URL)
+# Pleos_PC15_v2	Pleurotus ostreatus	(JGI MycoCosm portal-only - paste signed URL)
+# Copci_AmutBmut1	Coprinopsis cinerea	(JGI MycoCosm portal-only - paste signed URL)

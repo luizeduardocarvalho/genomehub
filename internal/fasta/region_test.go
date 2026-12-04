@@ -71,10 +71,8 @@ chr2	20	30
 }
 
 func TestOverlappingSegments(t *testing.T) {
-	// Segments: [0,10), [10,25), [25,40), [40,50)
 	lens := []int{10, 15, 15, 10}
 
-	// Strictly inside segment 1: [12, 20) -> only seg 1 needed!
 	fi, li, ss, se, err := OverlappingSegments(lens, 12, 20)
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +81,6 @@ func TestOverlappingSegments(t *testing.T) {
 		t.Fatalf("got (%d,%d,%d,%d), want (1,1,2,10)", fi, li, ss, se)
 	}
 
-	// Spanning boundary between seg 1 and seg 2: [22, 30) -> segs [1..2]
 	fi, li, ss, se, err = OverlappingSegments(lens, 22, 30)
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +89,6 @@ func TestOverlappingSegments(t *testing.T) {
 		t.Fatalf("got (%d,%d,%d,%d), want (1,2,12,20)", fi, li, ss, se)
 	}
 
-	// Out of bounds
 	if _, _, _, _, err := OverlappingSegments(lens, 45, 55); err == nil {
 		t.Fatalf("expected out of bounds error")
 	}

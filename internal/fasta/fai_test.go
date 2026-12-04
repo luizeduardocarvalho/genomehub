@@ -9,11 +9,11 @@ import (
 
 func TestWriteWithFAIRandomAccessVerification(t *testing.T) {
 	chroms := []Chromosome{
-		{Name: "chr1", Sequence: bytes.Repeat([]byte("ACGTN"), 27)}, // 135 bp (2 full 60-bp lines + 15 bp)
-		{Name: "chr2", Sequence: bytes.Repeat([]byte("TGCA"), 15)},  // 60 bp (exact 1 line)
-		{Name: "chr3", Sequence: []byte("GATTACA")},                 // 7 bp (< 60 bp)
-		{Name: "chrEmpty", Sequence: nil},                           // 0 bp
-		{Name: "chr4", Sequence: bytes.Repeat([]byte("CTAG"), 20)},  // 80 bp (after empty chrom)
+		{Name: "chr1", Sequence: bytes.Repeat([]byte("ACGTN"), 27)},
+		{Name: "chr2", Sequence: bytes.Repeat([]byte("TGCA"), 15)},
+		{Name: "chr3", Sequence: []byte("GATTACA")},
+		{Name: "chrEmpty", Sequence: nil},
+		{Name: "chr4", Sequence: bytes.Repeat([]byte("CTAG"), 20)},
 	}
 
 	faPath := filepath.Join(t.TempDir(), "test.fa")
@@ -33,7 +33,6 @@ func TestWriteWithFAIRandomAccessVerification(t *testing.T) {
 		t.Fatalf("entries = %d, want %d", len(entries), len(chroms))
 	}
 
-	// Verify samtools faidx random-access byte math against the actual written FASTA file.
 	raw, err := os.ReadFile(faPath)
 	if err != nil {
 		t.Fatalf("ReadFile(fa): %v", err)
@@ -54,7 +53,6 @@ func TestWriteWithFAIRandomAccessVerification(t *testing.T) {
 		}
 	}
 
-	// Round-trip via fasta.Read still matches.
 	got, err := Read(faPath)
 	if err != nil || len(got) != len(chroms) {
 		t.Fatalf("Read after WriteWithFAI: len=%d err=%v", len(got), err)

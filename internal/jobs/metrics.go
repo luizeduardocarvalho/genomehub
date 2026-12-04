@@ -7,8 +7,6 @@ import (
 
 const promContentType = "text/plain; version=0.0.4; charset=utf-8"
 
-// handleMetrics exposes coordinator queue & MEM verification counters in
-// Prometheus text format.
 func (c *Coordinator) handleMetrics(w http.ResponseWriter, _ *http.Request) {
 	var pending, claimed, done, foundTotal, validTotal int
 	for _, j := range c.q.List() {

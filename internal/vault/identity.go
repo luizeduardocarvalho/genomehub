@@ -1,10 +1,3 @@
-// Package vault implements Labs & Encrypted Vaults (ADR 0005): researcher
-// identities, X25519 key wrapping, 4 KB-padded keyed convergent AES-256-GCM
-// segment encryption, signed vault rosters, encrypted manifests, embargo
-// enforcement, and write-only sequencing vendor drop-box packages.
-//
-// All cryptographic primitives come from the Go 1.24 standard library
-// (crypto/ed25519, crypto/ecdh, crypto/aes, crypto/cipher) plus github.com/zeebo/blake3.
 package vault
 
 import (
@@ -30,21 +23,17 @@ import (
 const (
 	wrapAAD           = "genomehub-vault-wrap-v1"
 	identityEncAAD    = "genomehub-identity-v2"
-	identityPBKDF2Itr = 210_000 // OWASP 2024 recommended minimum for PBKDF2-HMAC-SHA512
+	identityPBKDF2Itr = 210_000
 )
 
-// ErrPassphraseRequired is returned when loading a passphrase-encrypted (v2)
-// researcher identity file without providing a passphrase.
 var ErrPassphraseRequired = errors.New("researcher identity is encrypted; passphrase required")
 
-// PublicIdentity is the shareable public bundle of a lab or researcher.
 type PublicIdentity struct {
 	Name    string `json:"name,omitempty"`
-	SignPub string `json:"sign_pub"` // hex-encoded 32-byte Ed25519 public key
-	BoxPub  string `json:"box_pub"`  // hex-encoded 32-byte X25519 public key
+	SignPub string `json:"sign_pub"`
+	BoxPub  string `json:"box_pub"`
 }
 
-// Identity holds a researcher's Ed25519 signing keypair and X25519 encryption keypair.
 type Identity struct {
 	Name     string
 	SignPriv ed25519.PrivateKey
@@ -70,7 +59,6 @@ type identitySecretPayload struct {
 	BoxPriv  string `json:"box_priv"`
 }
 
-// GenerateIdentity creates a fresh Ed25519 + X25519 researcher identity.
 func GenerateIdentity(name string) (*Identity, error) {
 	signPub, signPriv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -89,7 +77,6 @@ func GenerateIdentity(name string) (*Identity, error) {
 	}, nil
 }
 
-// Public returns the shareable public identity bundle.
 func (id *Identity) Public() PublicIdentity {
 	return PublicIdentity{
 		Name:    id.Name,
@@ -98,15 +85,10 @@ func (id *Identity) Public() PublicIdentity {
 	}
 }
 
-// SaveIdentity writes the private identity file (0600) and optional public bundle (0644).
 func SaveIdentity(privPath, pubPath string, id *Identity) error {
 	return SaveIdentityWithPassphrase(privPath, pubPath, id, "")
 }
 
-// SaveIdentityWithPassphrase writes the private identity file (0600) and
-// optional public bundle (0644). When passphrase is non-empty, private keys are
-// encrypted at rest (format version 2) using PBKDF2-HMAC-SHA512 (210k
-// iterations, 16-byte random salt) + AES-256-GCM.
 func SaveIdentityWithPassphrase(privPath, pubPath string, id *Identity, passphrase string) error {
 	if err := os.MkdirAll(filepath.Dir(privPath), 0o700); err != nil {
 		return err
@@ -184,15 +166,10 @@ func SaveIdentityWithPassphrase(privPath, pubPath string, id *Identity, passphra
 	return nil
 }
 
-// LoadIdentity loads a private researcher identity from disk (unencrypted v1).
-// For passphrase-encrypted v2 files, returns ErrPassphraseRequired; use
-// LoadIdentityWithPassphrase instead.
 func LoadIdentity(privPath string) (*Identity, error) {
 	return LoadIdentityWithPassphrase(privPath, "")
 }
 
-// LoadIdentityWithPassphrase loads a v1 (unencrypted) or v2 (passphrase-encrypted)
-// researcher identity from disk.
 func LoadIdentityWithPassphrase(privPath, passphrase string) (*Identity, error) {
 	raw, err := os.ReadFile(privPath)
 	if err != nil {
@@ -275,7 +252,6 @@ func LoadIdentityWithPassphrase(privPath, passphrase string) (*Identity, error) 
 	}, nil
 }
 
-// LoadPublicIdentity loads a researcher or lab public bundle JSON from disk.
 func LoadPublicIdentity(pubPath string) (PublicIdentity, error) {
 	raw, err := os.ReadFile(pubPath)
 	if err != nil {
@@ -291,7 +267,6 @@ func LoadPublicIdentity(pubPath string) (PublicIdentity, error) {
 	return pub, nil
 }
 
-// Validate checks that SignPub and BoxPub are valid 32-byte hex keys.
 func (p PublicIdentity) Validate() error {
 	sb, err := hex.DecodeString(strings.TrimSpace(p.SignPub))
 	if err != nil || len(sb) != ed25519.PublicKeySize {
@@ -307,12 +282,10 @@ func (p PublicIdentity) Validate() error {
 	return nil
 }
 
-// WrappedKey holds a symmetric key wrapped to a single recipient's X25519
-// public key using ephemeral ECDH + BLAKE3 KDF + AES-256-GCM.
 type WrappedKey struct {
-	EphemeralPub string `json:"ephemeral_pub"` // hex X25519 ephemeral public key
-	Nonce        string `json:"nonce"`         // base64 12-byte AES-GCM nonce
-	Ciphertext   string `json:"ciphertext"`    // base64 AES-GCM ciphertext + tag
+	EphemeralPub string `json:"ephemeral_pub"`
+	Nonce        string `json:"nonce"`
+	Ciphertext   string `json:"ciphertext"`
 }
 
 func deriveWrapKEK(shared, ephPub, recipPub []byte) [32]byte {
@@ -326,7 +299,6 @@ func deriveWrapKEK(shared, ephPub, recipPub []byte) [32]byte {
 	return kek
 }
 
-// WrapKey encrypts secret so only the holder of recipientBoxPubHex's private X25519 key can unwrap it.
 func WrapKey(recipientBoxPubHex string, secret []byte) (WrappedKey, error) {
 	recipBytes, err := hex.DecodeString(strings.TrimSpace(recipientBoxPubHex))
 	if err != nil {
@@ -366,7 +338,6 @@ func WrapKey(recipientBoxPubHex string, secret []byte) (WrappedKey, error) {
 	}, nil
 }
 
-// UnwrapKey decrypts a WrappedKey using id's private X25519 key.
 func UnwrapKey(id *Identity, w WrappedKey) ([]byte, error) {
 	ephBytes, err := hex.DecodeString(strings.TrimSpace(w.EphemeralPub))
 	if err != nil {

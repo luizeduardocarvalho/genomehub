@@ -70,7 +70,6 @@ func runPublish(_ *cobra.Command, _ []string) error {
 	}
 	defer s.Close()
 
-	// Unique segment hashes referenced by the manifest, in first-seen order.
 	seen := map[string]struct{}{}
 	var hashes []string
 	for _, c := range m.Chromosomes {
@@ -141,7 +140,6 @@ func runPublish(_ *cobra.Command, _ []string) error {
 		return firstErr
 	}
 
-	// All segments present on the origin — now publish the manifest.
 	if err := uploadManifest(base, m.Assembly, raw); err != nil {
 		return fmt.Errorf("publish manifest: %w", err)
 	}
@@ -158,7 +156,6 @@ func runPublish(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-// originHasSegment probes HEAD /segments/{hash}; 200 = present, 404 = missing.
 func originHasSegment(base, hash string) (bool, error) {
 	req, err := http.NewRequest(http.MethodHead, base+"/segments/"+hash, nil)
 	if err != nil {
@@ -209,8 +206,6 @@ func uploadManifest(base, assembly string, raw []byte) error {
 	return nil
 }
 
-// statusError turns a non-2xx response into an error carrying the server's body
-// (e.g. "401 unauthorized", "422 N referenced segments missing").
 func statusError(resp *http.Response) error {
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 	msg := strings.TrimSpace(string(body))

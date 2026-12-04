@@ -49,8 +49,6 @@ func TestNodeServesGenomeSummary(t *testing.T) {
 	}
 }
 
-// A tracked manifest's .sig arrives after the manifest is installed; the signed
-// flag must follow the file, not whatever was true when the manifest was parsed.
 func TestSignedFlagFollowsSigFileAfterCaching(t *testing.T) {
 	s := openStore(t)
 	catDir := t.TempDir()
@@ -63,7 +61,7 @@ func TestSignedFlagFollowsSigFileAfterCaching(t *testing.T) {
 	defer srv.Close()
 
 	var sum httpapi.GenomeSummary
-	getJSON(t, srv.URL+"/genomes/G1/summary.json", &sum) // parses and caches the manifest
+	getJSON(t, srv.URL+"/genomes/G1/summary.json", &sum)
 	if sum.Signed {
 		t.Fatal("no .sig yet, summary claims signed")
 	}

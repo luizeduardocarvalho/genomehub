@@ -22,7 +22,6 @@ func TestStoreFsckDetectsAndRepairsCorruption(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Clean store passes fsck with zero corruptions.
 	rep, err := s.Fsck(false)
 	if err != nil {
 		t.Fatalf("clean Fsck: %v", err)
@@ -31,20 +30,17 @@ func TestStoreFsckDetectsAndRepairsCorruption(t *testing.T) {
 		t.Fatalf("unexpected clean report: %+v", rep)
 	}
 
-	// Simulate bit-rot on h2 directly in BadgerDB.
 	if err := s.db.Update(func(txn *badger.Txn) error {
 		return txn.Set([]byte(h2), []byte("CORRUPT_BYTE"))
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// Also insert a non-segment index key (containing ':') to verify fsck ignores metadata keys.
 	if err := s.db.Update(func(txn *badger.Txn) error {
 		return txn.Set([]byte("seg:metadata"), []byte("ignore-me"))
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	// Dry-run fsck detects h2 without deleting it.
 	rep, err = s.Fsck(false)
 	if err != nil {
 		t.Fatalf("Fsck(false): %v", err)
@@ -56,7 +52,6 @@ func TestStoreFsckDetectsAndRepairsCorruption(t *testing.T) {
 		t.Fatalf("dry-run fsck must not delete corrupted segment")
 	}
 
-	// Repair mode deletes h2 while leaving h1 intact.
 	rep, err = s.Fsck(true)
 	if err != nil {
 		t.Fatalf("Fsck(true): %v", err)
@@ -71,7 +66,6 @@ func TestStoreFsckDetectsAndRepairsCorruption(t *testing.T) {
 		t.Fatalf("expected healthy segment %s to remain", h1)
 	}
 
-	// Subsequent fsck is clean.
 	rep, err = s.Fsck(false)
 	if err != nil {
 		t.Fatalf("post-repair Fsck: %v", err)

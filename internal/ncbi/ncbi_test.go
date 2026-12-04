@@ -34,7 +34,6 @@ func serve(t *testing.T, routes map[string]string) *Client {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, ok := routes[r.URL.Path]
 		if !ok {
-			// NCBI answers unknown names with 200 and an error message, no reports.
 			w.Write([]byte(`{"messages":[{"error":{"message":"No genomes found"}}]}`))
 			return
 		}
@@ -47,7 +46,6 @@ func serve(t *testing.T, routes map[string]string) *Client {
 func TestAssemblyByNamePrefersRefSeqCopy(t *testing.T) {
 	c := serve(t, map[string]string{
 		"/genome/assembly_name/ASM1v1/dataset_report": report(
-			// Real NCBI data: the twins' versions differ, only paired_accession links them.
 			pairedEntry("GCA_000011425.1", "GCF_000011425.2", "ASM1v1", 227321, "29828291"),
 			pairedEntry("GCF_000011425.2", "GCA_000011425.1", "ASM1v1", 227321, "29828291"),
 		),

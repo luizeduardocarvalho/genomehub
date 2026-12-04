@@ -1,11 +1,5 @@
 package fmindex
 
-// Pure-Go linear-time SA-IS (Suffix Array by Induced Sorting; Nong, Zhang, and
-// Chan, 2009) operating in O(n) worst-case time and O(n) space for arbitrary
-// byte slices (including embedded 0x00 bytes and highly repetitive DNA).
-
-// bitset stores 1 bit per suffix position (S-type = 1, L-type = 0) using 8x
-// less memory than []bool.
 type typeBits []byte
 
 func newTypeBits(n int) typeBits {
@@ -24,10 +18,6 @@ func (b typeBits) isLMS(i int) bool {
 	return i > 0 && b.isS(i) && !b.isS(i-1)
 }
 
-// buildSuffixArraySAIS computes the lexicographical suffix array of t in O(n)
-// worst-case time and O(n) space. It works for any byte slice t (whether or not
-// t ends in a unique sentinel) by treating byte values 0..255 as 1..256 and
-// appending a virtual unique minimum sentinel 0 at index len(t).
 func buildSuffixArraySAIS(t []byte) []int32 {
 	m := len(t)
 	if m == 0 {
@@ -37,10 +27,9 @@ func buildSuffixArraySAIS(t []byte) []int32 {
 		return []int32{0}
 	}
 
-	n := m + 1 // virtual sentinel 0 at index m
+	n := m + 1
 	sa := make([]int32, n)
 	saisBytes(t, sa)
-	// sa[0] is always the virtual empty sentinel suffix at index m.
 	return sa[1:]
 }
 
@@ -51,13 +40,10 @@ func byteAt(t []byte, i int) int {
 	return int(t[i]) + 1
 }
 
-// saisBytes runs top-level SA-IS directly on []byte (with virtual sentinel 0 at
-// index len(t)) to avoid allocating a 4*n int32 copy of the input sequence.
 func saisBytes(t []byte, sa []int32) {
-	const K = 257 // 0 (virtual sentinel) + 1..256 (byte values + 1)
+	const K = 257
 	n := len(t) + 1
 
-	// 1. Classify suffixes as S-type (1) or L-type (0).
 	tb := newTypeBits(n)
 	tb.setS(n - 1)
 	for i := n - 2; i >= 0; i-- {
@@ -68,7 +54,7 @@ func saisBytes(t []byte, sa []int32) {
 	}
 
 	var freq [K]int32
-	freq[0] = 1 // virtual sentinel at index n-1
+	freq[0] = 1
 	for _, c := range t {
 		freq[int(c)+1]++
 	}
@@ -90,7 +76,6 @@ func saisBytes(t []byte, sa []int32) {
 	}
 
 	induce := func() {
-		// L-type pass (left to right)
 		initBuckets(false)
 		for i := 0; i < n; i++ {
 			j := int(sa[i]) - 1
@@ -100,7 +85,6 @@ func saisBytes(t []byte, sa []int32) {
 				bkt[c]++
 			}
 		}
-		// S-type pass (right to left)
 		initBuckets(true)
 		for i := n - 1; i >= 0; i-- {
 			j := int(sa[i]) - 1
@@ -112,7 +96,6 @@ func saisBytes(t []byte, sa []int32) {
 		}
 	}
 
-	// 2. Place all LMS indices at the ends of their buckets and induce sort.
 	for i := range sa {
 		sa[i] = -1
 	}
@@ -126,7 +109,6 @@ func saisBytes(t []byte, sa []int32) {
 	}
 	induce()
 
-	// 3. Compact sorted LMS indices into sa[0..n1-1].
 	n1 := 0
 	for i := 0; i < n; i++ {
 		if tb.isLMS(int(sa[i])) {
@@ -138,7 +120,6 @@ func saisBytes(t []byte, sa []int32) {
 		sa[i] = -1
 	}
 
-	// 4. Name each distinct LMS substring.
 	name := 0
 	prev := -1
 	for i := 0; i < n1; i++ {
@@ -164,7 +145,6 @@ func saisBytes(t []byte, sa []int32) {
 		sa[n1+pos/2] = int32(name - 1)
 	}
 
-	// Compact reduced string s1 into sa[n-n1 : n] in original text order.
 	j := n - 1
 	for i := n - 1; i >= n1; i-- {
 		if sa[i] >= 0 {
@@ -173,7 +153,6 @@ func saisBytes(t []byte, sa []int32) {
 		}
 	}
 
-	// 5. Solve reduced problem recursively if LMS names are not yet unique.
 	sa1 := sa[:n1]
 	s1 := sa[n-n1:]
 	if name < n1 {
@@ -184,7 +163,6 @@ func saisBytes(t []byte, sa []int32) {
 		}
 	}
 
-	// 6. Map sorted LMS indices back to original positions and run final induce.
 	j = 0
 	for i := 1; i < n; i++ {
 		if tb.isLMS(i) {
@@ -209,8 +187,6 @@ func saisBytes(t []byte, sa []int32) {
 	induce()
 }
 
-// saisInt32 runs SA-IS on an integer alphabet [0..K) where s[len(s)-1] == 0 is
-// the unique minimum sentinel. Writes the sorted suffix array into sa.
 func saisInt32(s []int32, sa []int32, K int) {
 	n := len(s)
 	switch n {

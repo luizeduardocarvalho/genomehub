@@ -24,8 +24,6 @@ func init() {
 	ingestCmd.Flags().BoolVar(&ingestWithAnnotation, "with-annotation", false, "for NCBI accessions, also download GENOME_GFF into --catalog and set annotation_url in the manifest")
 }
 
-// maybeDownloadAnnotation fetches the manifest's paired GFF3/GTF annotation
-// when --with-annotation (or --annotation-out) is set on `download`.
 func maybeDownloadAnnotation(assembly, fastaOut string) (string, error) {
 	if !downloadWithAnnotation && strings.TrimSpace(downloadAnnotationOut) == "" {
 		return "", nil
@@ -96,9 +94,6 @@ func defaultAnnotationPath(assembly, fastaOut, annURL string) string {
 	return base + ext
 }
 
-// downloadPairedAnnotation downloads an annotation file from annURL (direct
-// GFF3/GTF/gzip or an NCBI Datasets ZIP package) and writes it atomically to
-// dstPath (derived via defaultAnnotationPath when customOut is empty).
 func downloadPairedAnnotation(assembly, fastaOut, customOut, annURL string) (string, int64, error) {
 	u, err := url.Parse(annURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -158,8 +153,6 @@ func downloadPairedAnnotation(assembly, fastaOut, customOut, annURL string) (str
 	return dstPath, fi.Size(), nil
 }
 
-// extractAnnotationFromZip extracts the primary GFF3/GTF annotation file from
-// a downloaded ZIP archive (such as an NCBI Datasets package) to dstPath.
 func extractAnnotationFromZip(zipPath, dstPath string) (int64, error) {
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {

@@ -21,23 +21,10 @@ var cmdStart time.Time
 var logJSON bool
 var logLevel string
 
-// insecureTLS, when set, makes every outbound HTTPS request skip certificate
-// verification. It exists for self-signed certs in development/testing; never
-// use it against a real origin. Because it patches the default transport, all
-// commands that use http.Get/http.Post/http.DefaultClient inherit it without
-// per-call wiring.
 var insecureTLS bool
 
-// authToken gates the mutating control plane (/actions/*). Resolved from the
-// --auth-token flag or the GENOMEHUB_TOKEN env var (env preferred — flags are
-// visible in `ps`). On serve/node it is the token enforced; on client commands
-// it is the token sent. Empty means auth disabled.
 var authToken string
 
-// bearerTransport attaches the configured token ONLY to outbound cmdHTTP
-// requests whose scheme+host has been explicitly registered via allowAuthFor.
-// This prevents a saved control-plane token from leaking to third-party
-// trackers, coordinators, or peer nodes.
 type bearerTransport struct {
 	rt      http.RoundTripper
 	token   string
@@ -83,7 +70,6 @@ func (b *bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return b.rt.RoundTrip(r)
 }
 
-// allowAuthFor permits cmdHTTP to send authToken to baseURL's origin.
 func allowAuthFor(baseURL string) {
 	if bt, ok := cmdHTTP.Transport.(*bearerTransport); ok {
 		bt.allow(baseURL)
@@ -94,8 +80,6 @@ var rootCmd = &cobra.Command{
 	Use:   "genomehub",
 	Short: "Content-addressable genomic data protocol",
 	PersistentPreRun: func(cmd *cobra.Command, _ []string) {
-		// Flags parsed fine; from here a failure is an operational error, and
-		// reprinting the whole usage text would bury the actual message.
 		cmd.SilenceUsage = true
 		cmdStart = time.Now()
 		startReleaseCheck(cmd.Name())
@@ -121,7 +105,7 @@ var rootCmd = &cobra.Command{
 			authToken = os.Getenv("GENOMEHUB_TOKEN")
 		}
 		if authToken == "" {
-			authToken = loadCLIConfig().AuthToken // persisted fallback
+			authToken = loadCLIConfig().AuthToken
 		}
 		if authToken != "" {
 			cmdHTTP.Transport = &bearerTransport{rt: http.DefaultTransport, token: authToken}
@@ -138,10 +122,10 @@ var rootCmd = &cobra.Command{
 }
 
 func Execute() {
+	assignCommandGroups(rootCmd)
 	c, err := rootCmd.ExecuteC()
 	switch {
 	case outdatedFor != nil:
-		// The mirror already said this binary is too old; one message is enough.
 		if err != nil && !strings.Contains(err.Error(), upgradeCommand()) {
 			printCompatFailureHint()
 		}
@@ -165,16 +149,10 @@ func sketchDir() string {
 	return filepath.Join(filepath.Dir(storeDir), "sketches")
 }
 
-// eventsPath is the local activity log (import/download history) kept beside the
-// store, tailed by a running node into its /status.
 func eventsPath() string {
 	return filepath.Join(filepath.Dir(storeDir), "events.jsonl")
 }
 
-// manifestCacheDir holds manifests fetched by `download`, kept beside the store.
-// A node merges these into its catalog so a pure cache peer can name (and show
-// coverage for) the genomes whose segments it holds — answering "am I seeding X?"
-// even when it was started with an empty catalog.
 func manifestCacheDir() string {
 	return filepath.Join(filepath.Dir(storeDir), "manifests")
 }

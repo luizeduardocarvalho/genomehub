@@ -13,13 +13,10 @@ import { Badge, CommandLine, EmptyState, ErrorState } from '../components/ui';
 interface GenomeData {
   entry: RegistryEntry | undefined;
   summary: GenomeSummary | undefined;
-  /** The summary exists but could not be fetched (5xx, timeout); 404 is not an error. */
   summaryError?: Error;
 }
 
 async function loadGenome(assembly: string, signal: AbortSignal): Promise<GenomeData> {
-  // The summary is optional (older mirrors do not publish one); the registry
-  // entry is the source of truth for whether the genome exists at all.
   const [registry, summary] = await Promise.all([
     getRegistry(),
     loadSummary(assembly, signal).then(
@@ -227,8 +224,6 @@ function DownloadBuilder({
   const [noVerify, setNoVerify] = useState(false);
   const compat = useClientCompat();
 
-  // With a sequence list, --chrom comes from the table's checkboxes; without
-  // one, the user types names.
   const chroms =
     scope !== 'sequences'
       ? []
@@ -387,13 +382,12 @@ function RegionHints({ text, sequences }: { text: string; sequences?: SequenceSu
   const lines = text.split('\n').filter(l => l.trim());
   if (!lines.length) return null;
   const errs = lines.map(l => checkRegion(l, sequences)).filter((e): e is string => !!e);
-  if (errs.length) return null; // surfaced with the command
+  if (errs.length) return null;
   return <p class="muted small ok-hint">✓ {plural(lines.length, 'region')} valid</p>;
 }
 
 function Segmented<T extends string>({ name, value, onChange, options }: { name: string; value: T; onChange: (v: T) => void; options: [T, string][] }) {
   return (
-    // On phones: one row for up to 3 options, otherwise a 2-column grid (never a ragged last row).
     <div class="segmented" role="radiogroup" style={{ '--seg-cols': options.length <= 3 ? options.length : 2 }}>
       {options.map(([v, label]) => (
         <label key={v} class={v === value ? 'on' : undefined}>

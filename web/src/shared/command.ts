@@ -1,6 +1,5 @@
 import type { SequenceSummary } from './types';
 
-/** Quote a value for POSIX shells only when it needs it. */
 export function shellQuote(s: string): string {
   if (s === '') return "''";
   return /^[A-Za-z0-9._\-/:,=@+]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
@@ -17,13 +16,10 @@ export const OUTPUT_LABELS: Record<OutputFormat, string> = {
 export interface DownloadOptions {
   assembly: string;
   format: OutputFormat;
-  /** Whole sequences to keep (--chrom). Empty means all. */
   chroms: string[];
-  /** 1-based inclusive intervals, as typed (--region). */
   regions: string[];
   fai: boolean;
   annotation: boolean;
-  /** Only meaningful for unsigned manifests: the user explicitly accepted unverified data. */
   noVerify: boolean;
 }
 
@@ -33,10 +29,6 @@ export interface ParsedRegion {
   end?: number;
 }
 
-/**
- * Parse a region exactly like internal/fasta.ParseRegion: "chr", "chr:start",
- * "chr:start-", or "chr:start-end", 1-based inclusive, commas allowed in numbers.
- */
 export function parseRegion(spec: string): ParsedRegion | { error: string } {
   const s = spec.trim();
   if (!s) return { error: 'empty region' };
@@ -60,7 +52,6 @@ export function parseRegion(spec: string): ParsedRegion | { error: string } {
   return { chrom, start, end };
 }
 
-/** Validate a region against the genome's sequences (when known). */
 export function checkRegion(spec: string, sequences: SequenceSummary[] | undefined): string | undefined {
   const r = parseRegion(spec);
   if ('error' in r) return r.error;
@@ -74,7 +65,6 @@ export function checkRegion(spec: string, sequences: SequenceSummary[] | undefin
 export interface BuiltCommand {
   text: string;
   outputPath?: string;
-  /** Problems that would make the CLI reject the command. */
   errors: string[];
 }
 
@@ -84,15 +74,6 @@ export function outputPath(assembly: string, format: OutputFormat, subset: boole
   return format === 'bgz' ? `${base}.fa.bgz` : `${base}.${format}`;
 }
 
-/**
- * Build a `genomehub download` command. It relies on the CLI's built-in
- * defaults for --server, --tracker and --verify-key (the public mirror and its
- * key), so the command stays short and verification stays on by default.
- */
-/**
- * --chrom is a cobra StringSlice, which parses its value as one CSV record:
- * names containing a comma, quote or leading space must be CSV-quoted.
- */
 export function csvField(s: string): string {
   return /[",\r\n]|^\s|\s$/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
@@ -102,8 +83,6 @@ export function buildDownloadCommand(o: DownloadOptions, sequences?: SequenceSum
   const regions = o.regions.map(r => r.trim()).filter(Boolean);
   const chroms = o.chroms.filter(Boolean);
   const subset = regions.length > 0 || chroms.length > 0;
-  // A name starting with "-" would be parsed as a flag however it is quoted,
-  // so pass it as the value of --assembly instead of positionally.
   const argv = o.assembly.startsWith('-')
     ? ['genomehub', 'download', shellQuote(`--assembly=${o.assembly}`)]
     : ['genomehub', 'download', shellQuote(o.assembly)];
@@ -117,8 +96,6 @@ export function buildDownloadCommand(o: DownloadOptions, sequences?: SequenceSum
   }
 
   const out = outputPath(o.assembly, o.format, subset);
-  // The CLI defaults to <assembly>.fa, so only spell out non-default paths.
-  // "--output=<path>" keeps a path starting with "-" from reading as a flag.
   if (o.format === 'stdout') argv.push('--output', '-');
   else if (out!.startsWith('-')) argv.push(shellQuote(`--output=${out}`));
   else if (out !== `${o.assembly}.fa`) argv.push('--output', shellQuote(out!));

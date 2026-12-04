@@ -48,9 +48,6 @@ func init() {
 	rootCmd.AddCommand(gcCmd)
 }
 
-// collectLiveHashes gathers every segment hash referenced by manifests or
-// delta recipes in the given directories and explicit files, plus the list of
-// manifest paths for optional index rebuild.
 func collectLiveHashes(dirs, files []string) (live map[string]struct{}, manifestPaths []string, sources int, err error) {
 	live = map[string]struct{}{}
 	seenManifest := map[string]struct{}{}
@@ -92,12 +89,12 @@ func collectLiveHashes(dirs, files []string) (live map[string]struct{}, manifest
 		if scanErr != nil {
 			return nil, nil, 0, fmt.Errorf("scan %s: %w", dir, scanErr)
 		}
-		for _, p := range cat.Manifests {
+		for _, p := range cat.ManifestPaths {
 			if err := addManifest(p); err != nil {
 				return nil, nil, 0, fmt.Errorf("read manifest %s: %w", p, err)
 			}
 		}
-		for _, p := range cat.Recipes {
+		for _, p := range cat.RecipePaths {
 			if err := addRecipe(p); err != nil {
 				return nil, nil, 0, fmt.Errorf("read recipe %s: %w", p, err)
 			}
@@ -112,7 +109,6 @@ func collectLiveHashes(dirs, files []string) (live map[string]struct{}, manifest
 			continue
 		}
 		if err := addManifest(f); err != nil {
-			// Fall back to delta recipe parsing if caller passed a recipe with another name.
 			if rerr := addRecipe(f); rerr != nil {
 				return nil, nil, 0, fmt.Errorf("read %s: %w", f, err)
 			}
@@ -145,7 +141,7 @@ func runGC(_ *cobra.Command, _ []string) error {
 	}
 
 	if sources == 0 && !gcForce {
-		return fmt.Errorf("no manifests or delta recipes found in %s — pass --manifest / --manifest-dir to protect live genomes, or --force to remove all %d segments",
+		return fmt.Errorf("no manifests or delta recipes found in %s - pass --manifest / --manifest-dir to protect live genomes, or --force to remove all %d segments",
 			manifestCacheDir(), len(sizes))
 	}
 
@@ -181,7 +177,6 @@ func runGC(_ *cobra.Command, _ []string) error {
 	}
 	afterDisk := dirSizeBytes(storeDir)
 
-	// Keep the local segment index consistent if one exists.
 	if len(orphans) > 0 {
 		if _, statErr := os.Stat(indexDir()); statErr == nil {
 			if idx, ierr := index.Open(indexDir()); ierr == nil {

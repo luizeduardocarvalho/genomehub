@@ -1,4 +1,3 @@
-/* ══ GenomeHub portal ══ */
 #app { display:flex; flex-direction:column; min-height:100vh; }
 .portal-main { flex:1; }
 .skip-link { position:absolute; left:-9999px; top:8px; z-index:200; background:var(--cyan); color:var(--bg); padding:8px 12px; font-size:12px; }
@@ -31,7 +30,6 @@ a.inline, .page-sub a, .state a, .muted a { color:var(--cyan); }
 code { color:var(--text); font-size:.95em; }
 code.key { color:var(--dim); word-break:break-all; }
 
-/* ══ Toolbar / search ══ */
 .toolbar { display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap; }
 .search {
   flex:1; min-width:min(100%,280px); display:flex; align-items:center; gap:10px;
@@ -63,7 +61,6 @@ code.key { color:var(--dim); word-break:break-all; }
 }
 .select select option { background:var(--bg-card); }
 
-/* ══ Facet chips ══ */
 .facets { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
 .facets-label { color:var(--dim); font-size:10px; text-transform:uppercase; letter-spacing:.14em; width:48px; flex:none; }
 .chip {
@@ -90,7 +87,6 @@ code.key { color:var(--dim); word-break:break-all; }
 
 .result-meta { display:flex; align-items:center; gap:14px; color:var(--dim); font-size:11px; margin:22px 0 10px; }
 
-/* ══ Genome list ══ */
 .glist { border:1px solid var(--line); background:var(--bg-2); }
 .glist ul { list-style:none; margin:0; padding:0; }
 .glist li + li { border-top:1px solid var(--line-soft); }
@@ -136,7 +132,6 @@ a.grow-row:hover .g-asm-name { color:var(--cyan); }
 
 .more { text-align:center; margin-top:20px; }
 
-/* ══ Empty / error states ══ */
 .state { border:1px dashed var(--line-strong); padding:36px 28px; margin-bottom:24px; text-align:center; color:var(--muted); font-size:13px; line-height:1.7; }
 .state p { max-width:620px; margin:8px auto 18px; }
 .state .cmdline { max-width:520px; margin:0 auto; text-align:left; }
@@ -145,7 +140,6 @@ a.grow-row:hover .g-asm-name { color:var(--cyan); }
 .state-error { border-color:#5a2a36; }
 .state-error .state-title { color:var(--red); }
 
-/* ══ Genome detail ══ */
 .crumbs { display:flex; gap:10px; color:var(--dim); font-size:11px; margin-bottom:28px; letter-spacing:.04em; min-width:0; }
 .crumbs a { color:var(--muted); }
 .crumbs a:hover { color:var(--cyan); }
@@ -187,7 +181,6 @@ a.grow-row:hover .g-asm-name { color:var(--cyan); }
 .h-count { color:var(--dim); font-weight:400; margin-left:8px; }
 @media (max-width:600px) { .panel { padding:20px 16px; } }
 
-/* ══ Download builder ══ */
 .builder { display:flex; flex-direction:column; gap:18px; }
 .seg-field { border:0; padding:0; margin:0; min-width:0; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
 .seg-field legend { float:left; color:var(--dim); font-size:10px; text-transform:uppercase; letter-spacing:.14em; width:64px; padding:0; }
@@ -254,7 +247,6 @@ a.grow-row:hover .g-asm-name { color:var(--cyan); }
 .install-hint[open] summary { margin-bottom:12px; }
 .install-hint .muted { margin-top:10px; }
 
-/* ══ Sequence table ══ */
 .seq-scroll { max-height:480px; overflow-y:auto; border:1px solid var(--line-soft); scrollbar-color:var(--line-strong) transparent; }
 .seqs table { width:100%; border-collapse:collapse; font-size:12px; }
 .seqs thead th { position:sticky; top:0; z-index:1; background:var(--bg-2); padding-top:10px; }
@@ -279,7 +271,6 @@ a.grow-row:hover .g-asm-name { color:var(--cyan); }
 .rawlinks a { color:var(--cyan); min-width:110px; }
 .rawlinks span { color:var(--dim); font-size:11px; }
 
-/* ══ Network ══ */
 .stat-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; background:var(--line); border:1px solid var(--line); margin-bottom:24px; }
 .stat-tile { background:var(--bg-2); padding:20px 22px; }
 .stat-label { color:var(--dim); font-size:9px; text-transform:uppercase; letter-spacing:.16em; margin-bottom:10px; }

@@ -94,7 +94,6 @@ func TestComputeManifestDiffAndCLI(t *testing.T) {
 	if d.SharedSegs != 2 || d.NewSegsInB != 2 || d.DroppedSegsFromA != 1 {
 		t.Fatalf("unexpected segment counts: shared=%d new=%d dropped=%d", d.SharedSegs, d.NewSegsInB, d.DroppedSegsFromA)
 	}
-	// Shared bytes = 1000 + 500 = 1500; Upgrade wire bytes = 600 + 400 = 1000; 1500/2500 = 60.0%.
 	if d.SharedBytes != 1500 || d.UpgradeWireBytes != 1000 || d.DroppedBytes != 400 {
 		t.Fatalf("unexpected bytes: shared=%d upgrade=%d dropped=%d", d.SharedBytes, d.UpgradeWireBytes, d.DroppedBytes)
 	}
@@ -115,7 +114,6 @@ func TestComputeManifestDiffAndCLI(t *testing.T) {
 		}
 	}
 
-	// Verify end-to-end CLI invocation reading from files (text + JSON).
 	dir := t.TempDir()
 	pa := filepath.Join(dir, "a.manifest.json")
 	pb := filepath.Join(dir, "b.manifest.json")

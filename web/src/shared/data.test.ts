@@ -78,7 +78,7 @@ describe('catalog search', () => {
     expect(names('GCF_000011425')).toEqual(['ASM1142v1']);
     expect(names('brassicaceae')).toEqual(['TAIR10']);
     expect(names('complete genome')).toEqual(['ASM19595v2']);
-    expect(names('')).toEqual(['TAIR10', 'ASM1142v1', 'ASM19595v2']); // organism A-Z, deltas excluded
+    expect(names('')).toEqual(['TAIR10', 'ASM1142v1', 'ASM19595v2']);
   });
 
   it('filters by taxonomic group and level, and sorts', () => {
@@ -96,10 +96,8 @@ describe('catalog search', () => {
     const euk = taxonFacets(catalog, 'eukaryota');
     expect(euk.domain).toBe('Eukaryota');
     expect(euk.subgroups.map(f => f.value)).toEqual(['Fungi', 'Viridiplantae']);
-    // Selecting a subgroup (or any deeper rank) keeps its domain expanded.
     expect(taxonFacets(catalog, 'Fungi').domain).toBe('Eukaryota');
     expect(taxonFacets(catalog, 'Brassicaceae').subgroups.map(f => f.value)).toEqual(['Fungi', 'Viridiplantae']);
-    // A domain with a single subgroup does not expand.
     expect(taxonFacets(catalog, 'Bacteria').subgroups).toEqual([]);
     expect(levelFacets(catalog).map(f => f.value)).toEqual(['Chromosome', 'Complete Genome']);
   });

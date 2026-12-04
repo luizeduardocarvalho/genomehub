@@ -1,6 +1,6 @@
-# GenomeHub — Design Document
+# GenomeHub - Design Document
 
-> Living document — design rationale, architecture, and internals.
+> Living document - design rationale, architecture, and internals.
 > **New here? Start with the [README](README.md).** This file is the deep dive.
 
 ---
@@ -9,7 +9,7 @@
 
 A content-addressable, graph-backed genomic data protocol with local deduplication and optional peer distribution.
 
-The core insight: genomic sequences across related organisms are massively redundant. Instead of every lab downloading the same data independently, we store shared sequence segments once and let everyone reconstruct any genome from those shared building blocks — only downloading what they don't already have.
+The core insight: genomic sequences across related organisms are massively redundant. Instead of every lab downloading the same data independently, we store shared sequence segments once and let everyone reconstruct any genome from those shared building blocks - only downloading what they don't already have.
 
 Think BitTorrent meets git objects, built specifically for biological sequence data.
 
@@ -28,14 +28,14 @@ curl -fsSL https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/
 irm https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/install.ps1 | iex
 ```
 
-GenomeHub is a single static Go binary. The core researcher workflow — `import`,
-`reconstruct`, `verify`, `download`, `viz` — has **no external dependencies**.
+GenomeHub is a single static Go binary. The core researcher workflow - `import`,
+`reconstruct`, `verify`, `download`, `viz` - has **no external dependencies**.
 `minimap2` is only needed for the contributor/server commands (`align`,
 `reindex`, `work`); install it (`brew install minimap2`) only if you run those.
 
 Other install options below (prebuilt archives, `go install`, from source).
 
-**Prebuilt release** (recommended) — grab the archive for your OS/arch from the
+**Prebuilt release** (recommended) - grab the archive for your OS/arch from the
 [releases page](https://github.com/luizeduardocarvalho/genomehub/releases),
 unpack, and put `genomehub` on your `PATH`:
 
@@ -66,31 +66,31 @@ Verify: `genomehub version` should print a version, commit, and build date.
 
 ## Quickstart (5 minutes, fully offline)
 
-No server, no network, no minimap2 — this proves the core round-trip and the
+No server, no network, no minimap2 - this proves the core round-trip and the
 deduplication payoff on genomes you already have. All state lives under
 `~/.genomehub` (override with `--store`).
 
-**1. Ingest a FASTA** — chunk it into content-addressed segments and write a manifest:
+**1. Ingest a FASTA** - chunk it into content-addressed segments and write a manifest:
 
 ```bash
 genomehub import --fasta genome.fa --organism "Arabidopsis thaliana" \
   --assembly TAIR10 --output TAIR10.manifest.json
 ```
 
-**2. Reconstruct it** — rebuild the FASTA from the manifest + stored segments:
+**2. Reconstruct it** - rebuild the FASTA from the manifest + stored segments:
 
 ```bash
 genomehub reconstruct --manifest TAIR10.manifest.json --output rebuilt.fa
 ```
 
-**3. Verify** — confirm the round-trip is byte-identical at the sequence level:
+**3. Verify** - confirm the round-trip is byte-identical at the sequence level:
 
 ```bash
 genomehub verify --original genome.fa --reconstructed rebuilt.fa
 # exits non-zero on any mismatch
 ```
 
-**4. See the dedup** — import a *related* genome (same species accession, a prior
+**4. See the dedup** - import a *related* genome (same species accession, a prior
 version, anything sharing sequence) and compare. Shared segments are stored once:
 
 ```bash
@@ -100,7 +100,7 @@ genomehub viz TAIR10.manifest.json Ler0.manifest.json
 # bar chart of shared vs unique, bytes stored vs naive, savings %
 ```
 
-For near-identical genomes (same species), `delta` beats segment dedup — see the
+For near-identical genomes (same species), `delta` beats segment dedup - see the
 Delta encoding section. For multi-machine distribution, see Distribution below.
 
 ---
@@ -110,23 +110,23 @@ Delta encoding section. For multi-machine distribution, see Distribution below.
 - **Reduce bandwidth costs** for institutions that publicly distribute genomic data (NCBI, Ensembl, PLAZA, Embrapa)
 - **Reduce download costs** for labs, especially underfunded ones in developing countries
 - **Make genomic data access faster** through local deduplication and peer distribution
-- **Improve over time** — the system gets smarter and more efficient as more genomes are added
-- **Be a tool researchers actually want to use** — great CLI, reliable, no dependency hell, respects their compute
+- **Improve over time** - the system gets smarter and more efficient as more genomes are added
+- **Be a tool researchers actually want to use** - great CLI, reliable, no dependency hell, respects their compute
 
 ---
 
 ## What This Is Not
 
 - A replacement for existing bioinformatics pipelines (output must be compatible with FASTA/FASTQ)
-- A biological analysis tool — we store and distribute sequence, we don't interpret it
-- A centralized database — origin server is source of truth but nodes share the load
+- A biological analysis tool - we store and distribute sequence, we don't interpret it
+- A centralized database - origin server is source of truth but nodes share the load
 
 ---
 
 ## Core Concepts
 
 ### Content-Addressable Segments
-Every sequence segment is identified by the hash of its content (BLAKE3). Identical sequence in two different genomes produces the same hash — automatic deduplication. No coordination needed.
+Every sequence segment is identified by the hash of its content (BLAKE3). Identical sequence in two different genomes produces the same hash - automatic deduplication. No coordination needed.
 
 ### Manifests
 A manifest is the recipe for a genome. It contains an ordered list of segment hashes per chromosome. Reconstruction = fetch each hash in order, concatenate. The manifest is the central artifact everything else builds on.
@@ -208,7 +208,7 @@ The slow minimap2/MEM-finding work happens once per genome pair on a server. Eve
 
 ## Manifest Format
 
-### Structure (JSON representation — wire format is MessagePack)
+### Structure (JSON representation - wire format is MessagePack)
 
 ```json
 {
@@ -242,11 +242,11 @@ The slow minimap2/MEM-finding work happens once per genome pair on a server. Eve
 
 ### Design Decisions
 
-- **graph_version**: which graph version this manifest was built against — needed for diff/upgrade protocol. v1 = gear hash only. v2+ = MEM-aligned.
+- **graph_version**: which graph version this manifest was built against - needed for diff/upgrade protocol. v1 = gear hash only. v2+ = MEM-aligned.
 - **chunking.algorithm**: `"gear"` for phase 1 ingestion, `"gear+mem"` after MEM-boundary reindexing
-- **segments_root**: BLAKE3 hash over all segment hashes in order — verifies full reconstructed sequence
-- **chromosome hash**: BLAKE3 of full chromosome sequence — lets a researcher verify one chromosome independently
-- **chunking params**: min/max only (avg dropped — not useful for verification), needed to reproduce identical boundaries
+- **segments_root**: BLAKE3 hash over all segment hashes in order - verifies full reconstructed sequence
+- **chromosome hash**: BLAKE3 of full chromosome sequence - lets a researcher verify one chromosome independently
+- **chunking params**: min/max only (avg dropped - not useful for verification), needed to reproduce identical boundaries
 - **encoding**: explicit so future formats (2-bit, compressed) are unambiguous
 - **manifest hash**: computed over the full manifest bytes after writing, stored in the header (not self-referential)
 
@@ -263,11 +263,11 @@ TLS connection (trust the transport)            ← serve/node --tls-cert/--tls-
 TLS anchors the chain at the transport: it authenticates the origin so the
 manifest (and the hashes inside it) can be trusted over that one hop. Segments
 themselves are content-addressed and re-hashed on arrival, so they need no
-transport trust — only the manifest does. Enable TLS with `--tls-cert`/`--tls-key`
+transport trust - only the manifest does. Enable TLS with `--tls-cert`/`--tls-key`
 (see [TLS](#tls)).
 
-For the multi-party case — where a manifest may be **relayed by an untrusted
-peer**, not fetched directly from the origin — TLS is not enough (it only
+For the multi-party case - where a manifest may be **relayed by an untrusted
+peer**, not fetched directly from the origin - TLS is not enough (it only
 authenticates one hop). The origin signs each manifest with an ed25519 key; the
 detached signature travels with the manifest, so a downloader verifies the
 origin's signature no matter who served it (see [Signing](#manifest-signing)).
@@ -276,7 +276,7 @@ origin's signature no matter who served it (see [Signing](#manifest-signing)).
 
 ## Chunking Strategy
 
-### Phase 1 — Gear Hash (Content-Defined Chunking)
+### Phase 1 - Gear Hash (Content-Defined Chunking)
 
 A rolling hash window slides across the sequence one base at a time. When the rolling hash matches a target bit pattern AND chunk size >= min_size, a boundary is cut. If chunk reaches max_size with no natural boundary, force a cut.
 
@@ -286,7 +286,7 @@ ATCGGCTATCG | ATCGATCGGCT | ATCGATCG...
            cut!           cut!
 ```
 
-Boundaries are content-driven — an insertion only shifts the one or two chunks around it. This is what makes deduplication work across related genomes.
+Boundaries are content-driven - an insertion only shifts the one or two chunks around it. This is what makes deduplication work across related genomes.
 
 **Default parameters:**
 - min_size: 262144 (256 KB)
@@ -300,7 +300,7 @@ genomehub import --fasta genome.fa --min-chunk 65536 --max-chunk 262144
 
 **Important:** both genomes in a pair MUST use identical chunking parameters for cross-genome dedup to work. Different min/max → different boundaries → zero shared segments.
 
-### Phase 2 — MEM-Boundary Reindexing
+### Phase 2 - MEM-Boundary Reindexing
 
 Gear hash alone cannot find shared segments between diverged species. A SNP every few hundred bases constantly shifts the rolling hash, preventing boundary alignment.
 
@@ -376,10 +376,10 @@ Pure Go implementation. Used for testing and per-chromosome analysis.
 text = target + '\x01' + query + '\x00'
   sentinels: '\x00'=0 < '\x01'=1 < 'A'=65
 
-Suffix array (SA)     — O(n log²n) construction, swap SA-IS for n > 50 MB
+Suffix array (SA)     - O(n log²n) construction, swap SA-IS for n > 50 MB
 BWT[i] = text[SA[i]-1]
 C[c]   = # chars in text lex-smaller than c
-Occ(c, pos) = # of c in BWT[0..pos)  — sampled every 128 rows
+Occ(c, pos) = # of c in BWT[0..pos)  - sampled every 128 rows
 targetRows  = sorted SA row indices where SA[row] < len(target)
               → enables O(log n) hasTargetHit via binary search
 ```
@@ -392,9 +392,9 @@ targetRows  = sorted SA row indices where SA[row] < len(target)
 5. Deduplicate and filter dominated matches
 
 **Known complexity limits (noted in package docs):**
-- SA construction: O(n log²n) — use SA-IS for n > 50 MB
-- MEM extension: O(qLen × lce²) — bi-directional FM-index gives O(qLen × lce)
-- filterMaximal: O(k²) — use interval tree for k > 100k MEMs
+- SA construction: O(n log²n) - use SA-IS for n > 50 MB
+- MEM extension: O(qLen × lce²) - bi-directional FM-index gives O(qLen × lce)
+- filterMaximal: O(k²) - use interval tree for k > 100k MEMs
 - `-` strand: FindMEMs searches forward strand only; caller must reverse-complement query for `-` strand MEMs
 
 **Practical limit:** per-chromosome sequences up to ~50 MB. For full genomes, call per chromosome.
@@ -406,29 +406,29 @@ targetRows  = sorted SA row indices where SA[row] < len(target)
 ```
 genome-hub/
 ├── main.go
-├── cmd/                          — one file per command group
-│   ├── root.go                   — cobra root, --store flag, dir helpers
+├── cmd/                          - one file per command group
+│   ├── root.go                   - cobra root, --store flag, dir helpers
 │   ├── import / reconstruct / verify / viz / align / reindex / benchmark
-│   ├── delta / delta_publish / reconstruct_delta   — delta encode/chunk/decode
-│   ├── route / jobs_cmd          — sketch routing; job enqueue/list
-│   ├── serve / download          — HTTP node + client (parallel, peer-aware)
-│   ├── tracker / node            — peer discovery + long-lived node daemon
-│   ├── coordinator / work        — MEM job queue + worker
-│   ├── control.go                — operator pane: origin + tracker + coordinator (ANSI)
-│   └── tui.go                    — top / status live views (ANSI)
+│   ├── delta / delta_publish / reconstruct_delta   - delta encode/chunk/decode
+│   ├── route / jobs_cmd          - sketch routing; job enqueue/list
+│   ├── serve / download          - HTTP node + client (parallel, peer-aware)
+│   ├── tracker / node            - peer discovery + long-lived node daemon
+│   ├── coordinator / work        - MEM job queue + worker
+│   ├── control.go                - operator pane: origin + tracker + coordinator (ANSI)
+│   └── tui.go                    - top / status live views (ANSI)
 └── internal/
-    ├── aligner/      — minimap2 wrapper (+ context), PAF/CIGAR, FM-index iface
-    ├── chunker/      — gear-hash content-defined chunker
-    ├── fmindex/      — native FM-index MEM-finder
-    ├── fasta/        — FASTA reader/writer
-    ├── manifest/     — Manifest struct, segments_root
-    ├── store/        — BadgerDB: Put/Get/Has/ListHashes, BLAKE3
-    ├── index/        — hash → genomes membership (for viz)
-    ├── sketch/       — bottom-k MinHash (genome fingerprint, Jaccard/ANI)
-    ├── delta/        — copy/literal patch, GHD1 binary codec, transfer recipe
-    ├── httpapi/      — node HTTP surface (segments/manifests/deltas/status)
-    ├── tracker/      — stateless hash→nodes registry + liveness
-    └── jobs/         — MEM job queue + coordinator (verifies submitted MEMs)
+    ├── aligner/      - minimap2 wrapper (+ context), PAF/CIGAR, FM-index iface
+    ├── chunker/      - gear-hash content-defined chunker
+    ├── fmindex/      - native FM-index MEM-finder
+    ├── fasta/        - FASTA reader/writer
+    ├── manifest/     - Manifest struct, segments_root
+    ├── store/        - BadgerDB: Put/Get/Has/ListHashes, BLAKE3
+    ├── index/        - hash → genomes membership (for viz)
+    ├── sketch/       - bottom-k MinHash (genome fingerprint, Jaccard/ANI)
+    ├── delta/        - copy/literal patch, GHD1 binary codec, transfer recipe
+    ├── httpapi/      - node HTTP surface (segments/manifests/deltas/status)
+    ├── tracker/      - stateless hash→nodes registry + liveness
+    └── jobs/         - MEM job queue + coordinator (verifies submitted MEMs)
 ```
 
 ---
@@ -437,7 +437,7 @@ genome-hub/
 
 All commands accept `--store <path>` (default: `~/.genomehub/segments`).
 
-### `import` — ingest a FASTA locally
+### `import` - ingest a FASTA locally
 ```bash
 genomehub import \
   --fasta genome.fa \
@@ -449,7 +449,7 @@ genomehub import \
 ```
 Gear-hash chunks the sequence, stores segments in BadgerDB, writes manifest (graph_version=1).
 
-### `reconstruct` — rebuild FASTA from manifest
+### `reconstruct` - rebuild FASTA from manifest
 ```bash
 genomehub reconstruct \
   --manifest TAIR10.manifest.json \
@@ -457,7 +457,7 @@ genomehub reconstruct \
 ```
 Fetches each segment hash from store in order. Verifies per-chromosome BLAKE3 hash before writing.
 
-### `verify` — confirm round-trip integrity
+### `verify` - confirm round-trip integrity
 ```bash
 genomehub verify \
   --original original.fa \
@@ -465,7 +465,7 @@ genomehub verify \
 ```
 Sequence-level comparison (ignores FASTA line wrapping differences). Exits non-zero on mismatch.
 
-### `viz` — visualise dedup across genomes
+### `viz` - visualise dedup across genomes
 ```bash
 genomehub viz manifest_a.json manifest_b.json [manifest_c.json ...]
 ```
@@ -474,9 +474,9 @@ Outputs:
 - Hash table: hash | size | store ✓/✗ | referenced by
 - Summary: unique segments, bytes stored vs naive, savings %
 
-`✗ MISS` in store column = segment referenced in manifest but not locally — tells you what to fetch.
+`✗ MISS` in store column = segment referenced in manifest but not locally - tells you what to fetch.
 
-### `align` — find aligned blocks with minimap2
+### `align` - find aligned blocks with minimap2
 ```bash
 genomehub align \
   --target a.fa \
@@ -487,14 +487,14 @@ genomehub align \
   --output alignments.json
 ```
 
-### `reindex` — rechunk N genomes at shared MEM boundaries
+### `reindex` - rechunk N genomes at shared MEM boundaries
 ```bash
 genomehub reindex \
   --genome TAIR10:a.fa --genome Ler0:b.fa --genome Cvi0:c.fa \
   --min-exact 500 --preset asm20 --threads 4
 ```
 All-pairs align, propagate cuts, rechunk each genome at the union of MEM boundaries.
-Alignments are cached (`--no-cache` to force). **Batch-only and seed-scale only** —
+Alignments are cached (`--no-cache` to force). **Batch-only and seed-scale only** -
 all-pairs is O(N²); past a handful of genomes use routing + delta + incremental
 ([ADR 0002 §4](docs/adr/0002-content-addressed-blobs-and-trust.md)).
 
@@ -516,7 +516,7 @@ genomehub delta-publish --delta Ler0.delta.ghd       # chunk it into the store (
 genomehub reconstruct-delta --delta Ler0.delta.ghd --output Ler0.fa
 ```
 
-### Distribution — server, peers, tracker
+### Distribution - server, peers, tracker
 
 ```bash
 genomehub serve --catalog ./catalog --addr :8080            # read-only node (segments/manifests/deltas)
@@ -530,7 +530,7 @@ genomehub download --server http://origin:8080 --tracker http://tracker:9000 \
 #### TLS
 
 `serve` and `node` speak plain HTTP by default (fine on a trusted LAN). For
-distribution over an untrusted network, enable TLS — this is what authenticates
+distribution over an untrusted network, enable TLS - this is what authenticates
 the manifest you fetch (every *segment* is already re-hashed end-to-end, so the
 remaining trust question is "is this the real origin's manifest?").
 
@@ -543,21 +543,21 @@ genomehub node  --tracker https://tracker:9000 --addr :8443 \
 genomehub download --server https://origin:8443 --assembly Ler0 --output Ler0.fa
 ```
 
-- Clients verify certificates against the system trust store — use a real cert
+- Clients verify certificates against the system trust store - use a real cert
   (Let's Encrypt, your institution's CA) in production.
 - For self-signed certs in dev/testing, add the global `--insecure` flag to
   *client* commands to skip verification. Never use it against a real origin.
 - Prefer terminating TLS at a reverse proxy (Caddy/nginx/Traefik) if you already
-  run one — point it at the plain-HTTP `serve`/`node` on localhost. The built-in
+  run one - point it at the plain-HTTP `serve`/`node` on localhost. The built-in
   flags exist so a single binary needs no proxy.
 
 #### Authentication (control plane)
 
-The mutating control plane — `POST /actions/*` (download, manifest, delete,
-unseed, reconstruct) — is gated by a bearer token. **Set one on any
+The mutating control plane - `POST /actions/*` (download, manifest, delete,
+unseed, reconstruct) - is gated by a bearer token. **Set one on any
 network-reachable node**, or anyone who can reach it can delete or unseed your
 data. Read endpoints (segments, manifests, catalog, status, discover, healthz)
-stay open by design — content is public and content-addressed.
+stay open by design - content is public and content-addressed.
 
 ```bash
 export GENOMEHUB_TOKEN=$(openssl rand -hex 32)   # env preferred (flags show in ps)
@@ -566,7 +566,7 @@ genomehub dash --server https://me:8443                             # sends it (
 ```
 
 - Server (`serve`/`node`) enforces the token; clients (`dash`, etc.) send it.
-  Both read `--auth-token` or `GENOMEHUB_TOKEN` (env preferred — argv is visible
+  Both read `--auth-token` or `GENOMEHUB_TOKEN` (env preferred - argv is visible
   in `ps`), falling back to a saved value. Publishers can store it once:
   `genomehub config set auth-token <TOKEN>` (written owner-only to
   `~/.genomehub/config.json`), and every command picks it up. **Distribute the
@@ -594,11 +594,11 @@ genomehub download --server https://any-peer:8443 --assembly TAIR10 \
   for `publish`ed genomes); the detached signature is served at
   `GET /genomes/{assembly}/manifest.sig`, and its public key at `GET /pubkey`.
 - `download --verify-key <hex|file>` **requires** a signature and aborts if it is
-  missing or doesn't match — `manifest ... signature does not match` on a wrong
+  missing or doesn't match - `manifest ... signature does not match` on a wrong
   key or tampered manifest. Without `--verify-key`, a present signature is cached
   but not enforced (back-compatible).
 - A peer that downloaded a genome **caches and relays the origin's signature
-  unchanged**, so verification works against any source — the point of signing
+  unchanged**, so verification works against any source - the point of signing
   over plain TLS.
 - This is origin-signing (the origin vouches for what it serves). Per-publisher
   author signatures are a possible later layer.
@@ -615,10 +615,10 @@ genomehub publish --manifest MySoy.manifest.json \
   --server https://origin:8443                 # --auth-token / GENOMEHUB_TOKEN if the origin enforces one
 ```
 
-- Only segments the origin is **missing** are uploaded — it probes `HEAD
+- Only segments the origin is **missing** are uploaded - it probes `HEAD
   /segments/{hash}` first, so re-publishing or publishing a genome that overlaps
   one already there transfers little (content-addressed dedup, in reverse).
-- The origin **re-hashes every uploaded segment** — your push is untrusted, so a
+- The origin **re-hashes every uploaded segment** - your push is untrusted, so a
   mislabeled segment is rejected (`400 hash mismatch`) and can't poison the store.
 - The manifest is accepted only once **all** its segments are present
   (`422` otherwise), so the catalog never gains an unreconstructable genome.
@@ -631,13 +631,13 @@ be hit:
 
 ```bash
 genomehub node --tracker https://tracker:9000 --catalog ./catalog \
-  --cache-max 50GB \   # bounded LRU segment cache (cache nodes only — NOT an origin)
+  --cache-max 50GB \   # bounded LRU segment cache (cache nodes only - NOT an origin)
   --rate 100           # max requests/second per client IP
 ```
 
 - `--cache-max <size>` turns the store into a size-capped LRU cache: when a
   fetch would exceed the cap, least-recently-used segments are evicted (reads and
-  writes both refresh recency). **Do not set it on an origin** — the origin is the
+  writes both refresh recency). **Do not set it on an origin** - the origin is the
   source of truth, not a cache. Empty = unbounded (the default).
 - `--rate <n>` caps requests per second per client IP (burst 2×n); excess gets
   `429 Too Many Requests`. Applied outermost, so a flood is rejected before auth
@@ -647,7 +647,7 @@ genomehub node --tracker https://tracker:9000 --catalog ./catalog \
 
 #### Node identity
 
-By default a node's id is its advertised URL — anyone could announce under it.
+By default a node's id is its advertised URL - anyone could announce under it.
 For a real network, give a node a stable cryptographic identity: its id becomes
 an ed25519 public key and its announces are signed, so no one else can announce
 or leave as it.
@@ -660,7 +660,7 @@ genomehub tracker --addr :9000 --require-identity   # reject unsigned announce/l
 ```
 
 - The signature covers the operation, identity, address, a timestamp, and a
-  digest of the announced hash set — so it can't be replayed as a different
+  digest of the announced hash set - so it can't be replayed as a different
   operation, after the freshness window, or with a tampered hash list.
 - The tracker verifies any signed request; `--require-identity` additionally
   rejects unsigned ones (`401`). Without it, unsigned nodes still work
@@ -675,7 +675,7 @@ genomehub tracker --addr :9000 --require-identity   # reject unsigned announce/l
 
 Reads are immutable and content-addressed, and the read API maps 1:1 to static
 object keys (`segments/{hash}`, `genomes/{a}/manifest`, `genomes/{a}/manifest.sig`,
-`deltas/{a}`). So an origin doesn't need a running server at all — `mirror`
+`deltas/{a}`). So an origin doesn't need a running server at all - `mirror`
 exports the whole catalog as a static tree you host on **free-egress object
 storage** (Cloudflare R2, Backblaze B2) behind a CDN:
 
@@ -691,7 +691,7 @@ The manifest signature is written into the tree, so downloads from a dumb static
 host still verify end-to-end (proven against a plain `python -m http.server`).
 With free-egress storage, a free-tier VM for the optional tracker, and peers
 seeding each other, hosting 100 genomes for hundreds of users runs at roughly
-**$0–5/month** — egress, normally ~90% of a cloud bill, is the part this design
+**$0–5/month** - egress, normally ~90% of a cloud bill, is the part this design
 eliminates. (On GCP, by contrast, internet egress at ~$0.12/GB dominates; prefer
 R2/B2 or a donated institutional box.)
 
@@ -705,7 +705,7 @@ genomehub work --coordinator http://coord:9100 --server http://origin:8080  # cl
 
 ### Observability (live TUIs)
 
-Our infrastructure — one operator pane over origin + tracker + coordinator:
+Our infrastructure - one operator pane over origin + tracker + coordinator:
 
 ```bash
 genomehub control --origin http://origin:8080 --tracker http://tracker:9000 \
@@ -724,22 +724,22 @@ genomehub jobs   --coordinator http://coord:9100 --watch   # MEM jobs: queue, ti
 `control` is the dashboard for the layer we own (origin archive + tracker + coordinator);
 each panel degrades on its own, so a down endpoint never blanks the others.
 
-`status` is the participant's self-view — what a peer or worker watches on their own box:
+`status` is the participant's self-view - what a peer or worker watches on their own box:
 
-- **SEEDING** — every genome you can serve with a coverage bar: full seed
+- **SEEDING** - every genome you can serve with a coverage bar: full seed
   (`▓▓▓▓ 100%`), partial cache (`▓▓░░ 60%`), or file-served delta. Answers
   "am I seeding X?" A pure cache peer (started with an empty catalog) still
   reports coverage: `download` saves each fetched manifest beside the store, and
-  a node merges that cache into its catalog — so a box that downloaded TAIR10
+  a node merges that cache into its catalog - so a box that downloaded TAIR10
   shows `TAIR10 100%` and attributes served segments to it, with no manifest
   hand-placed in the catalog.
-- **SERVING** — live upload rate (req/s · bytes/s, last 10s) and the last
+- **SERVING** - live upload rate (req/s · bytes/s, last 10s) and the last
   requests you served, each attributed to its genome. Answers "am I a source
   right now?"
-- **RECENT** — your last imports/downloads, read from a local `events.jsonl`
+- **RECENT** - your last imports/downloads, read from a local `events.jsonl`
   the `import`/`download` commands append to (so history survives even though
   those are separate one-shot processes).
-- **SWARM STANDING** (with `--tracker`) — how the tracker sees you: online,
+- **SWARM STANDING** (with `--tracker`) - how the tracker sees you: online,
   segments reseeded for peers, heartbeat age.
 
 ---
@@ -756,8 +756,8 @@ These are real measurements from the implementation, useful for calibrating expe
 | Thaliana vs lyrata, `align --min-identity 0.95 --min-len 1000` | 4866 blocks, 104 MB target span, 98.02% avg identity |
 | Intra-genome dedup (repetitive elements, TEs) | ~2–7 MB savings per genome automatically |
 | TAIR10 at min-chunk=4096, max-chunk=65536 | 2104 segments, 119 MB |
-| 3 thaliana accessions, multi-way reindex (best) | ~27% saved, but 1.27M segments / 12.8 MB manifests — segment dedup is the wrong tool here |
-| **Ler0 as a delta against TAIR10 (asm5)** | **130 MB → 13.1 MB (90% saved), byte-identical** — delta is the right tool for same-species |
+| 3 thaliana accessions, multi-way reindex (best) | ~27% saved, but 1.27M segments / 12.8 MB manifests - segment dedup is the wrong tool here |
+| **Ler0 as a delta against TAIR10 (asm5)** | **130 MB → 13.1 MB (90% saved), byte-identical** - delta is the right tool for same-species |
 | Warm peer downloading Ler0 (has TAIR10) | 15.9 MB over the wire for a 130 MB genome |
 | Parallel multi-peer download (3-node swarm) | 128 segments spread ~47/35/42 MB across nodes |
 | Distributed MEM-finding, TAIR10×Ler0 (tiled) | 46,692 MEMs, 46,692 verified (100%) across 5 chromosome tiles |
@@ -878,13 +878,13 @@ Client needs hash blake3:1a2b...
 → falls back to origin if no peer available
 ```
 
-Tracker maintains a hash → peer list mapping. Lightweight — no knowledge of genome structure needed.
+Tracker maintains a hash → peer list mapping. Lightweight - no knowledge of genome structure needed.
 
 ### Bootstrap Options
 
-1. **Local import** — researcher already has the FASTA locally; client chunks and registers
-2. **Researcher upload** — lab imports then publishes its own genome to an origin
-3. **Public databases** *(planned)* — auto-import from NCBI/Ensembl/PLAZA on launch
+1. **Local import** - researcher already has the FASTA locally; client chunks and registers
+2. **Researcher upload** - lab imports then publishes its own genome to an origin
+3. **Public databases** *(planned)* - auto-import from NCBI/Ensembl/PLAZA on launch
 
 ```bash
 genomehub import --fasta tair10.fa --organism "Arabidopsis thaliana" --assembly TAIR10 \
@@ -920,7 +920,7 @@ pending → claimed → in_progress → submitted → validating → validated /
 
 ### Work Distribution
 
-Genome pairs are compared in spatial chunks with overlapping windows to avoid missing MEMs at boundaries. This is MapReduce — divide by region, compute independently, merge results.
+Genome pairs are compared in spatial chunks with overlapping windows to avoid missing MEMs at boundaries. This is MapReduce - divide by region, compute independently, merge results.
 
 ### Redundancy and Validation
 
@@ -941,20 +941,20 @@ Validation (verifying a proposed MEM) is much cheaper than finding it. Server sp
 
 ### Incentives
 
-- **Priority access** — contributors get faster downloads and higher rate limits
-- **Bandwidth credits** — serve segments, earn download quota
-- **Attribution** — graph version metadata credits contributing nodes
-- **Scientific output** — optimization results are publishable data
+- **Priority access** - contributors get faster downloads and higher rate limits
+- **Bandwidth credits** - serve segments, earn download quota
+- **Attribution** - graph version metadata credits contributing nodes
+- **Scientific output** - optimization results are publishable data
 
 ### Contributor CLI
 
 Today, contributing splits across existing commands: `seed` (serve bandwidth as a
 long-lived node), `sketch` (compute fingerprints), and `work` (claim + run MEM jobs
-from a coordinator). A single resource-bounded `contribute` wrapper — CPU/bandwidth
-caps, `--once`, scheduling — is planned:
+from a coordinator). A single resource-bounded `contribute` wrapper - CPU/bandwidth
+caps, `--once`, scheduling - is planned:
 
 ```bash
-# planned — not yet implemented
+# planned - not yet implemented
 genomehub contribute --max-cpu 50% --max-bandwidth 10MB/s
 genomehub contribute --bandwidth-only
 genomehub contribute --once
@@ -975,7 +975,7 @@ Consistently wrong nodes: quarantined automatically
 
 ### Why Not Random
 
-Comparing unrelated genomes wastes compute. A cactus and rice share almost nothing — MEM-finding between them finds nothing and wastes contributor time.
+Comparing unrelated genomes wastes compute. A cactus and rice share almost nothing - MEM-finding between them finds nothing and wastes contributor time.
 
 ### MinHash Sketching
 
@@ -1009,7 +1009,7 @@ sketch store:     genome_id → sketch (~8KB)
 similarity cache: (genome_a, genome_b) → score, computed_at
 ```
 
-The similarity graph is scientifically valuable in its own right — essentially a computational phylogenetic tree. Queryable: "what are the 10 most similar genomes to my assembly?"
+The similarity graph is scientifically valuable in its own right - essentially a computational phylogenetic tree. Queryable: "what are the 10 most similar genomes to my assembly?"
 
 ### Full Ingestion Pipeline
 
@@ -1054,12 +1054,12 @@ Background (contributor nodes, continuously):
 
 ### Explicitly Avoided
 
-- Python — distribution nightmare, performance ceiling
-- Rust — iteration speed cost not worth it early on
-- PostgreSQL for segments — wrong tool for blob store
-- gRPC — too heavy for file transfer
-- Any desktop GUI — CLI first, always
-- Building a custom aligner to replace minimap2 — the bottleneck is algorithms, not code; minimap2 is optimal for full-genome alignment
+- Python - distribution nightmare, performance ceiling
+- Rust - iteration speed cost not worth it early on
+- PostgreSQL for segments - wrong tool for blob store
+- gRPC - too heavy for file transfer
+- Any desktop GUI - CLI first, always
+- Building a custom aligner to replace minimap2 - the bottleneck is algorithms, not code; minimap2 is optimal for full-genome alignment
 
 ### On minimap2 vs Native FM-index
 
@@ -1075,15 +1075,15 @@ Long-term direction: SA-IS construction + bi-directional FM-index (BWA-MEM style
 ## Things to Learn
 
 ### Done
-- ✅ **FM-index + Burrows-Wheeler Transform** — implemented in `internal/fmindex`
-- ✅ **Content-addressable storage** — implemented (git objects mental model confirmed correct)
+- ✅ **FM-index + Burrows-Wheeler Transform** - implemented in `internal/fmindex`
+- ✅ **Content-addressable storage** - implemented (git objects mental model confirmed correct)
 
 ### Still Essential
 
-1. **GFA format + variation graphs** — the pangenome graph representation standard (~1-2 weeks)
-2. **Read vg and minigraph papers** — Garrison et al. 2018 (vg), Li 2018 (minimap2) (~1 week)
-3. **CRAM format spec + htslib source** — understand the delta encoding model (~1-2 weeks)
-4. **SA-IS algorithm** — linear-time suffix array construction, needed when sequences exceed 50 MB (~1 week)
+1. **GFA format + variation graphs** - the pangenome graph representation standard (~1-2 weeks)
+2. **Read vg and minigraph papers** - Garrison et al. 2018 (vg), Li 2018 (minimap2) (~1 week)
+3. **CRAM format spec + htslib source** - understand the delta encoding model (~1-2 weeks)
+4. **SA-IS algorithm** - linear-time suffix array construction, needed when sequences exceed 50 MB (~1 week)
 
 ### Learnable As You Go
 
@@ -1095,17 +1095,17 @@ Long-term direction: SA-IS construction + bi-directional FM-index (BWA-MEM style
 
 | Paper | Why |
 |---|---|
-| Hsi-Yang Fritz et al. 2011 | Original CRAM — delta encoding model |
-| Garrison et al. 2018 | vg toolkit — variation graph model |
-| HPRC 2023 | Human pangenomics — where the field is heading |
-| Li 2018 | Minimap2 — fast approximate alignment at scale |
-| Ferragina & Manzini 2000 | FM-index — foundational, dense but necessary |
+| Hsi-Yang Fritz et al. 2011 | Original CRAM - delta encoding model |
+| Garrison et al. 2018 | vg toolkit - variation graph model |
+| HPRC 2023 | Human pangenomics - where the field is heading |
+| Li 2018 | Minimap2 - fast approximate alignment at scale |
+| Ferragina & Manzini 2000 | FM-index - foundational, dense but necessary |
 
 ---
 
 ## Implementation Status
 
-### ✅ Milestone 1 — Local store + CLI (complete)
+### ✅ Milestone 1 - Local store + CLI (complete)
 
 - Content-addressable segment store (BadgerDB, BLAKE3)
 - Gear hash content-defined chunking (configurable min/max)
@@ -1113,14 +1113,14 @@ Long-term direction: SA-IS construction + bi-directional FM-index (BWA-MEM style
 - `import` → `reconstruct` → `verify` pipeline confirmed byte-identical on real TAIR10 genome (119 MB, 2104 segments)
 - `viz` command showing shared/unique segments across multiple manifests
 
-### ✅ Milestone 1b — Cross-genome dedup analysis (complete)
+### ✅ Milestone 1b - Cross-genome dedup analysis (complete)
 
 - `align` command wrapping minimap2 with PAF streaming and identity fix (dv tag)
 - `reindex` command rechunking at MEM boundaries
 - Native FM-index implementation with full test suite
 - `aligner.Aligner` interface with two backends (minimap2, fmindex.NativeFinder)
 
-### ✅ Milestone 1c — Delta encoding + similarity routing (complete)
+### ✅ Milestone 1c - Delta encoding + similarity routing (complete)
 
 Discovered empirically (see [ADR 0001](docs/adr/0001-delta-vs-segment-dedup-routing.md))
 that segment dedup is the wrong tool for **near-identical, SNP-dense** genomes
@@ -1128,57 +1128,57 @@ that segment dedup is the wrong tool for **near-identical, SNP-dense** genomes
 millions of tiny segments, capping practical savings at ~27% and bloating
 manifests. The fix is to route by similarity.
 
-- **`reindex` cross-species bug fixed** — was a hung `propagateCuts` (O(P·C²)),
+- **`reindex` cross-species bug fixed** - was a hung `propagateCuts` (O(P·C²)),
   now a worklist; alignment results cached. Cross-genome dedup now works (54/48/37%
   exact-match coverage on TAIR10/Ler0/Cvi0).
-- **`delta` / `reconstruct-delta`** — encode a near-identical genome as a
+- **`delta` / `reconstruct-delta`** - encode a near-identical genome as a
   reference + copy/literal patch in a compact binary format (`GHD1`: interned
   ref-chrom table, varint-delta copies, 2-bit-packed literals). Result: Ler0 (130 MB)
   → **13.1 MB** against TAIR10 (asm5), byte-identical round-trip. Reference resolves
   from the segment store (`ref_manifest`), so deltas are self-contained.
-- **`sketch` / `similarity` / `similar` / `route`** — native bottom-k MinHash (no
+- **`sketch` / `similarity` / `similar` / `route`** - native bottom-k MinHash (no
   Mash dependency). Sketch persisted on `import`; `similar` answers "most similar
   genomes" instantly from cache; `route` picks delta (>0.95) / reindex (0.5–0.95) /
   skip (<0.5), `--execute` runs it.
 
-### ✅ Milestone 2a — Server/client + container sim (complete)
+### ✅ Milestone 2a - Server/client + container sim (complete)
 
-- **`serve`** (`internal/httpapi`) — read-only content-addressed HTTP: segments,
+- **`serve`** (`internal/httpapi`) - read-only content-addressed HTTP: segments,
   manifests, deltas, catalog, healthz. HTTP/1.1 for now (transport-agnostic routes;
   h2c/QUIC is a later swap). Origin and peer expose the identical API.
-- **`download`** — fetches a genome (delta-aware), pulling only segments not
+- **`download`** - fetches a genome (delta-aware), pulling only segments not
   already local, re-hashing each on arrival (untrusted source).
-- **Docker simulation** (`docker-compose.yml`, `scripts/seed.sh`, `docs/SIMULATION.md`)
-  — origin + cold/warm clients. Demonstrated live: a warm node pays **15.9 MB**
+- **Docker simulation** (`docker-compose.yml`, `scripts/seed.sh`, `docs/SIMULATION.md`) -
+  origin + cold/warm clients. Demonstrated live: a warm node pays **15.9 MB**
   over the wire for a 130 MB genome.
 
-### ✅ Milestone 2b — Peer swarm (complete)
+### ✅ Milestone 2b - Peer swarm (complete)
 
 Design locked in [ADR 0003](docs/adr/0003-node-session-tracker-daemon.md).
 
-- **`tracker`** — stateless `hash → [nodes]` index + node liveness; GC reclaims
+- **`tracker`** - stateless `hash → [nodes]` index + node liveness; GC reclaims
   nodes past heartbeat timeout. Knows nothing about genome structure.
-- **`node`** — long-lived peer: serves blobs, announces held hashes, heartbeats,
+- **`node`** - long-lived peer: serves blobs, announces held hashes, heartbeats,
   re-announces content each tick, deregisters cleanly on shutdown.
-- **`download --tracker`** — peer-first segment fetch (origin fallback),
+- **`download --tracker`** - peer-first segment fetch (origin fallback),
   **parallel** across peers (`--parallel`, bounded worker pool), every chunk
   re-hashed. Verified in a 3-node swarm: one download spread ~evenly (47/35/42 MB)
   across nodes; warm peer pays ~16 MB for a 130 MB genome.
-- **delta-as-chunks** — `delta-publish` splits a delta blob into content-addressed
+- **delta-as-chunks** - `delta-publish` splits a delta blob into content-addressed
   chunks + a recipe; the client fetches them through the same `/segments` path, so
   deltas swarm and dedup like genome segments ([ADR 0002 §1](docs/adr/0002-content-addressed-blobs-and-trust.md)).
-- **Multi-node `docker-compose.swarm.yml`** — tracker + origin + 2 peers, verified.
+- **Multi-node `docker-compose.swarm.yml`** - tracker + origin + 2 peers, verified.
 
-### ✅ Milestone 2c — Distributed MEM-finding (complete)
+### ✅ Milestone 2c - Distributed MEM-finding (complete)
 
 Design in [ADR 0002 §5](docs/adr/0002-content-addressed-blobs-and-trust.md).
 
-- **`coordinator`** — job queue + **re-verifies every submitted MEM** by exact byte
+- **`coordinator`** - job queue + **re-verifies every submitted MEM** by exact byte
   comparison against its own genomes (untrusted workers; a false MEM fails the
   re-check). Validated MEMs written to `--mem-dir`.
-- **`work`** — claim → reconstruct both genomes from the swarm → minimap2 → extract
+- **`work`** - claim → reconstruct both genomes from the swarm → minimap2 → extract
   MEMs → submit. minimap2 bound to a signal context (clean Ctrl-C, no orphans).
-- **Tiling** — `job-enqueue --tile` splits a pair into one job per query
+- **Tiling** - `job-enqueue --tile` splits a pair into one job per query
   chromosome; parallel and progress streams. Verified: TAIR10×Ler0 → 5 tiles,
   46,692 MEMs, **46,692 verified (100%)**.
 
@@ -1186,19 +1186,19 @@ Design in [ADR 0002 §5](docs/adr/0002-content-addressed-blobs-and-trust.md).
 
 - **`GET /status`** per node; live TUIs: `top` (swarm), `status` (one node +
   swarm standing via `--tracker`), `jobs --watch` (MEM queue, tiles, MEMs
-  verified climbing live), and `control` — the operator pane that folds origin +
+  verified climbing live), and `control` - the operator pane that folds origin +
   tracker + coordinator into one screen for the layer we run ourselves.
 
 ### 🔄 Known limits
 
-- **`-` strand in FM-index `FindMEMs`** — `ExtractExactMatches` handles `-`,
+- **`-` strand in FM-index `FindMEMs`** - `ExtractExactMatches` handles `-`,
   `FindMEMs` forward only (the production path uses minimap2, which handles both).
-- **`reindex` is batch-only and seed-scale only** — all-pairs is O(N²)
+- **`reindex` is batch-only and seed-scale only** - all-pairs is O(N²)
   ([ADR 0002 §4](docs/adr/0002-content-addressed-blobs-and-trust.md)).
 
 ### ⬜ Next Milestones
 
-**Milestone 4 — Incremental graph updates** *(load-bearing for scale, not polish)*
+**Milestone 4 - Incremental graph updates** *(load-bearing for scale, not polish)*
 - Add one genome to the existing graph without rechunking existing manifests
 - Requires the explicit node→placement table (= GFA graph), enabling node-split
   ([ADR 0002 §3](docs/adr/0002-content-addressed-blobs-and-trust.md))
@@ -1227,9 +1227,9 @@ Design in [ADR 0002 §5](docs/adr/0002-content-addressed-blobs-and-trust.md).
 
 ## Potential Collaborators / Target Users
 
-- **Embrapa** — Brazilian agricultural genomics, world-class soybean/sugarcane/eucalyptus work
-- **UNIPAMPA biology/agronomy departments** — local academic collaboration, validation partner
-- **PLAZA** — plant-specific public genomics database, natural distribution partner
+- **Embrapa** - Brazilian agricultural genomics, world-class soybean/sugarcane/eucalyptus work
+- **UNIPAMPA biology/agronomy departments** - local academic collaboration, validation partner
+- **PLAZA** - plant-specific public genomics database, natural distribution partner
 - Any lab that works with non-model plant species where CRAM's single linear reference breaks down
 
 ---
@@ -1240,24 +1240,24 @@ Design in [ADR 0002 §5](docs/adr/0002-content-addressed-blobs-and-trust.md).
 
 See `docs/adr/`:
 
-- [ADR 0001](docs/adr/0001-delta-vs-segment-dedup-routing.md) — route storage by similarity: delta for near-identical genomes, segment dedup for diverged ones
-- [ADR 0002](docs/adr/0002-content-addressed-blobs-and-trust.md) — everything is a content-addressed blob; trust splits into correctness / availability / contribution; distributed MEM-finding; the O(N²) scaling boundary
-- [ADR 0003](docs/adr/0003-node-session-tracker-daemon.md) — node session lifecycle, the tracker, and the contribute daemon
-- [ADR 0004](docs/adr/0004-p2p-transport-libp2p.md) — keep HTTP-pull now; defer a true P2P transport (libp2p) until scale demands it
+- [ADR 0001](docs/adr/0001-delta-vs-segment-dedup-routing.md) - route storage by similarity: delta for near-identical genomes, segment dedup for diverged ones
+- [ADR 0002](docs/adr/0002-content-addressed-blobs-and-trust.md) - everything is a content-addressed blob; trust splits into correctness / availability / contribution; distributed MEM-finding; the O(N²) scaling boundary
+- [ADR 0003](docs/adr/0003-node-session-tracker-daemon.md) - node session lifecycle, the tracker, and the contribute daemon
+- [ADR 0004](docs/adr/0004-p2p-transport-libp2p.md) - keep HTTP-pull now; defer a true P2P transport (libp2p) until scale demands it
 
 ## For users
 
-[docs/users.md](docs/users.md) — install (macOS / Linux / Windows), browse, download a genome, and optionally seed.
+[docs/users.md](docs/users.md) - install (macOS / Linux / Windows), browse, download a genome, and optionally seed.
 
 Deploy:
-- [docs/deploy-mirror.md](docs/deploy-mirror.md) — **recommended backbone**: static mirror on Cloudflare R2 (free egress, no server to run).
-- [docs/deploy-swarm.md](docs/deploy-swarm.md) — optional live P2P swarm (tracker + origin node) for peer offload.
+- [docs/deploy-mirror.md](docs/deploy-mirror.md) - **recommended backbone**: static mirror on Cloudflare R2 (free egress, no server to run).
+- [docs/deploy-swarm.md](docs/deploy-swarm.md) - optional live P2P swarm (tracker + origin node) for peer offload.
 
 ---
 
 ## License
 
-[Apache License 2.0](LICENSE) — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+[Apache License 2.0](LICENSE) - see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
 
 GenomeHub is **OSI-approved open source** with an explicit patent grant. You may
 use, modify, fork, and redistribute it freely across academic, nonprofit, clinical,

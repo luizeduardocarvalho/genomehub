@@ -54,7 +54,6 @@ func TestVaultRekeyReencryptsAndPurgesPriorEpochs(t *testing.T) {
 		}
 	}
 
-	// Import both a FASTA and a FASTQ at epoch 1.
 	faPath := filepath.Join(dir, "bryum.fa")
 	faBytes := []byte(">chr1\nACGTACGTACGTACGT\n")
 	if err := os.WriteFile(faPath, faBytes, 0o644); err != nil {
@@ -91,7 +90,6 @@ func TestVaultRekeyReencryptsAndPurgesPriorEpochs(t *testing.T) {
 		t.Fatalf("expected 2 initial ciphertext hashes, got %d (%v)", len(oldHashes), err)
 	}
 
-	// Remove reviewer -> rotates to epoch 2 (preserving epoch 1 in prior_keys).
 	vaultMemberVault = "rekey-vault"
 	vaultMemberSignPub = ""
 	vaultMemberPubFile = revokedPub
@@ -99,14 +97,12 @@ func TestVaultRekeyReencryptsAndPurgesPriorEpochs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Non-admin member cannot run vault rekey.
 	vaultIdentityPath = memberKey
 	vaultRekeyVault = "rekey-vault"
 	if err := runVaultRekey(nil, nil); err == nil {
 		t.Fatalf("expected non-admin rekey to fail")
 	}
 
-	// Admin runs vault rekey -> epoch 3, all datasets re-encrypted, prior_keys purged!
 	vaultIdentityPath = adminKey
 	if err := runVaultRekey(nil, nil); err != nil {
 		t.Fatalf("runVaultRekey failed: %v", err)
@@ -125,7 +121,6 @@ func TestVaultRekeyReencryptsAndPurgesPriorEpochs(t *testing.T) {
 		}
 	}
 
-	// Old ciphertext hashes must be completely gone from the vault store.
 	vs2, err := store.Open(filepath.Join(vDir, "segments"))
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +137,6 @@ func TestVaultRekeyReencryptsAndPurgesPriorEpochs(t *testing.T) {
 		t.Fatalf("expected 2 new re-encrypted segments, got %d", len(newHashes))
 	}
 
-	// Remaining member can still extract BOTH datasets byte-identically under epoch 3.
 	vaultIdentityPath = memberKey
 	origOut := fastaStdout
 	defer func() { fastaStdout = origOut }()

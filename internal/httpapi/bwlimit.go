@@ -8,19 +8,15 @@ import (
 	"time"
 )
 
-// bwBucket is a shared token bucket governing outbound bytes/second across all
-// concurrent content-serving HTTP responses on a node.
 type bwBucket struct {
 	mu     sync.Mutex
-	rate   float64   // bytes per second
-	burst  float64   // max token accumulation
-	tokens float64   // available bytes right now
-	last   time.Time // last refill timestamp
+	rate   float64
+	burst  float64
+	tokens float64
+	last   time.Time
 }
 
 func newBWBucket(bytesPerSec int64) *bwBucket {
-	// Cap burst to at most 250ms of traffic (min 16 KiB, max 256 KiB) so
-	// throttling engages smoothly without giant initial spikes.
 	burst := float64(bytesPerSec) / 4
 	if burst < 16*1024 {
 		burst = 16 * 1024
@@ -36,7 +32,6 @@ func newBWBucket(bytesPerSec int64) *bwBucket {
 	}
 }
 
-// take blocks until n bytes of bandwidth budget are available or ctx is done.
 func (b *bwBucket) take(ctx context.Context, n int) error {
 	if n <= 0 {
 		return nil
@@ -117,10 +112,6 @@ func isDataTransferPath(r *http.Request) bool {
 		strings.HasPrefix(p, "/genomes/")
 }
 
-// BandwidthLimit caps aggregate outbound transfer rate on data-serving GET
-// endpoints (/segments/*, /deltas/*, /genomes/*) to bytesPerSec. Values <= 0
-// disable throttling and return next unchanged. Control/status/health routes
-// remain unthrottled so monitoring and TUI actions stay responsive.
 func BandwidthLimit(bytesPerSec int64, next http.Handler) http.Handler {
 	if bytesPerSec <= 0 {
 		return next

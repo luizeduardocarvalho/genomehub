@@ -30,8 +30,6 @@ func TestInfoAndGCWorkflow(t *testing.T) {
 		t.Fatalf("mkdir manifests: %v", err)
 	}
 
-	// Import a genome with its manifest stored outside ~/.genomehub/manifests first
-	// to test the GC safety guard.
 	faA := writeTestFASTA(t, tmp, "A.fa", []fasta.Chromosome{
 		{Name: "chr1", Sequence: synthSeq(31, 10000)},
 	})
@@ -46,7 +44,6 @@ func TestInfoAndGCWorkflow(t *testing.T) {
 		t.Fatalf("import GEN_A: %v", err)
 	}
 
-	// Also inject 2 orphan segments and 1 recipe chunk directly into the store.
 	s, err := store.Open(storeDir)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
@@ -65,14 +62,12 @@ func TestInfoAndGCWorkflow(t *testing.T) {
 	}
 	s.Close()
 
-	// 1. GC with zero known manifests and no --force must refuse safely.
 	gcDryRun, gcForce = false, false
 	gcManifests, gcManifestDirs = nil, nil
 	if err := runGC(nil, nil); err == nil {
 		t.Fatal("expected GC to refuse when no manifests exist and --force is false")
 	}
 
-	// Put the manifest and a delta recipe into manifestCacheDir().
 	rawM, err := os.ReadFile(externalManifest)
 	if err != nil {
 		t.Fatalf("read external manifest: %v", err)
@@ -90,7 +85,6 @@ func TestInfoAndGCWorkflow(t *testing.T) {
 		t.Fatalf("write recipe: %v", err)
 	}
 
-	// 2. `genomehub info` (text and JSON) reports cached genomes + 2 unreferenced segments.
 	infoJSON = false
 	textOut, err := captureStdout(t, func() error { return runInfo(nil, nil) })
 	if err != nil {
@@ -113,7 +107,6 @@ func TestInfoAndGCWorkflow(t *testing.T) {
 		t.Fatalf("unexpected parsed storeInfo: %+v", parsed)
 	}
 
-	// 3. `genomehub gc --dry-run` reports 2 orphans without deleting them.
 	gcDryRun = true
 	dryOut, err := captureStdout(t, func() error { return runGC(nil, nil) })
 	if err != nil {
@@ -129,7 +122,6 @@ func TestInfoAndGCWorkflow(t *testing.T) {
 	}
 	s.Close()
 
-	// 4. `genomehub gc` deletes the 2 orphans, preserves GEN_A segments + recipe chunk.
 	gcDryRun = false
 	gcOut, err := captureStdout(t, func() error { return runGC(nil, nil) })
 	if err != nil {

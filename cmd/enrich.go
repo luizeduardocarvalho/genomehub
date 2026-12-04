@@ -27,8 +27,6 @@ var (
 	enrichDelay      time.Duration
 )
 
-// enrichMaxLengthDrift is how far NCBI's total sequence length may differ from
-// the manifest's total bases before the match is rejected as a different genome.
 const enrichMaxLengthDrift = 0.01
 
 var enrichCmd = &cobra.Command{
@@ -72,9 +70,18 @@ func init() {
 	rootCmd.AddCommand(enrichCmd)
 }
 
+type enrichStatus string
+
+const (
+	enrichEnriched  enrichStatus = "enriched"
+	enrichUnchanged enrichStatus = "unchanged"
+	enrichSkipped   enrichStatus = "skipped"
+	enrichFailed    enrichStatus = "failed"
+)
+
 type enrichResult struct {
 	assembly string
-	status   string // "enriched", "unchanged", "skipped", "failed"
+	status   enrichStatus
 	detail   string
 }
 
@@ -98,15 +105,15 @@ func runEnrich(cmd *cobra.Command, _ []string) error {
 	for _, a := range enrichAssemblies {
 		only[a] = true
 	}
-	names := make([]string, 0, len(cat.Manifests))
-	for a := range cat.Manifests {
+	names := make([]string, 0, len(cat.ManifestPaths))
+	for a := range cat.ManifestPaths {
 		if len(only) == 0 || only[a] {
 			names = append(names, a)
 		}
 	}
 	sort.Strings(names)
 	for a := range only {
-		if _, ok := cat.Manifests[a]; !ok {
+		if _, ok := cat.ManifestPaths[a]; !ok {
 			return fmt.Errorf("assembly %q not found in catalog %s", a, enrichCatalog)
 		}
 	}
@@ -116,7 +123,7 @@ func runEnrich(cmd *cobra.Command, _ []string) error {
 	var results []enrichResult
 	queried := false
 	for _, a := range names {
-		path := cat.Manifests[a]
+		path := cat.ManifestPaths[a]
 		if queried && enrichDelay > 0 {
 			time.Sleep(enrichDelay)
 		}
@@ -126,7 +133,7 @@ func runEnrich(cmd *cobra.Command, _ []string) error {
 		fmt.Fprintf(out, "%-10s %-28s %s\n", res.status, a, res.detail)
 	}
 
-	counts := map[string]int{}
+	counts := map[enrichStatus]int{}
 	for _, r := range results {
 		counts[r.status]++
 	}
@@ -135,21 +142,19 @@ func runEnrich(cmd *cobra.Command, _ []string) error {
 		verb = "would enrich"
 	}
 	fmt.Fprintf(out, "\n%d %s, %d unchanged, %d skipped, %d failed\n",
-		counts["enriched"], verb, counts["unchanged"], counts["skipped"], counts["failed"])
-	if counts["enriched"] > 0 && !enrichDryRun && signer == nil {
+		counts[enrichEnriched], verb, counts[enrichUnchanged], counts[enrichSkipped], counts[enrichFailed])
+	if counts[enrichEnriched] > 0 && !enrichDryRun && signer == nil {
 		fmt.Fprintln(out, "manifests changed: re-sign them with 'genomehub mirror --sign-key <key>' before publishing")
 	}
-	if counts["failed"] > 0 {
-		return fmt.Errorf("%d manifest(s) could not be enriched", counts["failed"])
+	if counts[enrichFailed] > 0 {
+		return fmt.Errorf("%d manifest(s) could not be enriched", counts[enrichFailed])
 	}
 	return nil
 }
 
-// enrichOne enriches a single manifest. It reports whether NCBI was queried so
-// the caller only rate-limits real requests.
 func enrichOne(client *ncbi.Client, assembly, path, pinned string, signer *sign.Signer) (enrichResult, bool) {
 	fail := func(format string, args ...any) enrichResult {
-		return enrichResult{assembly: assembly, status: "failed", detail: fmt.Sprintf(format, args...)}
+		return enrichResult{assembly: assembly, status: enrichFailed, detail: fmt.Sprintf(format, args...)}
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -160,7 +165,7 @@ func enrichOne(client *ncbi.Client, assembly, path, pinned string, signer *sign.
 		return fail("parse: %v", err), false
 	}
 	if !enrichForce && pinned == "" && m.Accession != "" && m.TaxonomyID > 0 && m.AssemblyLevel != "" && m.Lineage != nil {
-		return enrichResult{assembly: assembly, status: "skipped", detail: "metadata complete (use --force to refresh)"}, false
+		return enrichResult{assembly: assembly, status: enrichSkipped, detail: "metadata complete (use --force to refresh)"}, false
 	}
 
 	var asm ncbi.Assembly
@@ -178,8 +183,6 @@ func enrichOne(client *ncbi.Client, assembly, path, pinned string, signer *sign.
 		}
 		return fail("%v", err), true
 	}
-	// The length check is what makes a match trustworthy, so a match that
-	// cannot be checked is refused rather than accepted on the name alone.
 	if asm.TotalLength <= 0 || m.TotalBases <= 0 {
 		return fail("%s: cannot compare lengths (NCBI %d bp, manifest %d bp); refusing an unverified match", asm.Accession, asm.TotalLength, m.TotalBases), true
 	}
@@ -209,15 +212,13 @@ func enrichOne(client *ncbi.Client, assembly, path, pinned string, signer *sign.
 	}
 	changes := describeEnrichChanges(&before, m)
 	if len(changes) == 0 {
-		return enrichResult{assembly: assembly, status: "unchanged", detail: asm.Accession}, true
+		return enrichResult{assembly: assembly, status: enrichUnchanged, detail: asm.Accession}, true
 	}
 	detail := strings.Join(changes, ", ")
 	if enrichDryRun {
-		return enrichResult{assembly: assembly, status: "enriched", detail: detail}, true
+		return enrichResult{assembly: assembly, status: enrichEnriched, detail: detail}, true
 	}
 
-	// Remove the old signature before the manifest changes, so no failure or
-	// crash can ever leave a .sig beside bytes it does not sign.
 	sigPath := path + ".sig"
 	hadSig := false
 	if _, err := os.Stat(sigPath); err == nil {
@@ -241,7 +242,7 @@ func enrichOne(client *ncbi.Client, assembly, path, pinned string, signer *sign.
 	} else if hadSig {
 		detail += " (stale .sig removed)"
 	}
-	return enrichResult{assembly: assembly, status: "enriched", detail: detail}, true
+	return enrichResult{assembly: assembly, status: enrichEnriched, detail: detail}, true
 }
 
 func describeEnrichChanges(before, after *manifest.Manifest) []string {

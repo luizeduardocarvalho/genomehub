@@ -1,15 +1,3 @@
-// Package delta stores a genome as a patch against a reference genome, rather
-// than as deduplicated segments. It is the right model for near-identical
-// genomes (same-species accessions) where novelty is ~1% smeared across 100% of
-// the sequence — see docs/adr/0001-delta-vs-segment-dedup-routing.md.
-//
-// A query chromosome is represented as an ordered list of operations:
-//
-//	copy(refChrom, a, b)  — take reference[refChrom][a:b] verbatim
-//	literal(bytes)        — emit these bytes (divergent / novel sequence)
-//
-// Reconstruction concatenates the result of each op. Only literal bytes cost
-// storage; shared sequence is referenced, not copied. Round-trip is exact.
 package delta
 
 import (
@@ -25,7 +13,6 @@ import (
 	"github.com/zeebo/blake3"
 )
 
-// OpType is the kind of a reconstruction operation.
 type OpType string
 
 const (
@@ -33,8 +20,6 @@ const (
 	OpLiteral OpType = "literal"
 )
 
-// Op is one reconstruction instruction. For OpCopy, RefChrom/RefStart/RefEnd are
-// set. For OpLiteral, Bytes is set (JSON-encoded as base64).
 type Op struct {
 	Type     OpType `json:"type"`
 	RefChrom string `json:"ref_chrom,omitempty"`
@@ -43,30 +28,25 @@ type Op struct {
 	Bytes    []byte `json:"bytes,omitempty"`
 }
 
-// ChromDelta is the patch for a single query chromosome.
 type ChromDelta struct {
 	Name   string `json:"name"`
 	Length int    `json:"length"`
-	Hash   string `json:"hash"` // blake3 of the full query chromosome sequence
+	Hash   string `json:"hash"`
 	Ops    []Op   `json:"ops"`
 }
 
-// Delta is the patch for a whole query genome against a reference genome.
 type Delta struct {
 	Version       int          `json:"version"`
-	Assembly      string       `json:"assembly"`               // query assembly name
-	Reference     string       `json:"reference"`              // reference assembly name
-	ReferenceHash string       `json:"reference_hash"`         // blake3 of reference sequence (see ReferenceHash)
-	RefManifest   string       `json:"ref_manifest,omitempty"` // optional: manifest that reconstructs the reference from the store
-	TotalBases    int          `json:"total_bases"`            // total query bases
-	LiteralBases  int          `json:"literal_bases"`          // bases stored as literals (the cost)
+	Assembly      string       `json:"assembly"`
+	Reference     string       `json:"reference"`
+	ReferenceHash string       `json:"reference_hash"`
+	RefManifest   string       `json:"ref_manifest,omitempty"`
+	TotalBases    int          `json:"total_bases"`
+	LiteralBases  int          `json:"literal_bases"`
 	CreatedAt     time.Time    `json:"created_at"`
 	Chromosomes   []ChromDelta `json:"chromosomes"`
 }
 
-// ReferenceHash returns a content hash over reference chromosomes (name+sequence,
-// in the given order), streamed directly into BLAKE3 without copying the genome
-// into a single contiguous buffer.
 func ReferenceHash(refChroms []fasta.Chromosome) string {
 	h := blake3.New()
 	var nul [1]byte
@@ -79,15 +59,9 @@ func ReferenceHash(refChroms []fasta.Chromosome) string {
 	return fmt.Sprintf("blake3:%x", h.Sum(nil))
 }
 
-// Build constructs a Delta for queryChroms against refChroms using alignment
-// blocks (target = reference, query = the genome being encoded). Only +-strand
-// blocks become copy ops; X/I operations, unaligned query regions and -strand
-// blocks become literals. The result is always a correct round-trip; compression
-// improves as more sequence is expressed as copy ops.
 func Build(queryAssembly, refAssembly string, refChroms, queryChroms []fasta.Chromosome, blocks []aligner.Block) *Delta {
 	refMap := chromMap(refChroms)
 
-	// Group +-strand blocks by query chromosome.
 	byQuery := map[string][]aligner.Block{}
 	for _, b := range blocks {
 		if b.Strand != "+" || b.CIGAR == "" {
@@ -128,8 +102,6 @@ func buildChrom(qc fasta.Chromosome, blocks []aligner.Block, refMap map[string][
 		Hash:   "blake3:" + store.HashBytes(seq),
 	}
 
-	// Greedily select non-overlapping blocks (by query coords), longest first so
-	// a long alignment wins over a short overlapping one, then walk in query order.
 	selected := selectLongestNonOverlapping(blocks, len(seq))
 
 	var b stringBuilderOps
@@ -150,9 +122,6 @@ func buildChrom(qc fasta.Chromosome, blocks []aligner.Block, refMap map[string][
 	return cd
 }
 
-// selectLongestNonOverlapping filters valid blocks, greedily picks longest
-// query-span blocks that do not overlap any already-selected block, and returns
-// the winners sorted ascending by QueryStart.
 func selectLongestNonOverlapping(blocks []aligner.Block, seqLen int) []aligner.Block {
 	valid := make([]aligner.Block, 0, len(blocks))
 	for _, blk := range blocks {
@@ -161,7 +130,6 @@ func selectLongestNonOverlapping(blocks []aligner.Block, seqLen int) []aligner.B
 		}
 		valid = append(valid, blk)
 	}
-	// Sort descending by query length (tie-break by earlier QueryStart).
 	for i := 1; i < len(valid); i++ {
 		for j := i; j > 0; j-- {
 			li := valid[j-1].QueryEnd - valid[j-1].QueryStart
@@ -190,8 +158,6 @@ func selectLongestNonOverlapping(blocks []aligner.Block, seqLen int) []aligner.B
 	return chosen
 }
 
-// walkBlock translates one +-strand alignment block's CIGAR into copy/literal
-// ops and returns the final query offset consumed.
 func walkBlock(b *stringBuilderOps, blk aligner.Block, seq []byte, refMap map[string][]byte) int {
 	ref := refMap[blk.TargetName]
 	tpos := blk.TargetStart
@@ -214,8 +180,6 @@ func walkBlock(b *stringBuilderOps, blk aligner.Block, seq []byte, refMap map[st
 			tpos += op.Len
 			qp += op.Len
 		case 'M':
-			// 'M' in SAM/PAF CIGAR is alignment match (may contain SNPs):
-			// compare base-by-base so identical runs copy and mismatches emit literals.
 			if qp+op.Len > len(seq) {
 				break
 			}
@@ -255,19 +219,14 @@ func walkBlock(b *stringBuilderOps, blk aligner.Block, seq []byte, refMap map[st
 			b.literal(seq[qp : qp+op.Len])
 			qp += op.Len
 		case 'S':
-			// PAF QueryStart..QueryEnd excludes soft-clips; do not advance qp
-			// past the aligned span (unaligned flanks are emitted by buildChrom).
 		case 'D', 'N':
 			tpos += op.Len
 		case 'H':
-			// hard clip: no query/ref consumption
 		}
 	}
 	return qp
 }
 
-// Apply reconstructs the query genome from a Delta and the reference chromosomes.
-// It verifies each chromosome's hash and returns an error on mismatch.
 func Apply(d *Delta, refChroms []fasta.Chromosome) ([]fasta.Chromosome, error) {
 	refMap := chromMap(refChroms)
 	if got := ReferenceHash(refChroms); got != d.ReferenceHash {
@@ -307,10 +266,8 @@ func Apply(d *Delta, refChroms []fasta.Chromosome) ([]fasta.Chromosome, error) {
 	return out, nil
 }
 
-// Write serialises the delta to disk in the compact binary format.
 func (d *Delta) Write(path string) error { return d.WriteBinary(path) }
 
-// Read loads a delta from disk, auto-detecting the binary ("GHD1") or JSON form.
 func Read(path string) (*Delta, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -333,7 +290,6 @@ func Read(path string) (*Delta, error) {
 	return &d, nil
 }
 
-// WriteJSON serialises the delta to an indented JSON file (debug/inspection).
 func (d *Delta) WriteJSON(path string) error {
 	data, err := json.MarshalIndent(d, "", "  ")
 	if err != nil {
@@ -341,8 +297,6 @@ func (d *Delta) WriteJSON(path string) error {
 	}
 	return os.WriteFile(path, data, 0o644)
 }
-
-// ── helpers ───────────────────────────────────────────────────────────────────
 
 func chromMap(chroms []fasta.Chromosome) map[string][]byte {
 	m := make(map[string][]byte, len(chroms))
@@ -353,7 +307,6 @@ func chromMap(chroms []fasta.Chromosome) map[string][]byte {
 }
 
 func sortBlocksByQueryStart(blocks []aligner.Block) {
-	// insertion-free simple sort (small N per chromosome typically)
 	for i := 1; i < len(blocks); i++ {
 		for j := i; j > 0 && blocks[j-1].QueryStart > blocks[j].QueryStart; j-- {
 			blocks[j-1], blocks[j] = blocks[j], blocks[j-1]
@@ -361,8 +314,6 @@ func sortBlocksByQueryStart(blocks []aligner.Block) {
 	}
 }
 
-// stringBuilderOps accumulates ops, merging adjacent literals and adjacent
-// contiguous copies from the same reference chromosome to keep the op list small.
 type stringBuilderOps struct {
 	ops []Op
 }

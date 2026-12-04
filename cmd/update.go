@@ -25,8 +25,6 @@ import (
 
 const updateRepo = "luizeduardocarvalho/genomehub"
 
-// updateHTTPClient returns a dedicated client for self-updates with strict TLS
-// verification (never inheriting --insecure from http.DefaultTransport).
 func updateHTTPClient() *http.Client {
 	tr := &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
@@ -51,8 +49,6 @@ func init() {
 }
 
 func runUpdate(_ *cobra.Command, _ []string) error {
-	// Replacing a binary that a package manager owns would desync it (the
-	// next upgrade or uninstall would clobber or orphan our copy).
 	switch detectInstall() {
 	case installHomebrew:
 		return fmt.Errorf("genomehub was installed with Homebrew; update it with: %s", brewUpgradeCmd)
@@ -62,7 +58,6 @@ func runUpdate(_ *cobra.Command, _ []string) error {
 
 	client := updateHTTPClient()
 
-	// Latest release tag.
 	var rel struct {
 		TagName string `json:"tag_name"`
 	}
@@ -90,7 +85,6 @@ func runUpdate(_ *cobra.Command, _ []string) error {
 	}
 	fmt.Printf("updating %s → v%s ...\n", curVer, latest)
 
-	// Build the asset + checksums URLs for this platform.
 	ext := "tar.gz"
 	if runtime.GOOS == "windows" {
 		ext = "zip"
@@ -128,7 +122,7 @@ func runUpdate(_ *cobra.Command, _ []string) error {
 
 	if err := replaceExecutable(exe, bin); err != nil {
 		if os.IsPermission(err) {
-			return fmt.Errorf("permission denied writing %s — re-run with sudo, or reinstall via the install script", exe)
+			return fmt.Errorf("permission denied writing %s - re-run with sudo, or reinstall via the install script", exe)
 		}
 		return err
 	}
@@ -206,8 +200,6 @@ func verifySHA256(data []byte, wantHex string) error {
 	return nil
 }
 
-// extractBinary returns the genomehub binary bytes from inside a release
-// archive (tar.gz on unix, zip on windows), accepting only regular files.
 func extractBinary(data []byte, ext, goos string) ([]byte, error) {
 	name := "genomehub"
 	if goos == "windows" {
@@ -259,8 +251,6 @@ func extractBinary(data []byte, ext, goos string) ([]byte, error) {
 	return nil, fmt.Errorf("%s not found in archive", name)
 }
 
-// replaceExecutable swaps the running binary for new bytes using an
-// unpredictable temp file in the target directory (avoiding symlink attacks).
 func replaceExecutable(exe string, newBin []byte) error {
 	dir := filepath.Dir(exe)
 	f, err := os.CreateTemp(dir, ".genomehub-update-*")
@@ -290,7 +280,7 @@ func replaceExecutable(exe string, newBin []byte) error {
 			return err
 		}
 		if err := os.Rename(tmp, exe); err != nil {
-			os.Rename(old, exe) // roll back
+			os.Rename(old, exe)
 			return err
 		}
 		return nil

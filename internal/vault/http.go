@@ -28,9 +28,6 @@ const (
 	defaultMaxAuthFails = 10
 )
 
-// VaultStatus is the strictly opaque status payload exposed by GET /status on
-// a vault server. Even in relay mode it never reveals assembly names, species,
-// or plaintext DNA.
 type VaultStatus struct {
 	VaultID           string `json:"vault_id"`
 	Mode              string `json:"mode"`
@@ -39,14 +36,13 @@ type VaultStatus struct {
 	OpaqueDatasets    int    `json:"opaque_datasets"`
 	EncryptedSegments int    `json:"encrypted_segments"`
 	EncryptedBytes    int64  `json:"encrypted_bytes"`
-	Label             string `json:"label"` // always "🔒 opaque"
+	Label             string `json:"label"`
 }
 
 func canonicalHTTPAuth(method, path string, ts int64) []byte {
 	return []byte(fmt.Sprintf("gh-vault-http-v1\n%s\n%s\n%d", strings.ToUpper(method), path, ts))
 }
 
-// SignRequest attaches Ed25519 member authentication headers to req.
 func SignRequest(req *http.Request, id *Identity) {
 	if id == nil {
 		return
@@ -59,8 +55,6 @@ func SignRequest(req *http.Request, id *Identity) {
 	req.Header.Set(HeaderSignature, hex.EncodeToString(sig))
 }
 
-// VerifyRequest authenticates an incoming HTTP request against the vault's
-// signed roster. Rejects missing headers, clock skew > 5m, non-members, or bad signatures.
 func VerifyRequest(r *Roster, req *http.Request, now time.Time) (*Member, error) {
 	memberPub := strings.TrimSpace(req.Header.Get(HeaderMember))
 	tsStr := strings.TrimSpace(req.Header.Get(HeaderTimestamp))
@@ -101,10 +95,6 @@ func VerifyRequest(r *Roster, req *http.Request, now time.Time) (*Member, error)
 	return found, nil
 }
 
-// Server serves an isolated vault directory over HTTP. In ModePrivate (default),
-// every route except /healthz requires a valid Ed25519 member signature, and
-// repeated unauthorized attempts from the same IP are automatically throttled
-// with HTTP 429.
 type Server struct {
 	vDir         string
 	store        *store.Store
@@ -115,7 +105,6 @@ type Server struct {
 	authFails map[string][]time.Time
 }
 
-// NewServer constructs a vault HTTP server for vDir and its isolated segment store.
 func NewServer(vDir string, vs *store.Store) (*Server, error) {
 	if _, err := LoadRoster(filepath.Join(vDir, "vault.json")); err != nil {
 		return nil, err
@@ -181,7 +170,6 @@ func (s *Server) recordAuthFailure(ip string, now time.Time) {
 	s.authFails[ip] = append(recent, now)
 }
 
-// Handler returns the HTTP handler for this vault.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -197,7 +185,6 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) withAuth(next func(http.ResponseWriter, *http.Request, *Roster)) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
-		// Reload roster on each request so member revocations take effect immediately!
 		r, err := LoadRoster(filepath.Join(s.vDir, "vault.json"))
 		if err != nil {
 			http.Error(w, "vault roster unavailable", http.StatusInternalServerError)

@@ -15,7 +15,6 @@ func TestIndexRemoveGenomeExactMatchAndNonDestructiveRebuild(t *testing.T) {
 	defer idx.Close()
 
 	h := strings.Repeat("a", 64)
-	// Put with "blake3:" prefix must normalize identically to raw hex.
 	if err := idx.Put("blake3:"+h, 100, "A"); err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +22,6 @@ func TestIndexRemoveGenomeExactMatchAndNonDestructiveRebuild(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Removing "A" must NOT remove "org:A".
 	if err := idx.RemoveGenome("A"); err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +33,6 @@ func TestIndexRemoveGenomeExactMatchAndNonDestructiveRebuild(t *testing.T) {
 		t.Fatalf("ReferencedBy after RemoveGenome(A) = %v, want [org:A]", refs)
 	}
 
-	// Rebuild with a nonexistent manifest must fail WITHOUT wiping existing index.
 	if err := idx.Rebuild([]string{"/nonexistent/bad.manifest.json"}); err == nil {
 		t.Fatal("expected Rebuild error for missing manifest")
 	}

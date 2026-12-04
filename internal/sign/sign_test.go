@@ -19,12 +19,10 @@ func TestSignVerifyRoundTrip(t *testing.T) {
 		t.Fatalf("verify valid = %v, %v; want true, nil", ok, err)
 	}
 
-	// Tampered payload fails.
 	if ok, _ := Verify(s.PublicHex(), []byte("tampered"), sig); ok {
 		t.Fatal("verify tampered data = true; want false")
 	}
 
-	// Wrong key fails.
 	other, _ := Generate()
 	if ok, _ := Verify(other.PublicHex(), data, sig); ok {
 		t.Fatal("verify wrong key = true; want false")
@@ -47,7 +45,6 @@ func TestLoadSignerAndResolvePublic(t *testing.T) {
 		t.Fatal("loaded signer public key mismatch")
 	}
 
-	// ResolvePublic from file and from inline hex must agree.
 	fromFile, err := ResolvePublic(pubPath)
 	if err != nil || fromFile != s.PublicHex() {
 		t.Fatalf("ResolvePublic(file) = %q, %v", fromFile, err)

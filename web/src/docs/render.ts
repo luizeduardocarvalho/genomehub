@@ -1,11 +1,3 @@
-// Turns the Markdown guides in docs/guides/ into the HTML the portal's /docs
-// pages show. Runs at build time (vite-docs-plugin.ts), so the browser never
-// loads a Markdown parser. The same files render on GitHub, so links are
-// written repo-relative and rewritten here:
-//   other-guide.md#x       -> /docs/other-guide#x
-//   ../../scripts/demo.sh  -> https://github.com/<repo>/blob/main/scripts/demo.sh
-//   /genomes, https://...  -> unchanged
-
 import { Marked, type Tokens } from 'marked';
 
 export interface GuideMeta {
@@ -20,10 +12,8 @@ export interface Guide extends GuideMeta {
   toc: { id: string; text: string }[];
 }
 
-/** Where guides live in the repo, relative to its root. */
 export const GUIDES_DIR = 'docs/guides';
 
-/** "Download recipes: one chromosome" -> "download-recipes-one-chromosome". */
 export function slugify(text: string): string {
   return text
     .toLowerCase()
@@ -34,7 +24,6 @@ export function slugify(text: string): string {
     .replace(/[\s-]+/g, '-');
 }
 
-/** Minimal front matter: `---\nkey: value\n---`. */
 export function parseFrontMatter(src: string): { data: Record<string, string>; body: string } {
   const m = src.match(/^---\n([\s\S]*?)\n---\n?/);
   if (!m?.[1]) return { data: {}, body: src };
@@ -46,7 +35,6 @@ export function parseFrontMatter(src: string): { data: Record<string, string>; b
   return { data, body: src.slice(m[0].length) };
 }
 
-/** Normalize a POSIX path, resolving "." and ".." (no leading slash). */
 function normalize(path: string): string {
   const out: string[] = [];
   for (const part of path.split('/')) {
@@ -57,7 +45,6 @@ function normalize(path: string): string {
   return out.join('/');
 }
 
-/** Rewrite a link written for GitHub into the one the site should use. */
 export function rewriteHref(href: string, guideSlugs: ReadonlySet<string>, repoUrl: string): string {
   if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('#') || href.startsWith('/')) return href;
   const hashAt = href.indexOf('#');
@@ -73,7 +60,6 @@ export function rewriteHref(href: string, guideSlugs: ReadonlySet<string>, repoU
 
 const escapeAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
-/** Render one guide. `guideSlugs` lists every guide so cross-links resolve. */
 export function renderGuide(slug: string, src: string, guideSlugs: ReadonlySet<string>, repoUrl: string): Guide {
   const { data, body } = parseFrontMatter(src);
   const toc: Guide['toc'] = [];
@@ -87,7 +73,7 @@ export function renderGuide(slug: string, src: string, guideSlugs: ReadonlySet<s
         const inner = this.parser.parseInline(tokens);
         if (depth === 1) {
           if (!title) title = text;
-          return ''; // the page renders the title itself
+          return '';
         }
         let id = slugify(text) || 'section';
         for (let n = 2; used.has(id); n++) id = `${slugify(text)}-${n}`;
@@ -104,7 +90,6 @@ export function renderGuide(slug: string, src: string, guideSlugs: ReadonlySet<s
       },
     },
   });
-  // Wide tables scroll inside their own box instead of widening the page.
   const html = (marked.parse(body, { async: false }) as string).replace(/<table>/g, '<div class="table-wrap"><table>').replace(/<\/table>/g, '</table></div>');
   return {
     slug,

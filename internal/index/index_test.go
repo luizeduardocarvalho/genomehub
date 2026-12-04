@@ -20,7 +20,6 @@ func openIndex(t *testing.T) *index.Index {
 	return idx
 }
 
-// fakeHash returns a deterministic 64-char hex string from a short seed.
 func fakeHash(seed string) string {
 	h := make([]byte, 64)
 	for i := range h {
@@ -102,7 +101,6 @@ func TestGenomes(t *testing.T) {
 	if len(genomes) != 3 {
 		t.Fatalf("got %d genomes, want 3: %v", len(genomes), genomes)
 	}
-	// Genomes() returns sorted slice
 	want := []string{"Cvi0", "Ler0", "TAIR10"}
 	for i, g := range genomes {
 		if g != want[i] {
@@ -125,7 +123,6 @@ func TestDelete(t *testing.T) {
 		t.Errorf("RefCount after Delete: got %d, want 1", n)
 	}
 
-	// Delete last reference — seg: entry should also be removed.
 	if err := idx.Delete(hash, "Ler0"); err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +176,7 @@ func TestSummaryTwoGenomes(t *testing.T) {
 func TestSummaryThreeGenomes(t *testing.T) {
 	idx := openIndex(t)
 	core := fakeHash("core00")
-	partial := fakeHash("part00") // shared by A and B only
+	partial := fakeHash("part00")
 	uniqA := fakeHash("uniqA0")
 	uniqB := fakeHash("uniqB0")
 	uniqC := fakeHash("uniqC0")
@@ -212,7 +209,6 @@ func TestRebuild(t *testing.T) {
 	idx := openIndex(t)
 	dir := t.TempDir()
 
-	// Write two synthetic manifests.
 	writeManifest := func(assembly, hash1, hash2 string, l1, l2 int) string {
 		m := &manifest.Manifest{
 			Version:   1,
@@ -257,7 +253,6 @@ func TestRebuild(t *testing.T) {
 		t.Errorf("onlyX RefCount: got %d, want 1", n)
 	}
 
-	// Rebuild again — result must be identical (idempotent).
 	if err := idx.Rebuild([]string{pathX, pathY}); err != nil {
 		t.Fatal(err)
 	}

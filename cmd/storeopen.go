@@ -9,8 +9,6 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/store"
 )
 
-// defaultStoreWait is how long a command waits for a genome store that another
-// genomehub process has open, e.g. parallel pipeline steps sharing one store.
 const defaultStoreWait = 10 * time.Minute
 
 func storeWait() time.Duration {
@@ -23,9 +21,6 @@ func storeWait() time.Duration {
 	return defaultStoreWait
 }
 
-// openStore opens a segment store, waiting its turn when another genomehub
-// process is using it. One process at a time can open a store, so parallel
-// pipeline jobs (Snakemake --cores N, Nextflow) take turns instead of failing.
 func openStore(dir string) (*store.Store, error) {
 	wait := storeWait()
 	s, err := store.OpenWait(dir, wait, func() {

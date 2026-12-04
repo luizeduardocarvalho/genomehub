@@ -1,8 +1,3 @@
-// Package tracker is the stateless coordination service for the peer network: a
-// hash -> [nodes] content index plus node liveness. It knows nothing about genome
-// structure (ADR 0003 §3). State is in-memory and rebuilds from node announces, so
-// the tracker can restart without durable storage — nodes re-announce on their next
-// heartbeat cycle.
 package tracker
 
 import (
@@ -23,25 +18,14 @@ import (
 	"github.com/zeebo/blake3"
 )
 
-// DefaultTimeout is how long a node may go without a heartbeat before it is
-// considered offline and dropped from peer lists.
 const DefaultTimeout = 90 * time.Second
 
-// announceSkew bounds how far an announce/leave timestamp may be from now, to
-// reject replayed or clock-skewed signed requests.
 const announceSkew = 5 * time.Minute
 
-// CanonicalMessage is the exact byte string a signed announce/leave covers. It
-// binds the operation, node identity (its public key), advertised address,
-// freshness timestamp, and a digest of the held-hash set, so a captured
-// signature can't be replayed as a different op or with a tampered hash list.
-// Node and tracker compute it identically.
 func CanonicalMessage(op, nodeID, address string, ts int64, hashesDigest string) []byte {
 	return []byte(fmt.Sprintf("%s\n%s\n%s\n%d\n%s", op, nodeID, address, ts, hashesDigest))
 }
 
-// HashesDigest is a stable blake3 digest over a held-hash set (order-independent),
-// length-prefixed so newline characters cannot cause hash-set collisions.
 func HashesDigest(hashes []string) string {
 	cp := append([]string(nil), hashes...)
 	sort.Strings(cp)
@@ -56,36 +40,24 @@ type nodeState struct {
 	Address    string
 	Kind       string
 	LastSeen   time.Time
-	held       map[string]struct{} // exact hashes this node holds
-	bloom      *BloomFilter        // optional compact Bloom filter of held hashes
-	bloomCount int                 // reported count inside bloom filter
+	held       map[string]struct{}
+	bloom      *BloomFilter
+	bloomCount int
 }
 
-// Registry is the in-memory tracker state.
 type Registry struct {
 	mu      sync.RWMutex
-	nodes   map[string]*nodeState          // node id -> state
-	content map[string]map[string]struct{} // hash -> set of node ids
+	nodes   map[string]*nodeState
+	content map[string]map[string]struct{}
 	timeout time.Duration
 
-	// RequireIdentity rejects unsigned announce/leave requests. When false,
-	// unsigned requests are accepted (backward compatible) but any request that
-	// IS signed is still verified.
 	RequireIdentity bool
 
-	// VerifyAnnounce makes the tracker spot-check that an announcing node
-	// actually serves a random sample of the hashes it claims, by probing
-	// HEAD /segments/{hash} at its advertised address. A node that announces
-	// content it does not hold is rejected, so it can't draw fetch traffic it
-	// will only 404.
 	VerifyAnnounce bool
 	verifySample   int
 	httpClient     *http.Client
 }
 
-// ValidateAddress checks that an announced peer address is a clean http/https
-// origin without userinfo, query, fragment, path traversal, or link-local/
-// cloud-metadata IPs.
 func ValidateAddress(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -170,10 +142,6 @@ func NewRegistry(timeout time.Duration) *Registry {
 	}
 }
 
-// verifyHeld probes a random sample of the announced hashes against the node's
-// advertised address (HEAD /segments/{hash}); any sampled hash the node does
-// not serve fails the announce. Sampling keeps the cost bounded for nodes that
-// hold millions of segments.
 func (r *Registry) verifyHeld(a announceReq) error {
 	addr := strings.TrimRight(a.Address, "/")
 	for _, h := range sampleHashes(a.Hashes, r.verifySample) {
@@ -196,7 +164,6 @@ func (r *Registry) verifyHeld(a announceReq) error {
 	return nil
 }
 
-// sampleHashes returns up to k distinct hashes chosen at random.
 func sampleHashes(hashes []string, k int) []string {
 	if len(hashes) <= k {
 		return hashes
@@ -216,12 +183,9 @@ type announceReq struct {
 	Hashes    []string      `json:"hashes"`
 	Bloom     *BloomPayload `json:"bloom,omitempty"`
 	Timestamp int64         `json:"ts,omitempty"`
-	Signature string        `json:"sig,omitempty"` // hex ed25519 sig over CanonicalMessage; NodeID is the public key
+	Signature string        `json:"sig,omitempty"`
 }
 
-// verify authenticates a signed request. NodeID is the signer's public key, so
-// a valid signature proves the caller owns that identity — no node can announce
-// or leave as another. An unsigned request is allowed unless RequireIdentity.
 func (r *Registry) verify(op string, a announceReq) error {
 	if a.Signature == "" {
 		if r.RequireIdentity {
@@ -247,17 +211,14 @@ func (r *Registry) verify(op string, a announceReq) error {
 	return nil
 }
 
-// announce registers (or refreshes) a node and replaces its held-hash set.
 func (r *Registry) announce(a announceReq) {
 	r.announceWithBloom(a, nil)
 }
 
-// announceWithBloom registers (or refreshes) a node and replaces its held-hash
-// set and/or compact Bloom filter.
 func (r *Registry) announceWithBloom(a announceReq, bf *BloomFilter) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.removeLocked(a.NodeID) // clear any prior content entries before re-adding
+	r.removeLocked(a.NodeID)
 	held := make(map[string]struct{}, len(a.Hashes))
 	for _, h := range a.Hashes {
 		held[h] = struct{}{}
@@ -280,8 +241,6 @@ func (r *Registry) announceWithBloom(a announceReq, bf *BloomFilter) {
 	}
 }
 
-// heartbeat refreshes a node's liveness; returns false if the node is unknown
-// (so the caller re-announces).
 func (r *Registry) heartbeat(nodeID string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -299,7 +258,6 @@ func (r *Registry) leave(nodeID string) {
 	r.removeLocked(nodeID)
 }
 
-// removeLocked deletes a node and all its content-index entries. Caller holds mu.
 func (r *Registry) removeLocked(nodeID string) {
 	n, ok := r.nodes[nodeID]
 	if !ok {
@@ -316,8 +274,6 @@ func (r *Registry) removeLocked(nodeID string) {
 	delete(r.nodes, nodeID)
 }
 
-// peers returns the addresses of live nodes holding hash (matching either an
-// exact announced hash set or a compact Bloom filter).
 func (r *Registry) peers(hash string) []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -343,24 +299,17 @@ func (r *Registry) peers(hash string) []string {
 	return out
 }
 
-// MaxBatchHashes bounds one POST /peers request: large enough for any genome in
-// a few requests, small enough to keep a lookup cheap.
 const MaxBatchHashes = 10000
 
-// BatchPeersRequest is the body of POST /peers.
 type BatchPeersRequest struct {
 	Hashes []string `json:"hashes"`
 }
 
-// BatchPeersResponse answers POST /peers: the live holders of every requested
-// hash that has at least one (hashes without holders are omitted), plus how
-// many nodes are online, so a client seeing 0 can skip the tracker entirely.
 type BatchPeersResponse struct {
 	Peers  map[string][]string `json:"peers"`
 	Online int                 `json:"online"`
 }
 
-// peersMany resolves many hashes under one lock.
 func (r *Registry) peersMany(hashes []string) BatchPeersResponse {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -409,7 +358,6 @@ func (r *Registry) peersMany(hashes []string) BatchPeersResponse {
 	return resp
 }
 
-// NodeView is the public per-node status used by /nodes (and dashboards).
 type NodeView struct {
 	NodeID     string `json:"node_id"`
 	Address    string `json:"address"`
@@ -442,7 +390,6 @@ func (r *Registry) nodeViews() []NodeView {
 	return out
 }
 
-// GC drops nodes whose heartbeat has timed out. Run periodically.
 func (r *Registry) GC() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -453,7 +400,6 @@ func (r *Registry) GC() {
 	}
 }
 
-// Handler builds the tracker HTTP API and starts a background GC loop.
 func (r *Registry) Handler() http.Handler {
 	go func() {
 		t := time.NewTicker(r.timeout / 2)
@@ -467,9 +413,9 @@ func (r *Registry) Handler() http.Handler {
 	mux.HandleFunc("GET /metrics", r.handleMetrics)
 
 	const (
-		maxAnnounceBody  = 16 << 20 // 16 MiB (hundreds of thousands of hashes)
-		maxSmallPostBody = 64 << 10 // 64 KiB for heartbeat/leave
-		maxBatchBody     = 2 << 20  // 2 MiB: MaxBatchHashes hex hashes with JSON overhead
+		maxAnnounceBody  = 16 << 20
+		maxSmallPostBody = 64 << 10
+		maxBatchBody     = 2 << 20
 	)
 
 	mux.HandleFunc("POST /announce", func(w http.ResponseWriter, req *http.Request) {

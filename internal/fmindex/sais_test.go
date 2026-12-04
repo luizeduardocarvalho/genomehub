@@ -97,7 +97,6 @@ func TestSAISMatchesNaiveRandom(t *testing.T) {
 }
 
 func TestSAISLargeRepetitiveAndRandomDNA(t *testing.T) {
-	// 200 KB random DNA + tandem repeat block — verifies permutation & sortedness.
 	rng := rand.New(rand.NewSource(99))
 	bases := []byte("ACGT")
 	buf := make([]byte, 200_000)
@@ -123,7 +122,6 @@ func TestSAISLargeRepetitiveAndRandomDNA(t *testing.T) {
 		if i > 0 {
 			prev := int(sa[i-1])
 			cur := int(pos)
-			// Verify first 128 bytes order (sufficient to catch any inversion quickly).
 			endP := min(prev+128, len(buf))
 			endC := min(cur+128, len(buf))
 			if bytes.Compare(buf[prev:endP], buf[cur:endC]) > 0 {

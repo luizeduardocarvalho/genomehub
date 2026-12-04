@@ -17,11 +17,9 @@ func TestVaultEndToEndWorkflow(t *testing.T) {
 	storeDir = filepath.Join(dir, "segments")
 	defer func() { storeDir = origStore }()
 
-	// Save & restore vault flags.
 	origID := vaultIdentityPath
 	defer func() { vaultIdentityPath = origID }()
 
-	// 1. Generate admin and member identities.
 	adminKey := filepath.Join(dir, "admin.key")
 	adminPub := filepath.Join(dir, "admin.pub")
 	vaultKeygenName = "PI"
@@ -38,7 +36,6 @@ func TestVaultEndToEndWorkflow(t *testing.T) {
 		t.Fatalf("keygen member: %v", err)
 	}
 
-	// 2. Initialize private vault as admin.
 	vaultIdentityPath = adminKey
 	vaultInitLab = "AntarcticMossLab"
 	vaultInitMode = "private"
@@ -46,7 +43,6 @@ func TestVaultEndToEndWorkflow(t *testing.T) {
 		t.Fatalf("vault init: %v", err)
 	}
 
-	// 3. Add member.
 	vaultMemberVault = "moss-2026"
 	vaultMemberPubFile = memberPub
 	vaultMemberRole = "member"
@@ -54,7 +50,6 @@ func TestVaultEndToEndWorkflow(t *testing.T) {
 		t.Fatalf("vault add-member: %v", err)
 	}
 
-	// 4. Sequencing vendor seals a Nanopore FASTQ using ONLY admin.pub (no private key!).
 	fastqPath := filepath.Join(dir, "sanionia_run1.fastq")
 	fastqBytes := bytes.Repeat([]byte("@read1\nACGTACGTACGTACGT\n+\nIIIIIIIIIIIIIIII\n"), 200)
 	if err := os.WriteFile(fastqPath, fastqBytes, 0o644); err != nil {
@@ -70,7 +65,6 @@ func TestVaultEndToEndWorkflow(t *testing.T) {
 		t.Fatalf("vault seal: %v", err)
 	}
 
-	// 5. Admin unseals into vault with 2099 embargo.
 	vaultIdentityPath = adminKey
 	vaultUnsealVault = "moss-2026"
 	vaultUnsealIn = sealPath
@@ -81,7 +75,6 @@ func TestVaultEndToEndWorkflow(t *testing.T) {
 		t.Fatalf("vault unseal: %v", err)
 	}
 
-	// 6. Member extracts the raw FASTQ cleanly!
 	vaultIdentityPath = memberKey
 	extractedFQ := filepath.Join(dir, "extracted.fastq")
 	vaultExtractVault = "moss-2026"
@@ -95,7 +88,6 @@ func TestVaultEndToEndWorkflow(t *testing.T) {
 		t.Fatalf("extracted FASTQ mismatch")
 	}
 
-	// 7. Import an embargoed FASTA into the vault and verify PUBLIC store stays 100% EMPTY (hard isolation!).
 	faPath := filepath.Join(dir, "bryum.fa")
 	if err := os.WriteFile(faPath, []byte(">chr1\nACGTACGTACGTACGTACGTACGT\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -111,12 +103,10 @@ func TestVaultEndToEndWorkflow(t *testing.T) {
 		t.Fatalf("vault import fasta: %v", err)
 	}
 
-	// Public store directory MUST NOT even exist yet!
 	if _, err := os.Stat(storeDir); !os.IsNotExist(err) {
 		t.Fatalf("hard isolation violated: public store %s was created during private vault import", storeDir)
 	}
 
-	// 8. Embargo blocks vault publish by default, AND non-admin cannot override!
 	pubCat := filepath.Join(dir, "public-catalog")
 	vaultPubVault = "moss-2026"
 	vaultPubAssembly = "Bryum_Unpub"
@@ -128,7 +118,6 @@ func TestVaultEndToEndWorkflow(t *testing.T) {
 		t.Fatalf("expected vault publish to fail while embargo is active")
 	}
 
-	// Non-admin member cannot override embargo.
 	vaultIdentityPath = memberKey
 	vaultPubOverrideEmbargo = true
 	vaultPubConfirmPublic = "Bryum_Unpub"
@@ -136,7 +125,6 @@ func TestVaultEndToEndWorkflow(t *testing.T) {
 		t.Fatalf("expected non-admin embargo override to fail")
 	}
 
-	// Admin with explicit --override-embargo --confirm-public succeeds and populates public store + manifest.
 	vaultIdentityPath = adminKey
 	if err := runVaultPublish(nil, nil); err != nil {
 		t.Fatalf("admin override vault publish failed: %v", err)
@@ -148,7 +136,6 @@ func TestVaultEndToEndWorkflow(t *testing.T) {
 	if pubM.Assembly != "Bryum_Unpub" || pubM.TotalBases != 24 {
 		t.Fatalf("unexpected published manifest: %+v", pubM)
 	}
-	// Verify public store holds the plaintext segment and reconstructs cleanly.
 	ps, err := store.Open(storeDir)
 	if err != nil {
 		t.Fatal(err)
@@ -163,7 +150,6 @@ func TestVaultEndToEndWorkflow(t *testing.T) {
 		t.Fatalf("reconstruct published FASTA failed: %v %+v", err, chroms)
 	}
 
-	// 9. Remove member & rotate -> member can no longer list vault.
 	vaultMemberVault = "moss-2026"
 	vaultMemberPubFile = memberPub
 	vaultMemberSignPub = ""
@@ -175,14 +161,11 @@ func TestVaultEndToEndWorkflow(t *testing.T) {
 	if err := runVaultList(nil, nil); err == nil {
 		t.Fatalf("expected removed member vault list to fail")
 	}
-	// Verify FASTA extract to stdout works for admin.
 	vaultIdentityPath = adminKey
 	var buf bytes.Buffer
 	origOut := fastaStdout
 	fastaStdout = &buf
 	defer func() { fastaStdout = origOut }()
-	// Note: Bryum_Unpub was sealed under key epoch 1 before rotation; extract expects current key.
-	// Import a fresh epoch-2 FASTA and stream it to stdout.
 	vaultImportAssembly = "Bryum_Epoch2"
 	vaultImportEmbargo = ""
 	if err := runVaultImport(nil, nil); err != nil {
