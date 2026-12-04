@@ -1,7 +1,7 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { basename, extname, join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
-import { GUIDES_DIR, renderGuide, type Guide } from './src/docs/render.ts';
+import { DOCS_IMAGES_PATH, GUIDES_DIR, renderGuide, type Guide } from './src/docs/render.ts';
 
 const VIRTUAL_ID = 'virtual:genomehub-docs';
 const RESOLVED_ID = '\0' + VIRTUAL_ID;
@@ -16,9 +16,13 @@ export function loadGuides(repoRoot: string): Guide[] {
     .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
 }
 
+const IMAGE_TYPES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.gif': 'image/gif' };
+
 export function docsPlugin(): Plugin {
   const repoRoot = resolve(import.meta.dirname, '..');
   const guidesDir = join(repoRoot, GUIDES_DIR);
+  const imagesDir = join(guidesDir, 'images');
+  const images = () => (existsSync(imagesDir) ? readdirSync(imagesDir).filter(f => extname(f).toLowerCase() in IMAGE_TYPES) : []);
   return {
     name: 'genomehub-docs',
     resolveId: id => (id === VIRTUAL_ID ? RESOLVED_ID : undefined),
@@ -27,7 +31,18 @@ export function docsPlugin(): Plugin {
       for (const f of readdirSync(guidesDir)) if (f.endsWith('.md')) this.addWatchFile(join(guidesDir, f));
       return `export const guides = ${JSON.stringify(loadGuides(repoRoot))};`;
     },
+    generateBundle() {
+      for (const f of images()) this.emitFile({ type: 'asset', fileName: DOCS_IMAGES_PATH.slice(1) + f, source: readFileSync(join(imagesDir, f)) });
+    },
     configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = req.url?.split('?')[0] ?? '';
+        if (!path.startsWith(DOCS_IMAGES_PATH)) return next();
+        const f = basename(path);
+        if (!images().includes(f)) return next();
+        res.setHeader('Content-Type', IMAGE_TYPES[extname(f).toLowerCase()]!);
+        res.end(readFileSync(join(imagesDir, f)));
+      });
       server.watcher.add(guidesDir);
       server.watcher.on('all', (_event, file) => {
         if (!file.startsWith(guidesDir)) return;

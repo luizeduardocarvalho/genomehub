@@ -32,6 +32,8 @@ control token: /Users/you/.genomehub/control.token
 Run that line in a second terminal. Without the token everything still shows,
 but actions are refused.
 
+![The Overview tab of genomehub dash](images/tui-overview.png "Overview: the node is online, holds 27 pieces covering 6 complete genomes, and has served 11.8 MB")
+
 Useful options:
 
 | Option | What it does |
@@ -56,6 +58,14 @@ Switch with `Tab` / `Shift-Tab`, the arrow keys, or jump with `1` to `6`.
 
 In the Seeding and Discover tabs, press `/` and type to filter (by name or
 species); `Enter` keeps the filter, `Esc` clears it.
+
+![The Seeding tab of genomehub dash](images/tui-seeding.png "Seeding: every genome this node holds, with its coverage and species")
+
+![The Discover tab of genomehub dash](images/tui-discover.png "Discover: the public catalog. The footer shows what the selected genome needs and the key to get it.")
+
+![The Swarm tab of genomehub dash](images/tui-swarm.png "Swarm: the seeders online in the network")
+
+![The Serving tab of genomehub dash](images/tui-serving.png "Serving: pieces this node handed out, for which genome, and how big")
 
 ## Keys
 
@@ -84,6 +94,8 @@ Acting on the selected genome (Seeding and Discover):
 | `U` | update to the newer version when one is published |
 | `S` | stop seeding it (keeps the data; asks first) |
 | `X` | delete it from the cache, freeing the pieces only it uses (asks first) |
+
+![The chromosome picker in genomehub dash](images/tui-picker.png "The chromosome picker (c): tick chromosomes with Space, then Enter downloads just those")
 
 The bottom line always lists the keys that work where you are, and shows the
 result of the last action (for example `saved R64-1-1 → ./R64-1-1.fa`).
