@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 250" width="960" height="250" role="img" aria-label="GenomeHub — Content-addressable, deduplicating distribution for genomic data">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 250" width="960" height="250" role="img" aria-label="GenomeHub: verified reference genomes, downloaded only once">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#060a10"/>
@@ -42,27 +42,27 @@
 
   <!-- Subtle background nucleotide strip -->
   <text x="44" y="34" class="seq">ATGCGATCGTACGATCGCTAGCTAGCATGCATGCATGCGATCGTACGATCGCTAG</text>
-  <text x="44" y="226" class="seq">BLAKE3 · FASTCDC · GHD1 · ED25519 · P2P SWARM · R2 MIRROR</text>
+  <text x="44" y="226" class="seq">FASTA · REGIONS · PIPELINES · PEER-TO-PEER · LAB VAULTS · OPEN SOURCE</text>
 
   <!-- ══ LEFT: Wordmark & Pills ══ -->
   <!-- Accent bar -->
   <rect x="44" y="66" width="5" height="96" rx="2.5" fill="url(#helixA)"/>
 
   <text x="64" y="108" class="wordmark">GENOME<tspan fill="#3fc7e0">HUB</tspan></text>
-  <text x="66" y="136" class="tagline">Content-addressable, deduplicating distribution for genomic data</text>
+  <text x="66" y="136" class="tagline">Verified reference genomes, downloaded only once</text>
 
   <!-- Feature pills -->
-  <rect x="64"  y="156" width="144" height="24" rx="12" fill="#0d1b29" stroke="#25425c" stroke-width="1"/>
+  <rect x="64"  y="156" width="120" height="24" rx="12" fill="#0d1b29" stroke="#25425c" stroke-width="1"/>
   <circle cx="78" cy="168" r="3.5" fill="#1ed183"/>
-  <text x="88"  y="172" class="pillTxt">Single Go Binary</text>
+  <text x="88"  y="172" class="pillTxt">Easy install</text>
 
-  <rect x="218" y="156" width="142" height="24" rx="12" fill="#0d1b29" stroke="#25425c" stroke-width="1"/>
-  <circle cx="232" cy="168" r="3.5" fill="#3fc7e0"/>
-  <text x="242" y="172" class="pillTxt">BLAKE3 + ed25519</text>
+  <rect x="194" y="156" width="142" height="24" rx="12" fill="#0d1b29" stroke="#25425c" stroke-width="1"/>
+  <circle cx="208" cy="168" r="3.5" fill="#3fc7e0"/>
+  <text x="218" y="172" class="pillTxt">Always verified</text>
 
-  <rect x="370" y="156" width="140" height="24" rx="12" fill="#0d1b29" stroke="#25425c" stroke-width="1"/>
-  <circle cx="384" cy="168" r="3.5" fill="#ef9f1a"/>
-  <text x="394" y="172" class="pillTxt">90% Less Egress</text>
+  <rect x="346" y="156" width="142" height="24" rx="12" fill="#0d1b29" stroke="#25425c" stroke-width="1"/>
+  <circle cx="360" cy="168" r="3.5" fill="#ef9f1a"/>
+  <text x="370" y="172" class="pillTxt">Only what's new</text>
 
   <!-- ══ RIGHT: DNA Double Helix -> Content Blocks -> Peer Mesh ══ -->
   <!-- Base-pair rungs -->
@@ -94,19 +94,19 @@
   <line x1="724" y1="125" x2="758" y2="125" stroke="#1ed183" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.9"/>
   <line x1="724" y1="125" x2="758" y2="168" stroke="#ef9f1a" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.8"/>
 
-  <!-- Content-addressed segment blocks -->
-  <rect x="758" y="68"  width="56" height="24" rx="5" fill="#1ed183"/>
-  <text x="786" y="83"  text-anchor="middle" class="hashLbl">b3:9a4f</text>
-  <rect x="758" y="113" width="56" height="24" rx="5" fill="#3fc7e0"/>
-  <text x="786" y="128" text-anchor="middle" class="hashLbl">b3:2c8e</text>
-  <rect x="758" y="158" width="56" height="24" rx="5" fill="#ef9f1a"/>
-  <text x="786" y="173" text-anchor="middle" class="hashLbl">GHD1 Δ</text>
+  <!-- A genome is made of pieces: skip the ones you have, fetch only the new one -->
+  <rect x="758" y="68"  width="68" height="24" rx="5" fill="#1ed183"/>
+  <text x="792" y="83"  text-anchor="middle" class="hashLbl">✓ have it</text>
+  <rect x="758" y="113" width="68" height="24" rx="5" fill="#3fc7e0"/>
+  <text x="792" y="128" text-anchor="middle" class="hashLbl">✓ have it</text>
+  <rect x="758" y="158" width="68" height="24" rx="5" fill="#ef9f1a"/>
+  <text x="792" y="173" text-anchor="middle" class="hashLbl">+ new</text>
 
   <!-- Swarm peer mesh -->
   <g stroke="#294c66" stroke-width="1.2">
-    <line x1="814" y1="80"  x2="862" y2="66"/>
-    <line x1="814" y1="125" x2="862" y2="125"/>
-    <line x1="814" y1="170" x2="862" y2="184"/>
+    <line x1="826" y1="80"  x2="862" y2="66"/>
+    <line x1="826" y1="125" x2="862" y2="125"/>
+    <line x1="826" y1="170" x2="862" y2="184"/>
     <line x1="862" y1="66"  x2="908" y2="96"/>
     <line x1="862" y1="66"  x2="862" y2="125"/>
     <line x1="862" y1="125" x2="908" y2="96"/>
