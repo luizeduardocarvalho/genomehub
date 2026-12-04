@@ -431,7 +431,7 @@ func (m dashModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "X":
 		if a := m.selectedAssembly(); a != "" {
 			m.confirm = "delete:" + a
-			m.flash = stAmber.Render("delete " + a + " from cache? frees its unique segments — [y/N]")
+			m.flash = stAmber.Render("delete " + a + " from cache? frees its unique segments - [y/N]")
 		}
 		return m, nil
 	case "R":
@@ -449,7 +449,7 @@ func (m dashModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "S":
 		if a := m.selectedAssembly(); a != "" {
 			m.confirm = "unseed:" + a
-			m.flash = stAmber.Render("stop seeding " + a + "? keeps segments — [y/N]")
+			m.flash = stAmber.Render("stop seeding " + a + "? keeps segments - [y/N]")
 		}
 		return m, nil
 	case "r":
@@ -512,7 +512,7 @@ func (m dashModel) tabBar() string {
 
 func orDash(s string) string {
 	if strings.TrimSpace(s) == "" {
-		return "—"
+		return "-"
 	}
 	return s
 }
@@ -522,7 +522,7 @@ func (m dashModel) footer() string {
 	if m.picking {
 		keys = "[↑↓] move   [space] toggle   [a] all   [enter] download selected   [esc] cancel"
 	} else if m.searching {
-		keys = "[esc] cancel   [enter] apply   — typing filter"
+		keys = "[esc] cancel   [enter] apply   - typing filter"
 	} else if m.active == tabSeeding {
 		keys = "[/] search  [↑↓] sel  [D] dl  [L] save local  [c] chroms  [R] reconstruct  [U] update  [S] stop  [X] del  [q] quit"
 	} else if m.active == tabDiscover {
@@ -635,7 +635,7 @@ func (m dashModel) viewSeeding() string {
 	}
 	filtered := m.filteredSeeding()
 	if len(filtered) == 0 {
-		return b.String() + stDim.Render("  (no matching genomes — you are not a seed for any)")
+		return b.String() + stDim.Render("  (no matching genomes - you are not a seed for any)")
 	}
 	fmt.Fprintf(&b, "%s\n", stHeaderRow.Render(fmt.Sprintf("  %-18s %-14s %5s   %-12s %-14s %s", "GENOME", "COVERAGE", "PCT", "SEGMENTS", "ROLE", "SPECIES")))
 	rows, more := m.window(len(filtered))
@@ -700,7 +700,7 @@ func (m dashModel) viewPicker() string {
 			sel++
 		}
 	}
-	fmt.Fprintf(&b, "  %s  %s\n\n", stTitle.Render("Chromosomes — "+m.pickAssembly),
+	fmt.Fprintf(&b, "  %s  %s\n\n", stTitle.Render("Chromosomes - "+m.pickAssembly),
 		stDim.Render(fmt.Sprintf("%d selected", sel)))
 	for i, c := range m.pickChroms {
 		box := "☐"
@@ -737,7 +737,7 @@ func (m dashModel) viewDiscover() string {
 	}
 	filtered := m.filteredDiscover()
 	if len(filtered) == 0 {
-		return b.String() + stDim.Render("  (no genomes in the registry — is the node's --registry set?)")
+		return b.String() + stDim.Render("  (no genomes in the registry - is the node's --registry set?)")
 	}
 	fmt.Fprintf(&b, "%s\n", stHeaderRow.Render(fmt.Sprintf("  %-16s %-14s %5s   %-12s %4s %4s %-13s %s",
 		"GENOME", "YOU HAVE", "PCT", "SEGMENTS", "VER", "SRC", "SPECIES", "STATE")))
@@ -812,7 +812,7 @@ func (m dashModel) viewDiscover() string {
 			} else if missing == 0 {
 				hint = "[U] update manifest"
 			}
-			b.WriteString("\n" + stDim.Render(fmt.Sprintf("  selected: %s — hold %d/%d segments, %d missing   ", e.Assembly, e.Have, e.Total, missing)) + hint)
+			b.WriteString("\n" + stDim.Render(fmt.Sprintf("  selected: %s - hold %d/%d segments, %d missing   ", e.Assembly, e.Have, e.Total, missing)) + hint)
 		}
 	}
 	return b.String()
@@ -822,7 +822,7 @@ func (m dashModel) viewServing() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "  %s\n\n", stDim.Render(fmt.Sprintf("%.1f req/s · %s/s (last 10s)", m.st.ReqPerSec, fmtBytesInt(int64(m.st.BytesPerSec)))))
 	if len(m.st.Served) == 0 {
-		return b.String() + stDim.Render("  (idle — no recent requests)")
+		return b.String() + stDim.Render("  (idle - no recent requests)")
 	}
 	fmt.Fprintf(&b, "%s\n", stHeaderRow.Render(fmt.Sprintf("  %-26s %-12s %9s %7s %s", "PATH", "GENOME", "BYTES", "AGE", "CODE")))
 	rows, more := m.window(len(m.st.Served))
@@ -830,7 +830,7 @@ func (m dashModel) viewServing() string {
 		h := m.st.Served[i]
 		asm := h.Assembly
 		if asm == "" {
-			asm = "—"
+			asm = "-"
 		}
 		st := stGreen
 		if h.Status >= 400 {
@@ -847,7 +847,7 @@ func (m dashModel) viewServing() string {
 
 func (m dashModel) viewSwarm() string {
 	if m.tracker == "" {
-		return stDim.Render("  (no --tracker set — swarm view unavailable)")
+		return stDim.Render("  (no --tracker set - swarm view unavailable)")
 	}
 	if m.ndErr != nil {
 		return stRed.Render(fmt.Sprintf("  tracker unreachable: %v", m.ndErr))

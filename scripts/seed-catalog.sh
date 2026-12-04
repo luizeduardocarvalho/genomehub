@@ -26,7 +26,7 @@ while IFS=$'\t' read -r assembly organism url || [ -n "$assembly" ]; do
   want "$assembly" || continue
 
   if [ -z "${url:-}" ]; then
-    echo "SKIP  $assembly  (no url — paste a download link in $LIST)"; skip=$((skip+1)); continue
+    echo "SKIP  $assembly  (no url - paste a download link in $LIST)"; skip=$((skip+1)); continue
   fi
 
   manifest="$WORKDIR/$assembly.manifest.json"

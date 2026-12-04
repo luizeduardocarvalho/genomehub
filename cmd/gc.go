@@ -141,7 +141,7 @@ func runGC(_ *cobra.Command, _ []string) error {
 	}
 
 	if sources == 0 && !gcForce {
-		return fmt.Errorf("no manifests or delta recipes found in %s — pass --manifest / --manifest-dir to protect live genomes, or --force to remove all %d segments",
+		return fmt.Errorf("no manifests or delta recipes found in %s - pass --manifest / --manifest-dir to protect live genomes, or --force to remove all %d segments",
 			manifestCacheDir(), len(sizes))
 	}
 

@@ -76,7 +76,7 @@ func openStoreFriendly(dir string) (*store.Store, error) {
 	s, err := openStore(dir)
 	if err != nil {
 		if strings.Contains(err.Error(), "Cannot acquire directory lock") {
-			return nil, fmt.Errorf("store %s is locked by a running node — stop the node or use 'genomehub status' / 'genomehub dash'", dir)
+			return nil, fmt.Errorf("store %s is locked by a running node - stop the node or use 'genomehub status' / 'genomehub dash'", dir)
 		}
 		return nil, fmt.Errorf("open store: %w", err)
 	}
@@ -261,7 +261,7 @@ func runInfo(_ *cobra.Command, _ []string) error {
 		fmtBytes(out.AlignCacheDiskBytes))
 	fmt.Printf("sketches:     %d\n", out.Sketches)
 	if out.UnreferencedCount > 0 {
-		fmt.Printf("unreferenced: %d segments (%s) — run 'genomehub gc --dry-run' to inspect\n",
+		fmt.Printf("unreferenced: %d segments (%s) - run 'genomehub gc --dry-run' to inspect\n",
 			out.UnreferencedCount, fmtBytes(out.UnreferencedBytes))
 	}
 

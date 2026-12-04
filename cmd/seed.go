@@ -102,7 +102,7 @@ func runSeed(cmd *cobra.Command, args []string) error {
 		fmt.Fprintf(os.Stderr, "tunnel: serving publicly at %s\n", url)
 	}
 	if advertise == "" {
-		fmt.Fprintln(os.Stderr, "warning: no --advertise and no --tunnel — you'll cache genomes but can't serve peers. Use --tunnel (laptop) or --advertise https://your-host (public server).")
+		fmt.Fprintln(os.Stderr, "warning: no --advertise and no --tunnel - you'll cache genomes but can't serve peers. Use --tunnel (laptop) or --advertise https://your-host (public server).")
 	}
 
 	tokenPath := filepath.Join(seedDir, "control.token")

@@ -212,10 +212,10 @@ func printBarChart(idx *index.Index, manifestPaths []string) error {
 	}
 
 	fmt.Println()
-	fmt.Printf("  %s COR %s  core    — shared by all %d\n", colorCore, colorReset, n)
-	fmt.Printf("  %s PAR %s  partial — shared by subset\n", colorPartial, colorReset)
+	fmt.Printf("  %s COR %s  core    - shared by all %d\n", colorCore, colorReset, n)
+	fmt.Printf("  %s PAR %s  partial - shared by subset\n", colorPartial, colorReset)
 	for i, g := range genomes {
-		fmt.Printf("  %s UNQ %s  unique  — %s only\n", uniqueColors[i%len(uniqueColors)], colorReset, g.name)
+		fmt.Printf("  %s UNQ %s  unique  - %s only\n", uniqueColors[i%len(uniqueColors)], colorReset, g.name)
 	}
 	return nil
 }
@@ -224,7 +224,7 @@ func printSummary(s index.Stats) {
 	n := len(s.Genomes)
 	fmt.Println()
 	if n == 0 {
-		fmt.Println("  index is empty — run import or reindex first")
+		fmt.Println("  index is empty - run import or reindex first")
 		return
 	}
 	fmt.Printf("  %d genome(s) in index: %s\n\n", n, strings.Join(s.Genomes, ", "))

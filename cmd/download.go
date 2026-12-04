@@ -406,7 +406,7 @@ func (d *downloader) fromDelta(assembly string, deltaBytes []byte) ([]fasta.Chro
 	if dl.Assembly != assembly {
 		return nil, fmt.Errorf("delta assembly %q does not match requested %q", dl.Assembly, assembly)
 	}
-	d.logf("%s is a delta against %s — resolving reference...\n", dl.Assembly, dl.Reference)
+	d.logf("%s is a delta against %s - resolving reference...\n", dl.Assembly, dl.Reference)
 
 	if len(d.chroms) > 0 {
 		avail := make(map[string]struct{}, len(dl.Chromosomes))

@@ -232,7 +232,7 @@ func (c *Coordinator) Handler() http.Handler {
 		if err := c.writeMEMs(job, valid); err != nil {
 			fmt.Fprintf(os.Stderr, "write mems: %v\n", err)
 		}
-		fmt.Fprintf(os.Stderr, "job %s: %s×%s — %d submitted, %d verified\n",
+		fmt.Fprintf(os.Stderr, "job %s: %s×%s - %d submitted, %d verified\n",
 			job.ID, job.Target, job.Query, len(req.MEMs), len(valid))
 		writeJSON(w, map[string]int{"found": len(req.MEMs), "valid": len(valid)})
 	})

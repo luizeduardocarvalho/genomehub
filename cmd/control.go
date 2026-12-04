@@ -23,7 +23,7 @@ var (
 var controlCmd = &cobra.Command{
 	Use:   "control",
 	Short: "Live single-pane view of our infrastructure: origin archive, tracker, coordinator",
-	Long: `The operator dashboard for the control + archive layer we run ourselves — the
+	Long: `The operator dashboard for the control + archive layer we run ourselves - the
 parts that own correctness and durability. One screen, three panels, polled live:
 
   ORIGIN       the authoritative archive (uptime, segments held, bytes served)
@@ -31,7 +31,7 @@ parts that own correctness and durability. One screen, three panels, polled live
   COORDINATOR  the MEM job queue (pending / running / done, MEMs verified)
 
 Peers and workers are the community's; this view is the part that is ours. Each
-panel degrades on its own — a down or unset endpoint never blanks the others.
+panel degrades on its own - a down or unset endpoint never blanks the others.
 Set at least one of --origin / --tracker / --coordinator. Ctrl-C to quit.`,
 	RunE: runControl,
 }
@@ -81,7 +81,7 @@ func runControl(_ *cobra.Command, _ []string) error {
 		wg.Wait()
 
 		var b strings.Builder
-		fmt.Fprintf(&b, "%sGenomeHub — control plane%s   %sour infrastructure%s   %s%s%s\n\n",
+		fmt.Fprintf(&b, "%sGenomeHub - control plane%s   %sour infrastructure%s   %s%s%s\n\n",
 			ansiBold, ansiReset, ansiDim, ansiReset, ansiDim, time.Now().Format("15:04:05"), ansiReset)
 		for _, p := range panels {
 			if p != "" {

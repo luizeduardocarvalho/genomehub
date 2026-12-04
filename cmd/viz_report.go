@@ -166,7 +166,7 @@ func writeVizMarkdown(w io.Writer, r vizReport) {
 	fmt.Fprintf(w, "### GenomeHub Storage & Laptop BLAST Comparison (%d genomes)\n\n", r.GenomeCount)
 	fmt.Fprintf(w, "| Workflow | Sequence Data | BLAST DB (~28%%) | Total Laptop Disk | Savings vs. Naive |\n")
 	fmt.Fprintf(w, "| --- | ---: | ---: | ---: | ---: |\n")
-	fmt.Fprintf(w, "| **Naive** (%d separate FASTAs) | %s | %s | **%s** | — |\n",
+	fmt.Fprintf(w, "| **Naive** (%d separate FASTAs) | %s | %s | **%s** | - |\n",
 		r.GenomeCount, fmtBytes(r.NaiveFASTABytes), fmtBytes(r.NaiveBLASTDBBytes), fmtBytes(r.NaiveTotalForBLASTBytes))
 	fmt.Fprintf(w, "| **GenomeHub** (dedup store + dedup BLAST) | %s | %s | **%s** | **%.1f%%** (-%s) |\n",
 		fmtBytes(r.StoredBytes), fmtBytes(r.DedupBLASTDBBytes), fmtBytes(r.GenomeHubDedupTotalBytes), r.BLASTSavedPct, fmtBytes(r.BLASTSavedBytes))

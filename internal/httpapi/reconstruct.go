@@ -105,7 +105,7 @@ func (srv *server) reconstructDelta(assembly string) ([]fasta.Chromosome, error)
 	}
 	refPath, ok := cur.ManifestPaths[d.Reference]
 	if !ok {
-		return nil, fmt.Errorf("reference %s not held — download it first", d.Reference)
+		return nil, fmt.Errorf("reference %s not held - download it first", d.Reference)
 	}
 	ref, err := reconstructManifest(srv.store, refPath)
 	if err != nil {

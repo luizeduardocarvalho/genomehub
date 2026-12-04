@@ -98,7 +98,7 @@ func TestMaximalityNotDominated(t *testing.T) {
 			if b.QueryStart <= a.QueryStart && b.QueryEnd >= a.QueryEnd &&
 				b.TargetStart <= a.TargetStart && b.TargetEnd >= a.TargetEnd &&
 				b.Len() > a.Len() {
-				t.Errorf("match %v is dominated by %v — not maximal", a, b)
+				t.Errorf("match %v is dominated by %v - not maximal", a, b)
 			}
 		}
 	}

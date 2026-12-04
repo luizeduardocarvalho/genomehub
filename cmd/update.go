@@ -122,7 +122,7 @@ func runUpdate(_ *cobra.Command, _ []string) error {
 
 	if err := replaceExecutable(exe, bin); err != nil {
 		if os.IsPermission(err) {
-			return fmt.Errorf("permission denied writing %s — re-run with sudo, or reinstall via the install script", exe)
+			return fmt.Errorf("permission denied writing %s - re-run with sudo, or reinstall via the install script", exe)
 		}
 		return err
 	}

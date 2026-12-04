@@ -87,7 +87,7 @@ EOF
 
 BLAST_BIN="$(command -v blastn || true)"
 if [[ -z "$BLAST_BIN" ]]; then
-  echo "(blastn not installed — using built-in awk demo stub for '-subject -')"
+  echo "(blastn not installed - using built-in awk demo stub for '-subject -')"
   BLAST_BIN="$WORK/mock-blastn.sh"
   cat > "$BLAST_BIN" <<'STUB'
 #!/bin/sh

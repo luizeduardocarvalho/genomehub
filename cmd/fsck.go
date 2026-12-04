@@ -65,7 +65,7 @@ func runFsck(_ *cobra.Command, _ []string) error {
 			if fsckRepair {
 				fmt.Printf("  repaired: deleted %d corrupted segment(s)\n", rep.Repaired)
 			} else {
-				fmt.Printf("  status: FAILED (%d corrupted segment(s) — re-run with --repair to remove)\n", len(rep.Corrupt))
+				fmt.Printf("  status: FAILED (%d corrupted segment(s) - re-run with --repair to remove)\n", len(rep.Corrupt))
 			}
 		}
 	}

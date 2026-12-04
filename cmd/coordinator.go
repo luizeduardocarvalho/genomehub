@@ -31,7 +31,7 @@ var coordinatorCmd = &cobra.Command{
 	Long: `Holds the distributed MEM-finding queue (ADR 0002 §5). Workers claim alignment
 jobs, run minimap2, and submit MEMs; the coordinator re-verifies every MEM by exact
 byte comparison against its own copy of the genomes (reconstructed from its catalog)
-— so workers are untrusted. Validated MEMs are written to --mem-dir.
+- so workers are untrusted. Validated MEMs are written to --mem-dir.
 
 Endpoints:
   POST /jobs/enqueue {target, query, preset, min_exact}

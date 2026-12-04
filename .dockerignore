@@ -1,4 +1,3 @@
-# keep the build context tiny — only source is needed to build the binary
 tmp/
 sim/
 *.manifest.json

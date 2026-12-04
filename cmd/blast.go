@@ -164,7 +164,7 @@ func runBlast(_ *cobra.Command, args []string) error {
 				if naiveSegs > 0 {
 					savedPct = float64(naiveSegs-len(uniqueHashes)) * 100 / float64(naiveSegs)
 				}
-				fmt.Fprintf(os.Stderr, "dedup BLAST: searching %d unique segments (vs. %d across %d assemblies — %.1f%% deduplicated)\n",
+				fmt.Fprintf(os.Stderr, "dedup BLAST: searching %d unique segments (vs. %d across %d assemblies - %.1f%% deduplicated)\n",
 					len(uniqueHashes), naiveSegs, len(args), savedPct)
 				return runDedupBlast(d, uniqueHashes, placements, out)
 			}
@@ -452,7 +452,7 @@ func runVaultBlast(mode string, assemblies []string, out io.Writer) error {
 				if naiveSegs > 0 {
 					savedPct = float64(naiveSegs-len(uniqueSegs)) * 100 / float64(naiveSegs)
 				}
-				fmt.Fprintf(os.Stderr, "vault dedup BLAST (🔒 %s): searching %d unique segments (vs. %d across %d assemblies — %.1f%% deduplicated)\n",
+				fmt.Fprintf(os.Stderr, "vault dedup BLAST (🔒 %s): searching %d unique segments (vs. %d across %d assemblies - %.1f%% deduplicated)\n",
 					sess.roster.VaultID, len(uniqueSegs), naiveSegs, len(manifests), savedPct)
 				return runVaultDedupBlast(sess, uniqueSegs, placements, out)
 			}

@@ -96,9 +96,9 @@ what you should see:
     origin  ATHENA/ATHENA2/ECOLI/HSAP all 100% (full seed)
     peer1   ATHENA 100% (full), ATHENA2 ~60% (partial cache, amber)
     peer2   ECOLI 100% (full), ATHENA 0% (empty, red)
-  Discover tab (3) — every genome in the network + how much YOU hold:
+  Discover tab (3) - every genome in the network + how much YOU hold:
     peer1   ATHENA 100%, ATHENA2 60%, ECOLI 0%, HSAP 0%  (learns it half-holds
-            ATHENA2 and that ECOLI/HSAP exist — none of which it imported)
+            ATHENA2 and that ECOLI/HSAP exist - none of which it imported)
 
 drive an interaction (peer1 serves the shared chunks):
   scripts/sim-host.sh fetch     # a client pulls ATHENA2 from the swarm

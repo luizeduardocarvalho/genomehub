@@ -362,7 +362,7 @@ func runVaultKeygen(_ *cobra.Command, _ []string) error {
 	if pass != "" {
 		fmt.Printf("  private:  %s (mode 0600, encrypted at rest with PBKDF2-SHA512 + AES-256-GCM)\n", privPath)
 	} else {
-		fmt.Printf("  private:  %s (mode 0600 — keep secret; set GENOMEHUB_VAULT_PASSPHRASE or --passphrase-file to encrypt at rest)\n", privPath)
+		fmt.Printf("  private:  %s (mode 0600 - keep secret; set GENOMEHUB_VAULT_PASSPHRASE or --passphrase-file to encrypt at rest)\n", privPath)
 	}
 	fmt.Printf("  public:   %s (share with lab admins or sequencing vendors)\n", pubPath)
 	fmt.Printf("  sign_pub: %s\n", pub.SignPub)

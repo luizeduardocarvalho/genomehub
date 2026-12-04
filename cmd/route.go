@@ -107,7 +107,7 @@ var similarCmd = &cobra.Command{
 	Use:   "similar",
 	Short: "Rank stored genomes by similarity to an assembly (uses persisted sketches)",
 	Long: `Compares one assembly's sketch against every sketch persisted on import
-(under <store>/../sketches) and lists the most similar genomes — a computational
+(under <store>/../sketches) and lists the most similar genomes - a computational
 nearest-neighbour query, no alignment. Answers "what are the N most similar
 genomes to mine?".`,
 	RunE: runSimilar,
@@ -262,7 +262,7 @@ func runRoute(_ *cobra.Command, _ []string) error {
 			"--genome", best.name + ":" + best.path,
 			"--genome", qName + ":" + qPath}
 	default:
-		decision = fmt.Sprintf("SKIP (best similarity %.4f < %.2f — too diverged to share)", best.sim, routeSkipThr)
+		decision = fmt.Sprintf("SKIP (best similarity %.4f < %.2f - too diverged to share)", best.sim, routeSkipThr)
 	}
 
 	fmt.Printf("\ndecision: %s\n", decision)

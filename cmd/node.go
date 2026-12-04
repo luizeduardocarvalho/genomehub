@@ -51,7 +51,7 @@ var nodeCmd = &cobra.Command{
 	Short: "Run a long-lived peer node: serve blobs, announce to the tracker, heartbeat",
 	Long: `Starts a participating node (ADR 0003): serves segments/manifests/deltas like
 'serve', announces what it holds to the tracker, and heartbeats to stay in peer
-lists. On shutdown it deregisters cleanly. This is the unit of participation — a
+lists. On shutdown it deregisters cleanly. This is the unit of participation - a
 researcher's opt-in session or an always-on institutional seeder.
 
 Example:
