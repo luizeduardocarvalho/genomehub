@@ -2,16 +2,16 @@
 
 Slice 1 of the distribution layer: separate the **origin/serving** role from the
 **downloading client** role using containers, over a real network boundary. This
-is not the P2P network — it is the foundation it grows from. A peer, later, is
+is not the P2P network - it is the foundation it grows from. A peer, later, is
 just a client container that also runs `serve`.
 
 ## Roles
 
 Same binary, role = subcommand:
 
-- `genomehub serve` — a node. Read-only HTTP over its local segment store plus a
+- `genomehub serve` - a node. Read-only HTTP over its local segment store plus a
   catalog of manifests/deltas. Origin is "the node that has everything".
-- `genomehub download` — a client. Fetches a genome, pulling only segments it does
+- `genomehub download` - a client. Fetches a genome, pulling only segments it does
   not already have, re-hashing each on arrival (so the source is untrusted).
 
 ### Endpoints (`internal/httpapi`)
@@ -38,8 +38,8 @@ docker compose up --build  # origin + client-cold + client-warm
 `scripts/seed.sh` runs on the host (it needs `minimap2` to build the delta); the
 containers only serve/download and need no aligner. It populates:
 
-- `sim/origin-store/` — TAIR10 reference segments (badger)
-- `sim/catalog/` — `TAIR10.manifest.json`, `Ler0.delta.ghd`
+- `sim/origin-store/` - TAIR10 reference segments (badger)
+- `sim/catalog/` - `TAIR10.manifest.json`, `Ler0.delta.ghd`
 
 ## What it demonstrates
 
@@ -48,7 +48,7 @@ containers only serve/download and need no aligner. It populates:
 - **client-cold** (empty store) downloads `Ler0`: must first pull the TAIR10
   reference segments, then the delta → **~130 MB** over the wire.
 - **client-warm** downloads `TAIR10` (~114 MB) and then `Ler0`: the reference is
-  already local, so `Ler0` costs only the **~16 MB delta** — 128 segments skipped.
+  already local, so `Ler0` costs only the **~16 MB delta** - 128 segments skipped.
 
 A warm peer pays ~16 MB for a 130 MB genome it has a relative of. That is the
 bandwidth thesis, measured across the container network rather than asserted.

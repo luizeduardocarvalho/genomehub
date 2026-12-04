@@ -4,10 +4,10 @@ Ready-to-use templates for operating GenomeHub daemons in production.
 
 ## Contents
 
-- [`docker-compose.yml`](docker-compose.yml) — Turnkey local/lab stack launching `tracker` (`:9000`), `node` (`:8080`), `coordinator` (`:9100`), `prometheus` (`:9090`), and `grafana` (`:3000`) with auto-provisioned dashboards.
-- [`prometheus.yml`](prometheus.yml) / [`prometheus.compose.yml`](prometheus.compose.yml) — Prometheus scrape configurations for bare-metal/systemd and Docker Compose deployments.
-- [`grafana-dashboard.json`](grafana-dashboard.json) & [`grafana/provisioning/`](grafana/provisioning/) — Pre-provisioned Grafana dashboard covering swarm peers, indexed hashes, request/egress rates, BadgerDB store tiers, and coordinator job states.
-- [`systemd/`](systemd/) — Hardened, non-root systemd unit files (`NoNewPrivileges`, `ProtectSystem=strict`, `PrivateTmp`):
+- [`docker-compose.yml`](docker-compose.yml) - Turnkey local/lab stack launching `tracker` (`:9000`), `node` (`:8080`), `coordinator` (`:9100`), `prometheus` (`:9090`), and `grafana` (`:3000`) with auto-provisioned dashboards.
+- [`prometheus.yml`](prometheus.yml) / [`prometheus.compose.yml`](prometheus.compose.yml) - Prometheus scrape configurations for bare-metal/systemd and Docker Compose deployments.
+- [`grafana-dashboard.json`](grafana-dashboard.json) & [`grafana/provisioning/`](grafana/provisioning/) - Pre-provisioned Grafana dashboard covering swarm peers, indexed hashes, request/egress rates, BadgerDB store tiers, and coordinator job states.
+- [`systemd/`](systemd/) - Hardened, non-root systemd unit files (`NoNewPrivileges`, `ProtectSystem=strict`, `PrivateTmp`):
   - `genomehub-node.service`
   - `genomehub-tracker.service`
   - `genomehub-coordinator.service`

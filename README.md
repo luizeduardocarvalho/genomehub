@@ -33,9 +33,9 @@ A 32 GB genome, 90% similar to one you already have:
 ## Contents
 
 - [Install](#install)
-- [Quickstart](#quickstart-5-minutes-fully-offline) — offline round-trip + dedup payoff
+- [Quickstart](#quickstart-5-minutes-fully-offline) - offline round-trip + dedup payoff
 - [Just want to download a genome?](#just-want-to-download-a-genome)
-- [Run a network](#run-a-network) — serve, peers, tracker, TLS, auth, signing
+- [Run a network](#run-a-network) - serve, peers, tracker, TLS, auth, signing
 - [Command reference](#command-reference)
 - [How it works](#how-it-works)
 - [Documentation](#documentation)
@@ -70,7 +70,7 @@ brew install --cask luizeduardocarvalho/tap/genomehub
 [bioconda-recipes#72788](https://github.com/bioconda/bioconda-recipes/pull/72788);
 `conda install -c bioconda genomehub` works once it is merged.
 
-**Prebuilt archive** — from the [releases page](https://github.com/luizeduardocarvalho/genomehub/releases):
+**Prebuilt archive** - from the [releases page](https://github.com/luizeduardocarvalho/genomehub/releases):
 
 ```bash
 tar xzf genomehub_*_<os>_<arch>.tar.gz
@@ -106,7 +106,7 @@ Each GitHub release also attaches per-archive SPDX JSON SBOMs (`*.spdx.json`).
 
 **Dependencies:** none for the researcher workflow (`import`, `reconstruct`, `verify`,
 `download`, `viz`). `minimap2` is only needed for contributor/server commands
-(`align`, `reindex`, `work`) — install it with `brew install minimap2` if you run those.
+(`align`, `reindex`, `work`) - install it with `brew install minimap2` if you run those.
 
 ---
 
@@ -116,26 +116,26 @@ No server, no network, no minimap2. This proves the core round-trip and the
 deduplication payoff on genomes you already have. All state lives under `~/.genomehub`
 (override with `--store`).
 
-**1. Ingest a FASTA** — chunk it into content-addressed segments + write a manifest:
+**1. Ingest a FASTA** - chunk it into content-addressed segments + write a manifest:
 
 ```bash
 genomehub import --fasta genome.fa --organism "Arabidopsis thaliana" \
   --assembly TAIR10 --output TAIR10.manifest.json
 ```
 
-**2. Reconstruct it** — rebuild the FASTA from the manifest + stored segments:
+**2. Reconstruct it** - rebuild the FASTA from the manifest + stored segments:
 
 ```bash
 genomehub reconstruct --manifest TAIR10.manifest.json --output rebuilt.fa
 ```
 
-**3. Verify** — confirm the round-trip is byte-identical at the sequence level:
+**3. Verify** - confirm the round-trip is byte-identical at the sequence level:
 
 ```bash
 genomehub verify --original genome.fa --reconstructed rebuilt.fa   # exits non-zero on mismatch
 ```
 
-**4. See the dedup** — import a *related* genome (same species, a prior version,
+**4. See the dedup** - import a *related* genome (same species, a prior version,
 anything sharing sequence). Shared segments are stored once:
 
 ```bash
@@ -146,7 +146,7 @@ genomehub viz TAIR10.manifest.json Ler0.manifest.json
 ```
 
 > For **near-identical genomes** (same-species accessions), `delta` encoding beats
-> segment dedup — Ler0 (130 MB) compresses to **13.1 MB** against TAIR10, byte-identical.
+> segment dedup - Ler0 (130 MB) compresses to **13.1 MB** against TAIR10, byte-identical.
 > See the delta / similarity-routing commands in the [command reference](#command-reference).
 
 ---
@@ -176,12 +176,12 @@ Step-by-step guides live at **[genomehub.netlify.app/docs](https://genomehub.net
 
 GenomeHub scales from a single read-only server to a peer swarm. The read API is
 immutable and content-addressed, so an "origin" can even be **static files on free
-object storage** — no running server required.
+object storage** - no running server required.
 
 > **Deploy guides:**
-> - [docs/deploy-mirror.md](docs/deploy-mirror.md) — **recommended backbone:** static
+> - [docs/deploy-mirror.md](docs/deploy-mirror.md) - **recommended backbone:** static
 >   mirror on Cloudflare R2 (free egress, no server to run, ~$0–5/mo for 100 genomes).
-> - [docs/deploy-swarm.md](docs/deploy-swarm.md) — optional live P2P swarm (tracker +
+> - [docs/deploy-swarm.md](docs/deploy-swarm.md) - optional live P2P swarm (tracker +
 >   origin node) for peer offload.
 
 ### Serve, peers, tracker
@@ -205,19 +205,19 @@ genomehub mirror --catalog ./catalog --store ./store --out ./static --sign-key o
 rclone copy ./static r2:my-bucket    # or: aws s3 sync / wrangler
 ```
 
-Egress — normally ~90% of a cloud bill — is the part this design eliminates.
+Egress - normally ~90% of a cloud bill - is the part this design eliminates.
 
 ### Security
 
 Set these on any network-reachable node. **Details and rationale in
-[DESIGN.md](DESIGN.md#distribution--server-peers-tracker).**
+[DESIGN.md](DESIGN.md#distribution---server-peers-tracker).**
 
 | Concern | Flag | What it does |
 |---|---|---|
 | Transport | `--tls-cert` / `--tls-key` | HTTPS; authenticates the origin. `--insecure` on clients for self-signed dev certs only. |
 | Control plane | `GENOMEHUB_TOKEN` env | Bearer token gates writes/deletes. **Set one, or anyone reachable can unseed your data.** |
 | Manifest trust | `--sign-key` / `--verify-key` | Origin signs manifests (ed25519); downloads verify even when relayed by an untrusted peer. |
-| Node identity | `--identity` (+ tracker `--require-identity`) | Signed announces — no one else can announce as your node. |
+| Node identity | `--identity` (+ tracker `--require-identity`) | Signed announces - no one else can announce as your node. |
 | Abuse | `--cache-max <size>`, `--rate <n>` | Bounded LRU cache (cache nodes only) + per-IP rate limit. |
 
 ```bash
@@ -237,7 +237,7 @@ genomehub publish --manifest MySoy.manifest.json --server https://origin:8443
 
 Only segments the origin is **missing** are uploaded; it re-hashes every one (a
 mislabeled segment is rejected), and accepts the manifest only once all segments are
-present — so the catalog never gains an unreconstructable genome.
+present - so the catalog never gains an unreconstructable genome.
 
 ---
 
@@ -298,19 +298,19 @@ Run `genomehub <command> --help` for full flags. Internals in [DESIGN.md](DESIGN
   <img src="docs/images/how-it-works.svg" alt="GenomeHub content-addressed deduplication and similarity routing" width="100%" />
 </p>
 
-- **Content-addressable segments** — every segment is identified by the BLAKE3 hash of
+- **Content-addressable segments** - every segment is identified by the BLAKE3 hash of
   its content. Identical sequence in two genomes → identical hash → stored once. No
   coordination needed.
-- **Manifests** — a manifest is the recipe for a genome: an ordered list of segment
+- **Manifests** - a manifest is the recipe for a genome: an ordered list of segment
   hashes per chromosome. Reconstruction = fetch each hash in order, concatenate.
-- **Content-defined chunking** — a rolling gear hash cuts boundaries by content, so an
+- **Content-defined chunking** - a rolling gear hash cuts boundaries by content, so an
   insertion shifts only the chunks around it. For diverged genomes, `minimap2` alignment
   finds the true shared boundaries (MEM-boundary reindexing).
-- **Right tool per similarity** — segment dedup for diverged genomes; delta encoding for
+- **Right tool per similarity** - segment dedup for diverged genomes; delta encoding for
   near-identical same-species accessions; the system routes automatically by sketch.
 
-Full design — architecture, manifest format, chunking, the integrity/trust chain,
-distributed MEM-finding, and the empirical findings behind these choices — is in
+Full design - architecture, manifest format, chunking, the integrity/trust chain,
+distributed MEM-finding, and the empirical findings behind these choices - is in
 **[DESIGN.md](DESIGN.md)** and the [ADRs](docs/adr/).
 
 ---
@@ -324,7 +324,7 @@ distributed MEM-finding, and the empirical findings behind these choices — is 
 | [docs/deploy-mirror.md](docs/deploy-mirror.md) | Static mirror on R2 (recommended backbone) |
 | [docs/deploy-swarm.md](docs/deploy-swarm.md) | Live P2P swarm deployment |
 | [docs/SIMULATION.md](docs/SIMULATION.md) | Local docker simulation (origin + peers) |
-| [DESIGN.md](DESIGN.md) | Full design document — concepts, architecture, internals |
+| [DESIGN.md](DESIGN.md) | Full design document - concepts, architecture, internals |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Product positioning, architectural decisions, and active build roadmap |
 | [docs/custom-domain.md](docs/custom-domain.md) | Custom domain & institutional network build/deployment guide |
 | [docs/demo-lab-vault.md](docs/demo-lab-vault.md) | 5-minute Lab Demo: NDA Encrypted Vaults, vendor drop-box & laptop BLAST |

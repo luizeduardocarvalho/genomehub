@@ -5,7 +5,7 @@
 > Cloudflare Worker ([deploy-tracker.md](deploy-tracker.md)). Use this guide to
 > self-host a live origin node + `genomehub tracker` on your own VM instead.
 
-A complete swarm needs two always-on processes — a **tracker** (hash → peers
+A complete swarm needs two always-on processes - a **tracker** (hash → peers
 index) and at least one **seeder node** holding the full catalog (nodes are
 caches; something must always have the data). Both fit on a single free VM.
 
@@ -31,7 +31,7 @@ Open ingress for **80** (ACME/TLS issuance), **8443** (node), **9000**
 (tracker) in **both** places on Oracle:
 
 1. VCN → Security List → add ingress rules (0.0.0.0/0, TCP 80, 8443, 9000).
-2. On the VM, Oracle's Ubuntu image ships restrictive iptables — open them too:
+2. On the VM, Oracle's Ubuntu image ships restrictive iptables - open them too:
 
 ```bash
 sudo iptables -I INPUT -p tcp --dport 80   -j ACCEPT
@@ -203,7 +203,7 @@ GenomeHub Operations dashboard already provisioned.
 ## Notes & caveats
 
 - **Reachability is required to seed.** A seeder must have a public IP + open
-  port. Hosts behind NAT can download but won't serve outside peers — there is
+  port. Hosts behind NAT can download but won't serve outside peers - there is
   no hole-punching. Real swarms rely on a handful of public institutional
   seeders; everyone else benefits.
 - **The origin must stay up.** Peers are caches; if all peers leave, only the
@@ -215,5 +215,5 @@ GenomeHub Operations dashboard already provisioned.
 - **Cost:** Oracle Always-Free covers the VM + 10 TB/mo egress at $0; peer
   offload keeps origin egress low. Effectively free at this scale.
 - **Alternative (no VM at all):** if you don't need live P2P, `genomehub mirror`
-  + free-egress object storage (R2/B2) hosts the same content statically — see
+  + free-egress object storage (R2/B2) hosts the same content statically - see
   the Near-zero-cost hosting section in the README.

@@ -3,7 +3,7 @@
 The read API is immutable + content-addressed, so the origin doesn't need a
 running server: `genomehub mirror` exports the whole catalog as a static object
 tree, and any object store with free egress serves it. **Cloudflare R2** is the
-recommended backbone — free egress, a global CDN, no compute to babysit.
+recommended backbone - free egress, a global CDN, no compute to babysit.
 
 Result: clients download from a rock-solid `https://…` endpoint that costs
 effectively nothing, even at hundreds of users. The live P2P swarm (tracker +
@@ -25,7 +25,7 @@ nodes) becomes an optional bonus on top, not the critical path.
 2. Bucket → **Settings → Public access**:
    - enable the **r2.dev** managed subdomain → you get `https://pub-XXXX.r2.dev`, **or**
    - **Connect a custom domain** (e.g. `cdn.yourlab.org`) for a clean URL + caching.
-3. Note that public URL — it becomes the client `--server`.
+3. Note that public URL - it becomes the client `--server`.
 
 ## 2. R2 API token for uploads
 
@@ -56,7 +56,7 @@ rclone copy ./static r2:genomehub --progress
 
 `mirror` writes `segments/{hash}`, `genomes/{a}/manifest(.sig)`, `deltas/{a}`,
 and `pubkey`, keyed exactly as clients request them, deduping segments across
-genomes. `rclone copy` is incremental — re-running only uploads new objects.
+genomes. `rclone copy` is incremental - re-running only uploads new objects.
 
 ## 5. Point clients at it
 
@@ -118,7 +118,7 @@ would mark the genome signed while every client rejects it. Re-sign with
 ### Automated seeding (many genomes)
 
 `scripts/seed-r2.sh` runs the whole pipeline one genome at a time (download →
-import → mirror → rclone → delete local), so peak disk stays at ~one genome —
+import → mirror → rclone → delete local), so peak disk stays at ~one genome -
 ideal for a small VM. It rebuilds a bucket-wide `registry.json` from every
 published manifest at the end with `mirror --metadata-only` (a single-genome
 mirror's registry lists only that genome). **Always pass `SIGN_KEY`** so manifests are signed:
@@ -159,7 +159,7 @@ skipped; delete that file to redo it. Only one run per `WORKDIR` can be active.
 
 - **R2 free tier**: 10 GB storage, 10M reads/month, **egress free**. Plenty for
   100 genomes / hundreds of users; storage is ~$0.015/GB beyond 10 GB.
-- **Custom domain** (step 1) adds Cloudflare CDN caching in front — hot segments
+- **Custom domain** (step 1) adds Cloudflare CDN caching in front - hot segments
   served from the edge, even faster.
 - This makes the weak/free origin VM **non-critical**: it can be a swarm seeder or
   go away entirely; downloads never depend on it.

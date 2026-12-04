@@ -1,4 +1,4 @@
-# ADR 0003 — Node session lifecycle, the tracker, and the contribute daemon
+# ADR 0003 - Node session lifecycle, the tracker, and the contribute daemon
 
 - Status: Accepted
 - Date: 2026-06-11
@@ -27,7 +27,7 @@ genomehub node --tracker http://tracker:9000 --serve :8080 \
 
 On launch it:
 
-1. Opens its store and starts the `serve` HTTP surface (ADR 0002 §1) — it can now
+1. Opens its store and starts the `serve` HTTP surface (ADR 0002 §1) - it can now
    seed any blob it holds.
 2. **Announces to the tracker**: node id, address, capabilities (cpu budget,
    has-minimap2, bandwidth cap).
@@ -35,7 +35,7 @@ On launch it:
 4. Enters a loop until interrupted:
    - **Heartbeat** to the tracker every ~30s.
    - **Poll the job queue**: claim a MEM tile (ADR 0002 §5), fetch the sequence
-     blobs, run minimap2, submit MEMs, repeat — subject to `--max-cpu`.
+     blobs, run minimap2, submit MEMs, repeat - subject to `--max-cpu`.
    - **Serve** incoming segment requests concurrently.
 
 On shutdown (SIGTERM / Ctrl-C) it deregisters, **releases any claimed jobs back to
@@ -48,12 +48,12 @@ and queue notice promptly and so badger does not leave a stale directory lock
 
 ### 2. Two deployment modes, one binary
 
-- **Interactive session** — a researcher opts in ("open the app to help"), runs
+- **Interactive session** - a researcher opts in ("open the app to help"), runs
   `genomehub node` in a terminal, seeds + computes until they close it. Donation is
   explicit; resource caps (`--max-cpu`, `--schedule "weekdays 22:00-06:00"`) let
   them bound the cost. This is the incentive entry point (earns contribution
   reputation, ADR 0002 §2).
-- **Daemon / service** — an institutional always-on seeder (a lab server, an
+- **Daemon / service** - an institutional always-on seeder (a lab server, an
   Embrapa node) runs the same command under systemd or a container. The Docker
   `serve` container today is this mode minus tracker registration and the job loop.
 
@@ -69,7 +69,7 @@ The tracker knows *nothing* about genome structure. It maintains:
 - **Content index**: hash -> [nodes that hold it], used to answer "who has
   `blake3:...`". A client asks the tracker, fetches from the fastest peer, and
   falls back to origin. The `GET /segments/{hash}` endpoint is identical whether
-  the responder is origin or peer — content addressing is what makes them
+  the responder is origin or peer - content addressing is what makes them
   interchangeable.
 
 **Scale note:** announcing every held hash is heavy once a node holds millions.
@@ -85,14 +85,14 @@ hole-punching / relay is deferred.
 
 ### 4. Result propagation rides existing mechanisms
 
-Keeping the network current — distributing newly discovered MEMs and new graph
-versions — is not new machinery:
+Keeping the network current - distributing newly discovered MEMs and new graph
+versions - is not new machinery:
 
 - **Graph-version fanout (SSE, already in the README):** the server publishes
   version N+1; subscribed nodes are notified and fetch the diff (added/removed
   segment hashes). One diff, broadcast to all.
 - **Swarm growth:** every node that downloads a blob then *also seeds* it, so
-  popular genomes gain sources over time — the network gets faster as it is used,
+  popular genomes gain sources over time - the network gets faster as it is used,
   realising the project's "improves over time" goal literally.
 
 ### 5. Observability is a status feed with two front-ends
@@ -101,10 +101,10 @@ The node exposes `GET /status` (assemblies served, segments held, bytes served,
 request count, uptime, claimed jobs, resource usage). Two views consume it, both
 optional, both shipping as part of the single binary:
 
-- **Local operator view** — a k9s-style TUI bound to the node's own session:
+- **Local operator view** - a k9s-style TUI bound to the node's own session:
   what *this* node is doing (seeding, claimed MEM tiles, peers, transfer rates,
   store, caps).
-- **Network view** — a TUI (`genomehub top`) or web page bound to the **tracker**:
+- **Network view** - a TUI (`genomehub top`) or web page bound to the **tracker**:
   every node's liveness, role, transfers, jobs, reputation, and system-wide saved
   %. Like k9s pointing at a cluster.
 

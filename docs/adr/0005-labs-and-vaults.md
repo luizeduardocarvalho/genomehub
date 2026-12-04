@@ -1,4 +1,4 @@
-# ADR 0005 — Labs, Encrypted Vaults, and Dual Public/Private Participation
+# ADR 0005 - Labs, Encrypted Vaults, and Dual Public/Private Participation
 
 - Status: Proposed
 - Date: 2026-12-02
@@ -17,9 +17,9 @@ legal consequences. During that embargo window:
 2. **External sequencing vendors** need a safe way to deliver multi-gigabyte
    assemblies directly to a lab without gaining read access to the lab's other
    unpublished projects.
-3. **Those same labs still want to contribute to the public GenomeHub network**
-   — seeding public references (`TAIR10`, `hg38`, `B73`) and donating off-hours
-   compute — on the exact same workstations and servers, with zero risk of
+3. **Those same labs still want to contribute to the public GenomeHub network** -
+   seeding public references (`TAIR10`, `hg38`, `B73`) and donating off-hours
+   compute - on the exact same workstations and servers, with zero risk of
    leaking private genomes across the boundary.
 
 Simply hiding a manifest while storing plaintext segments in the shared store is
@@ -30,7 +30,7 @@ Simply hiding a manifest while storing plaintext segments in the shared store is
   public tracker (`/peers/{hash}`) to test whether a lab holds it (a
   **confirmation attack**).
 - Mixing private and public segments in one BadgerDB store relies on soft
-  allowlist filtering — a single bug in `node`, `mirror`, `/status`, or
+  allowlist filtering - a single bug in `node`, `mirror`, `/status`, or
   `events.jsonl` could leak NDA hashes or assembly names.
 
 ## Threat Model & Non-Goals
@@ -80,14 +80,14 @@ Private vault data is **never** written to the public store
   manifests/                 # public manifest cache
   events.jsonl               # public activity feed (exposed by /status)
   sketches/                  # public MinHash sketches
-  researcher.key             # 0600 — researcher Ed25519 + X25519 private keys
-  researcher.pub             # 0644 — researcher public identity bundle
-  vaults/                    # 0700 — NEVER opened by public `node`/`seed`/`mirror`
+  researcher.key             # 0600 - researcher Ed25519 + X25519 private keys
+  researcher.pub             # 0644 - researcher public identity bundle
+  vaults/                    # 0700 - NEVER opened by public `node`/`seed`/`mirror`
     <vault-id>/
       vault.json             # signed roster + per-member wrapped K_vault
-      segments/              # 0700 — isolated BadgerDB of ciphertext blobs
-      manifests/             # 0700 — encrypted *.manifest.enc files
-      audit.jsonl            # 0600 — local-only private audit log
+      segments/              # 0700 - isolated BadgerDB of ciphertext blobs
+      manifests/             # 0700 - encrypted *.manifest.enc files
+      audit.jsonl            # 0600 - local-only private audit log
 ```
 
 Because the public `node` and `seed` binaries never open `~/.genomehub/vaults/`,
@@ -99,7 +99,7 @@ with zero possibility of accidental cross-announcement.
 
 All cryptography uses **Go 1.24 standard library** primitives (`crypto/ed25519`,
 `crypto/ecdh` X25519, `crypto/aes` + `crypto/cipher` AES-256-GCM) plus the
-existing `github.com/zeebo/blake3` dependency — zero new third-party
+existing `github.com/zeebo/blake3` dependency - zero new third-party
 cryptographic libraries.
 
 - **Researcher identity**: Each researcher generates a local keypair bundle
@@ -117,7 +117,7 @@ cryptographic libraries.
     key using ephemeral X25519 ECDH + `BLAKE3` key derivation + `AES-256-GCM`.
   - Signed by a lab `admin`'s Ed25519 key so members verify roster authenticity.
 - **Adding a collaborator or peer reviewer**: Wraps `K_vault` for their X25519
-  public key and re-signs `vault.json` — zero segment re-encryption required.
+  public key and re-signs `vault.json` - zero segment re-encryption required.
 - **Revoking a member**: Removes their wrapped entry and rotates to a fresh
   `K_vault` (incrementing `key_epoch`) for all subsequent imports and updates.
 
@@ -134,7 +134,7 @@ cryptographic libraries.
 Every vault defaults to `mode: "private"`. Enabling `mode: "relay"` requires an
 explicit operator flag (`--mode relay`) and prints a clear notice documenting
 the coarse metadata visible to relays (IPs, sync timing, approximate byte
-volume — never DNA, species, or assembly names).
+volume - never DNA, species, or assembly names).
 
 ### 4. Cryptographic Construction: 4 KB-Padded Keyed Convergent Encryption
 
@@ -189,7 +189,7 @@ keeping every segment blob indistinguishable from random bytes to outsiders:
 A vault may store either:
 
 - **Standalone encrypted genomes** (recommended for confidential/novel species
-  or strict NDAs — leaks zero reference correlation).
+  or strict NDAs - leaks zero reference correlation).
 - **Encrypted deltas against a public reference** (for strains/individuals of an
   already-public species like `hg38` or `TAIR10`): the public reference streams
   normally from the public swarm while only the ~2% delta recipe and delta
@@ -201,7 +201,7 @@ To support external sequencing companies under NDA without granting them vault
 membership:
 
 ```bash
-# Sequencing vendor (needs ONLY the lab's public key — works for FASTA or raw FASTQ):
+# Sequencing vendor (needs ONLY the lab's public key - works for FASTA or raw FASTQ):
 genomehub vault seal --to-pubkey lab.pub --input run042.fastq.gz --out run042.ghseal
 
 # Lab researcher (decrypts with researcher.key and imports into the vault):
@@ -231,7 +231,7 @@ Each vault manifest supports an optional `embargo_until` RFC 3339 date (e.g.
 ### 8. Opaque Observability & `dash` Integration
 
 - On any `relay` node that does **not** hold `K_vault`, `/status` and `dash`
-  display encrypted holdings strictly as `🔒 opaque (142 segments, 9.1 MB)` —
+  display encrypted holdings strictly as `🔒 opaque (142 segments, 9.1 MB)` -
   never species, assembly name, or sequence content.
 - On a lab member's machine (when connected to `genomehub vault serve` with
   their local `researcher.key`), `dash` decrypts vault headers client-side and
@@ -239,7 +239,7 @@ Each vault manifest supports an optional `embargo_until` RFC 3339 date (e.g.
 
 ## Phased Implementation Plan
 
-1. **PR 1 (this ADR)**: `docs/adr/0005-labs-and-vaults.md` — lock threat model,
+1. **PR 1 (this ADR)**: `docs/adr/0005-labs-and-vaults.md` - lock threat model,
    isolation invariants, and wire formats.
 2. **PR 2 (`internal/vault`)**: Researcher keypairs, X25519 key wrapping, 4 KB
    padding, keyed convergent AES-256-GCM segment & manifest codec, signed

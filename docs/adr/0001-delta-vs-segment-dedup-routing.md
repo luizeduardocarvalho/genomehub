@@ -1,4 +1,4 @@
-# ADR 0001 — Route storage by similarity: delta encoding for near-identical genomes, segment dedup for diverged ones
+# ADR 0001 - Route storage by similarity: delta encoding for near-identical genomes, segment dedup for diverged ones
 
 - Status: Accepted
 - Date: 2026-06-10
@@ -33,7 +33,7 @@ Cvi-0), which are ~99% identical but carry a SNP roughly every ~150 bp. We swept
 3. **The operational wall arrives before the storage win.** At 6.2M segments,
    index summarisation (`viz`) did not complete; manifests reach ~12.8 MB; per-segment
    metadata (32-byte hash + length) becomes a large fraction of a ~200 B segment.
-4. **Practical peak ≈ 27% saved** at `min-exact` 500 — modest, and paid for with
+4. **Practical peak ≈ 27% saved** at `min-exact` 500 - modest, and paid for with
    1.27M segments and 12.8 MB manifests.
 
 ### Root cause
@@ -80,7 +80,7 @@ more empirical data.
   (`X`/`I`, unaligned query regions, `-`-strand blocks) becomes `literal`. Correct
   by construction (round-trip verified); compression improves as more is expressed
   as `copy`.
-- `viz` slowness is treated as a diagnostic signal, not a blocker — it is not on the
+- `viz` slowness is treated as a diagnostic signal, not a blocker - it is not on the
   storage path.
 
 ## Alternatives considered
@@ -92,5 +92,5 @@ more empirical data.
   points of achievable savings on the table for same-species genomes, the most
   common real-world redundancy.
 - **Single model for everything (delta only).** Rejected: delta against one linear
-  reference degrades for diverged/structurally-variant genomes — exactly where the
+  reference degrades for diverged/structurally-variant genomes - exactly where the
   pangenome segment graph is the right representation.
