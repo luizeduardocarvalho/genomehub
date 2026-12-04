@@ -24,7 +24,9 @@ jobs:
           go-version: stable
           cache: true
       - run: go vet ./...
+      - run: go vet -tags agent ./...
       - run: go test -race ./...
+      - run: go test -race -tags agent ./...
       - name: Install syft (SPDX SBOM generator)
         run: curl -sSfL https://get.anchore.io/syft | sudo sh -s -- -b /usr/local/bin
       - uses: goreleaser/goreleaser-action@v7
@@ -34,6 +36,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          GENOMEHUB_BUILD_TAGS: ${{ contains(github.ref_name, '-beta') && 'agent' || '' }}
       - name: Attest SLSA build provenance for release archives
         uses: actions/attest-build-provenance@v4
         with:
@@ -65,8 +68,8 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            type=semver,pattern={{major}}.{{minor}},enable=${{ !contains(github.ref_name, '-') }}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
       - id: push
         uses: docker/build-push-action@v7
         with:
@@ -80,6 +83,7 @@ jobs:
             VERSION=${{ github.ref_name }}
             COMMIT=${{ github.sha }}
             DATE=${{ steps.meta.outputs.created }}
+            BUILD_TAGS=${{ contains(github.ref_name, '-beta') && 'agent' || '' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Attest SLSA build provenance for GHCR image

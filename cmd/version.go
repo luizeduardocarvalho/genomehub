@@ -4,14 +4,17 @@ import (
 	"fmt"
 	"runtime"
 	"runtime/debug"
+	"sort"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
 
 var (
-	version = "dev"
-	commit  = "none"
-	date    = "unknown"
+	version         = "dev"
+	commit          = "none"
+	date            = "unknown"
+	enabledFeatures []string
 )
 
 func resolvedVersion() string {
@@ -43,7 +46,13 @@ func versionString() string {
 			}
 		}
 	}
-	return fmt.Sprintf("genomehub %s (commit %s, built %s, %s)", v, c, d, runtime.Version())
+	base := fmt.Sprintf("genomehub %s (commit %s, built %s, %s)", v, c, d, runtime.Version())
+	if len(enabledFeatures) == 0 {
+		return base
+	}
+	feats := append([]string(nil), enabledFeatures...)
+	sort.Strings(feats)
+	return fmt.Sprintf("%s [beta: %s]", base, strings.Join(feats, ","))
 }
 
 var versionCmd = &cobra.Command{

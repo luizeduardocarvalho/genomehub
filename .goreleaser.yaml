@@ -21,6 +21,8 @@ builds:
       - arm64
     flags:
       - -trimpath
+    tags:
+      - '{{ envOrDefault "GENOMEHUB_BUILD_TAGS" "" }}'
     ldflags:
       - -s -w
       - -X github.com/luizeduardocarvalho/genomehub/cmd.version={{.Version}}
