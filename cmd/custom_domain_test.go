@@ -7,13 +7,11 @@ import (
 )
 
 func TestCustomDomainDefaultsAndEnvConfig(t *testing.T) {
-	// Save and restore package defaults.
 	origReg, origTrk, origVK := defaultRegistry, defaultTracker, defaultVerifyKey
 	defer func() {
 		defaultRegistry, defaultTracker, defaultVerifyKey = origReg, origTrk, origVK
 	}()
 
-	// Simulate an -ldflags institutional build with a trailing slash on registry.
 	defaultRegistry = "https://data.example.edu/"
 	defaultTracker = "https://tracker.example.edu"
 	defaultVerifyKey = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -39,7 +37,6 @@ func TestCustomDomainDefaultsAndEnvConfig(t *testing.T) {
 		t.Fatalf("verifyKey = %q, want %q", vk, defaultVerifyKey)
 	}
 
-	// Verify GENOMEHUB_CONFIG file overrides the compiled-in defaults.
 	if err := os.WriteFile(tmpCfg, []byte(`{"server":"https://mirror2.example.edu","tracker":"none"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -65,7 +65,6 @@ func TestImportReconstructVerifyVizAndRouteWorkflow(t *testing.T) {
 	t.Cleanup(func() { storeDir = origStore })
 	storeDir = filepath.Join(tmp, "store")
 
-	// Build two related genomes (shared chr1 with minor SNPs, plus chr2) and one unrelated genome.
 	chr1 := synthSeq(101, 20000)
 	chr2 := synthSeq(202, 12000)
 	chr1Mut := append([]byte{}, chr1...)
@@ -93,7 +92,6 @@ func TestImportReconstructVerifyVizAndRouteWorkflow(t *testing.T) {
 	manifestA := filepath.Join(tmp, "A.manifest.json")
 	manifestB := filepath.Join(tmp, "B.manifest.json")
 
-	// 1. Import genome A and genome B.
 	t.Cleanup(func() {
 		importFasta, importOrganism, importAssembly, importOutput = "", "", "", ""
 		importMinChunk, importMaxChunk = 4096, 65536
@@ -123,7 +121,6 @@ func TestImportReconstructVerifyVizAndRouteWorkflow(t *testing.T) {
 		t.Fatalf("runImport(B): %v", err)
 	}
 
-	// 2. Reconstruct genome A from store and verify byte-for-byte against original.
 	t.Cleanup(func() {
 		reconstructManifest, reconstructOutput = "", ""
 		verifyOriginal, verifyReconstructed = "", ""
@@ -141,13 +138,11 @@ func TestImportReconstructVerifyVizAndRouteWorkflow(t *testing.T) {
 		t.Fatalf("runVerify(match): %v", err)
 	}
 
-	// Mutating one base must fail verify.
 	verifyReconstructed = faB
 	if err := runVerify(nil, nil); err == nil {
 		t.Fatal("expected runVerify to fail on mismatched FASTAs")
 	}
 
-	// 3. Viz (summary-only, bar chart, and verbose table).
 	t.Cleanup(func() { vizVerbose, vizLimit = false, 200 })
 	vizVerbose = false
 	if _, err := captureStdout(t, func() error { return runViz(nil, nil) }); err != nil {
@@ -163,7 +158,6 @@ func TestImportReconstructVerifyVizAndRouteWorkflow(t *testing.T) {
 		t.Fatalf("viz output missing assemblies:\n%s", out)
 	}
 
-	// 4. Sketch, similarity, similar, and route (dry-run decisions).
 	t.Cleanup(func() {
 		sketchFasta, sketchAssembly, sketchOutput = "", "", ""
 		sketchKmer, sketchSize = sketch.DefaultKmer, sketch.DefaultSize
@@ -202,7 +196,6 @@ func TestImportReconstructVerifyVizAndRouteWorkflow(t *testing.T) {
 		t.Fatalf("runSimilar missing ASM_B:\n%s", nearOut)
 	}
 
-	// High-similarity pair -> DELTA decision.
 	routeQuery = "ASM_B:" + faB
 	routeCands = []string{"ASM_A:" + faA, "ASM_C:" + faC}
 	routeKmer = sketch.DefaultKmer
@@ -219,7 +212,6 @@ func TestImportReconstructVerifyVizAndRouteWorkflow(t *testing.T) {
 		t.Fatalf("expected DELTA decision, got:\n%s", routeOut)
 	}
 
-	// Unrelated query -> SKIP decision.
 	routeQuery = "ASM_C:" + faC
 	routeCands = []string{"ASM_A:" + faA}
 	skipOut, err := captureStdout(t, func() error { return runRoute(nil, nil) })
@@ -235,7 +227,6 @@ func TestKeygenAndConfigWorkflow(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("HOME", tmp)
 
-	// 1. Keygen writes 0600 private key and 0644 public key that parse back cleanly.
 	origKeygenOut := keygenOut
 	t.Cleanup(func() { keygenOut = origKeygenOut })
 	keygenOut = filepath.Join(tmp, "origin")
@@ -261,7 +252,6 @@ func TestKeygenAndConfigWorkflow(t *testing.T) {
 		t.Fatalf("pub mismatch: %s != %s", pub, signer.PublicHex())
 	}
 
-	// 2. Config set/get/path, stdin reading ("-"), short vs long token masking, and 0600 mode.
 	if err := configSetCmd.RunE(configSetCmd, []string{"auth-token", "short"}); err != nil {
 		t.Fatalf("config set short: %v", err)
 	}
@@ -277,7 +267,6 @@ func TestKeygenAndConfigWorkflow(t *testing.T) {
 		t.Fatalf("short token mask = %q (err=%v), want ****", shortOut, err)
 	}
 
-	// Read long secret from stdin via "-".
 	oldStdin := os.Stdin
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -332,7 +321,6 @@ func TestReconstructDeltaCLIWorkflow(t *testing.T) {
 	refFA := writeTestFASTA(t, tmp, "REF.fa", refChroms)
 	qryFA := writeTestFASTA(t, tmp, "QRY.fa", qryChroms)
 
-	// Import REF so we can also test --reference-manifest from the store.
 	refManifest := filepath.Join(tmp, "REF.manifest.json")
 	importFasta = refFA
 	importAssembly = "REF"
@@ -355,7 +343,6 @@ func TestReconstructDeltaCLIWorkflow(t *testing.T) {
 		t.Fatalf("WriteBinary: %v", err)
 	}
 
-	// 1. Reconstruct via --reference FASTA.
 	outFA1 := filepath.Join(tmp, "out1.fa")
 	rdReference = "REF:" + refFA
 	rdRefManifest = ""
@@ -369,7 +356,6 @@ func TestReconstructDeltaCLIWorkflow(t *testing.T) {
 		t.Fatalf("verify delta fasta: %v", err)
 	}
 
-	// 2. Reconstruct via --reference-manifest from local store.
 	outFA2 := filepath.Join(tmp, "out2.fa")
 	rdReference = ""
 	rdRefManifest = refManifest
@@ -386,7 +372,6 @@ func TestReconstructDeltaCLIWorkflow(t *testing.T) {
 func TestUpdateArchiveChecksumAndReplaceHelpers(t *testing.T) {
 	wantBin := []byte("#!/bin/sh\necho genomehub-v2\n")
 
-	// 1. tar.gz extraction (skips directory & unrelated file).
 	var tgzBuf bytes.Buffer
 	gzw := gzip.NewWriter(&tgzBuf)
 	tw := tar.NewWriter(gzw)
@@ -406,7 +391,6 @@ func TestUpdateArchiveChecksumAndReplaceHelpers(t *testing.T) {
 		t.Fatalf("tar.gz binary mismatch")
 	}
 
-	// 2. zip extraction (windows genomehub.exe).
 	var zipBuf bytes.Buffer
 	zw := zip.NewWriter(&zipBuf)
 	fw, err := zw.Create("pkg/genomehub.exe")
@@ -424,12 +408,10 @@ func TestUpdateArchiveChecksumAndReplaceHelpers(t *testing.T) {
 		t.Fatalf("zip binary mismatch")
 	}
 
-	// Missing binary inside archive fails.
 	if _, err := extractBinary(zipBuf.Bytes(), "zip", "linux"); err == nil {
 		t.Fatal("expected error when binary name not found in zip")
 	}
 
-	// 3. lookupChecksum & verifySHA256.
 	sum := sha256.Sum256(tgzBuf.Bytes())
 	hexSum := hex.EncodeToString(sum[:])
 	checksums := []byte("deadbeef  other.tar.gz\n" + hexSum + "  *genomehub_1.0.0_linux_amd64.tar.gz\n")
@@ -444,7 +426,6 @@ func TestUpdateArchiveChecksumAndReplaceHelpers(t *testing.T) {
 		t.Fatal("expected verifySHA256 to fail on tampered bytes")
 	}
 
-	// 4. replaceExecutable swaps file atomically and sets 0755.
 	exePath := filepath.Join(t.TempDir(), "genomehub")
 	if err := os.WriteFile(exePath, []byte("old-binary"), 0o755); err != nil {
 		t.Fatalf("write old exe: %v", err)
@@ -457,7 +438,6 @@ func TestUpdateArchiveChecksumAndReplaceHelpers(t *testing.T) {
 		t.Fatalf("replaced exe content mismatch (err=%v)", err)
 	}
 
-	// 5. fetchBytes against httptest server (200 and 404).
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/ok" {
 			_, _ = w.Write([]byte("payload"))

@@ -30,7 +30,6 @@ func TestVaultKeygenAndUnlockWithPassphrase(t *testing.T) {
 		t.Fatalf("runVaultKeygen with passphrase-file: %v", err)
 	}
 
-	// Init fails without passphrase.
 	vaultIdentityPath = keyPath
 	vaultPassphraseFile = ""
 	t.Setenv("GENOMEHUB_VAULT_PASSPHRASE", "")
@@ -40,7 +39,6 @@ func TestVaultKeygenAndUnlockWithPassphrase(t *testing.T) {
 		t.Fatalf("expected vault init to fail without passphrase")
 	}
 
-	// Init succeeds when GENOMEHUB_VAULT_PASSPHRASE is set.
 	t.Setenv("GENOMEHUB_VAULT_PASSPHRASE", "super-secret-lab-passphrase")
 	if err := runVaultInit(nil, []string{"sec-vault"}); err != nil {
 		t.Fatalf("vault init with env passphrase failed: %v", err)

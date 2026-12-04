@@ -581,7 +581,6 @@ func importReaderIntoVault(vaultID string, input io.Reader, streamName, format, 
 			totalPlain += int64(len(c.Sequence))
 		}
 	} else {
-		// Streaming chunked encryption for raw Nanopore/PacBio FASTQ or arbitrary blobs.
 		var src io.Reader = input
 		var stripErrCh chan error
 		var stripStats vault.FASTQStripStats
@@ -863,7 +862,6 @@ func runVaultExtract(_ *cobra.Command, _ []string) error {
 		return nil
 	}
 
-	// Stream raw FASTQ/blob directly to output file (or stdout if '-').
 	vs, err := store.Open(filepath.Join(vDir, "segments"))
 	if err != nil {
 		return err
@@ -957,8 +955,6 @@ func runVaultUnseal(_ *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	// Stream decrypted chunks straight from .ghseal into the vault encryptor in
-	// memory so zero plaintext ever touches /tmp.
 	hdr, rc, err := vault.OpenSealedReader(id, vaultUnsealIn)
 	if err != nil {
 		return err
@@ -1005,7 +1001,6 @@ func runVaultPublish(_ *cobra.Command, _ []string) error {
 		if !vaultPubOverrideEmbargo || vaultPubConfirmPublic != vm.Assembly {
 			return embErr
 		}
-		// Require admin role when overriding an active embargo.
 		isAdmin := false
 		for _, m := range r.Members {
 			if m.SignPub == id.Public().SignPub && m.Role == vault.RoleAdmin {
@@ -1023,7 +1018,6 @@ func runVaultPublish(_ *cobra.Command, _ []string) error {
 		return err
 	}
 
-	// Write plaintext segments into the PUBLIC store + index + sketch.
 	pubStore, err := openStore(storeDir)
 	if err != nil {
 		return fmt.Errorf("open public store: %w", err)

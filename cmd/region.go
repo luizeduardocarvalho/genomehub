@@ -123,9 +123,6 @@ func assemblePlannedRegions(s *store.Store, plans []plannedRegion) ([]fasta.Chro
 	return out, nil
 }
 
-// fetchRegionsFromManifest fetches ONLY the segments overlapping d.regions and
-// returns each requested interval as a FASTA record. Every fetched segment is
-// verified by BLAKE3 hash on arrival inside d.ensureSegment.
 func (d *downloader) fetchRegionsFromManifest(assembly string, m *manifest.Manifest) ([]fasta.Chromosome, error) {
 	plans, neededHashes, err := planManifestRegions(m, d.regions)
 	if err != nil {
@@ -137,8 +134,6 @@ func (d *downloader) fetchRegionsFromManifest(assembly string, m *manifest.Manif
 	return assemblePlannedRegions(d.store, plans)
 }
 
-// sliceRegionsFromChroms extracts requested regions from already-reconstructed
-// chromosomes (used for delta-encoded genomes).
 func sliceRegionsFromChroms(assembly string, chroms []fasta.Chromosome, regions []fasta.Region) ([]fasta.Chromosome, error) {
 	byName := make(map[string]fasta.Chromosome, len(chroms))
 	names := make([]string, 0, len(chroms))
@@ -166,8 +161,6 @@ func sliceRegionsFromChroms(assembly string, chroms []fasta.Chromosome, regions 
 	return out, nil
 }
 
-// reconstructRegionsFromManifest extracts only the segments overlapping regions
-// from the local store without reading unrelated segments.
 func reconstructRegionsFromManifest(manifestPath string, regions []fasta.Region) ([]fasta.Chromosome, error) {
 	m, err := manifest.Read(manifestPath)
 	if err != nil {

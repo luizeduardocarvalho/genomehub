@@ -93,8 +93,6 @@ func runWork(_ *cobra.Command, _ []string) error {
 		parallel: 8,
 	}
 
-	// A signal-cancelled context so Ctrl-C kills the running minimap2 instead of
-	// orphaning it.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -152,8 +150,6 @@ func runWork(_ *cobra.Command, _ []string) error {
 		fmt.Fprintf(os.Stderr, "claimed %s: align %s × %s (%s, min-exact %d)\n",
 			job.ID, job.Target, job.Query, job.Preset, job.MinExact)
 
-		// Refresh the job lease periodically while minimap2 runs so long
-		// alignments are never reclaimed mid-flight.
 		hbCtx, stopHB := context.WithCancel(ctx)
 		go func(jobID string) {
 			t := time.NewTicker(30 * time.Second)
@@ -197,12 +193,7 @@ func runWork(_ *cobra.Command, _ []string) error {
 	}
 }
 
-// runJob reconstructs both genomes, aligns them, and extracts MEMs. For a tiled
-// job (job.QueryChrom set) only that query chromosome is written and aligned.
-// The alignment is bound to ctx so worker shutdown stops minimap2.
 func (d *downloader) runJob(ctx context.Context, job jobs.Job, tmp string) ([]jobs.MEM, error) {
-	// Use fixed safe filenames inside the per-job temp dir so untrusted remote
-	// assembly/chromosome names (including contigs with '/') cannot escape tmp.
 	tFA := filepath.Join(tmp, "target.fa")
 	qFA := filepath.Join(tmp, "query.fa")
 	if err := d.genomeToFile(job.Target, tFA); err != nil {
@@ -250,7 +241,6 @@ func (d *downloader) genomeToFile(assembly, path string) error {
 	return fasta.Write(path, chroms)
 }
 
-// filterChrom returns only the named chromosome.
 func filterChrom(chroms []fasta.Chromosome, name string) []fasta.Chromosome {
 	for _, c := range chroms {
 		if c.Name == name {
@@ -259,8 +249,6 @@ func filterChrom(chroms []fasta.Chromosome, name string) []fasta.Chromosome {
 	}
 	return nil
 }
-
-// ── coordinator client ────────────────────────────────────────────────────────
 
 func claimJob(coord, worker string) (jobs.Job, bool, error) {
 	body, status, err := postJSON(coord+"/jobs/claim", map[string]string{"Worker": worker})
@@ -310,8 +298,6 @@ func submitMEMs(coord, jobID, worker string, mems []jobs.MEM) (submitResult, err
 	return res, json.Unmarshal(body, &res)
 }
 
-// cmdHTTP bounds CLI/TUI calls (polling, actions) so a dead node surfaces an
-// error instead of hanging the command.
 var cmdHTTP = &http.Client{Timeout: 20 * time.Second}
 
 func postJSON(url string, v any) ([]byte, int, error) {

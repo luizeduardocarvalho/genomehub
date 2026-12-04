@@ -1,19 +1,4 @@
 #!/usr/bin/env bash
-# Host-only multi-genome swarm for exploring the TUI — no Docker, no minimap2.
-# Generates synthetic genomes with engineered overlap, imports them into an
-# origin, and launches a tracker + origin + two peers as background host
-# processes, each with its own store/catalog so coverage differs per node:
-#
-#   origin  — holds everything (full seed: ATHENA, ATHENA2, ECOLI, HSAP)
-#   peer1   — downloaded ATHENA; carries ATHENA2's manifest → ATHENA 100%,
-#             ATHENA2 ~60% PARTIAL (shares chr1..3 via content addressing)
-#   peer2   — downloaded ECOLI (unrelated); carries ATHENA's manifest →
-#             ECOLI 100%, ATHENA 0% (knows the genome, holds none of it)
-#
-# Usage:
-#   scripts/sim-host.sh up       # build, seed, launch; prints dash commands
-#   scripts/sim-host.sh down     # stop everything
-#   scripts/sim-host.sh fetch    # client downloads ATHENA2 from the swarm
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -43,7 +28,6 @@ wait_health() {
   return 1
 }
 
-# node STORE CATALOG ADDR ADVERTISE ID [REGISTRY]
 start_node() {
   local store=$1 cat=$2 addr=$3 adv=$4 id=$5 reg=${6:-}
   ./genomehub --store "$store" node --tracker "$TRACKER" \

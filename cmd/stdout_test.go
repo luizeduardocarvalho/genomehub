@@ -38,7 +38,6 @@ func TestWriteFASTAOutputStdout(t *testing.T) {
 		t.Fatalf("stdout FASTA round-trip mismatch: %+v", parsed)
 	}
 
-	// Combining --output - with --fai must return a clear error.
 	if _, err := writeFASTAOutput("-", chroms, true); err == nil {
 		t.Fatalf("expected error when combining --output - with --fai")
 	}

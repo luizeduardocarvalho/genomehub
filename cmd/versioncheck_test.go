@@ -12,7 +12,6 @@ import (
 	"time"
 )
 
-// captureStderr runs fn with os.Stderr redirected and returns what it wrote.
 func captureStderr(t *testing.T, fn func()) string {
 	t.Helper()
 	old := os.Stderr
@@ -155,11 +154,9 @@ func TestReleaseNotice(t *testing.T) {
 	if hits != 1 {
 		t.Fatalf("hits = %d, want 1", hits)
 	}
-	// Cached for a day: the second run prints from the cache without asking GitHub.
 	if out := run("info"); !strings.Contains(out, "v0.6.1") || hits != 1 {
 		t.Fatalf("cached run: notice %q hits %d", out, hits)
 	}
-	// Services, the update command itself and non-interactive runs stay quiet.
 	for _, cmd := range []string{"serve", "node", "tracker", "update", "version"} {
 		if out := run(cmd); out != "" {
 			t.Errorf("%s printed %q", cmd, out)
@@ -175,7 +172,6 @@ func TestReleaseNotice(t *testing.T) {
 		t.Errorf("%s=1 printed %q", noUpdateCheckEnv, out)
 	}
 	t.Setenv(noUpdateCheckEnv, "")
-	// Up to date: nothing to say.
 	withVersion(t, "v0.6.1")
 	if out := run("download"); out != "" {
 		t.Errorf("up-to-date printed %q", out)
@@ -193,7 +189,7 @@ func TestReleaseCheckOfflineKeepsLastKnown(t *testing.T) {
 	saveVersionCheckState(versionCheckState{CheckedAt: time.Now().Add(-48 * time.Hour), Latest: "0.6.1"})
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusForbidden) // e.g. GitHub's unauthenticated rate limit
+		w.WriteHeader(http.StatusForbidden)
 	}))
 	t.Cleanup(srv.Close)
 	latestReleaseURL = srv.URL
@@ -269,7 +265,6 @@ func TestMirrorWritesAndKeepsClientJSON(t *testing.T) {
 		t.Fatalf("client.json = %s (%v)", first, err)
 	}
 
-	// A later run without the flag must keep the published requirement.
 	mirrorMinCli, mirrorCliNote = "", ""
 	if out, err := captureStdout(t, func() error { return runMirror(nil, nil) }); err != nil {
 		t.Fatalf("second mirror: %v\n%s", err, out)

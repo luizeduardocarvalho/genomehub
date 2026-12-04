@@ -37,7 +37,7 @@ describe('Registry (mirrors internal/tracker tests)', () => {
     expect(r.heartbeat('ghost', 0)).toBe(false);
     r.announce(node('n1', 'http://a', ['h1']), 0);
     expect(r.heartbeat('n1', T + 5)).toBe(true);
-    expect(r.peers('h1', T + 10)).toEqual(['http://a']); // refreshed
+    expect(r.peers('h1', T + 10)).toEqual(['http://a']);
   });
 
   it('expiry: timed-out nodes stop serving and are swept', () => {

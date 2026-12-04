@@ -187,6 +187,19 @@ genomehub node --tracker https://origin.example.org:9000 \
 
 ---
 
+## Turnkey lab stack (Docker Compose)
+
+For a lab or a local trial, `deploy/docker-compose.yml` runs the tracker
+(`:9000`), a node (`:8080`), the coordinator (`:9100`), Prometheus (`:9090`) and
+Grafana (`:3000`):
+
+```bash
+docker compose -f deploy/docker-compose.yml up --build
+```
+
+Grafana opens at http://localhost:3000 (login `admin` / `admin` unless `GRAFANA_USER` and `GRAFANA_PASSWORD` are set) with the
+GenomeHub Operations dashboard already provisioned.
+
 ## Notes & caveats
 
 - **Reachability is required to seed.** A seeder must have a public IP + open

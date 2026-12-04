@@ -10,8 +10,6 @@ import (
 
 const lineWrap = 60
 
-// FAIEntry represents one line of a samtools faidx (.fai) FASTA index:
-// NAME, LENGTH, OFFSET, LINEBASES, LINEWIDTH (tab-separated).
 type FAIEntry struct {
 	Name      string
 	Length    int
@@ -20,11 +18,6 @@ type FAIEntry struct {
 	LineWidth int
 }
 
-// WriteWithFAI writes chromosomes in 60-column FASTA format to path and emits
-// a samtools faidx-compatible index at path+".fai" in the same pass (zero extra
-// disk scan). When path ends in .bgz, writes BGZF blocks and emits both
-// path+".gzi" and path+".fai". Plain .gz paths are rejected because standard
-// gzip streams are not random-access seekable (use .bgz or uncompressed .fa).
 func WriteWithFAI(path string, chroms []Chromosome) (faiPath string, retErr error) {
 	if isBGZFPath(path) {
 		fai, _, err := WriteBGZFWithFAI(path, chroms)
@@ -76,7 +69,7 @@ func writeFASTAWithOffsets(w *bufio.Writer, chroms []Chromosome) ([]FAIEntry, er
 		lineWidth := 0
 		if len(c.Sequence) > 0 {
 			lineBases = min(lineWrap, len(c.Sequence))
-			lineWidth = lineBases + 1 // LF newline
+			lineWidth = lineBases + 1
 		}
 
 		for i := 0; i < len(c.Sequence); i += lineWrap {
@@ -109,7 +102,6 @@ func writeFAIFile(faiPath string, entries []FAIEntry) error {
 	return os.WriteFile(faiPath, []byte(sb.String()), 0o644)
 }
 
-// ReadFAI parses a 5-column tab-separated samtools faidx (.fai) file.
 func ReadFAI(path string) ([]FAIEntry, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {

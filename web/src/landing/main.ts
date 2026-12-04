@@ -1,10 +1,8 @@
-/* ══ GenomeHub landing: live stats, featured genomes, network sketch ══ */
 import { loadNodes, loadRegistry } from '../shared/api';
 import { APP_VERSION } from '../shared/config';
 import { formatBp, formatCount } from '../shared/format';
 import type { NodeView, RegistryEntry } from '../shared/types';
 
-/** Model organisms worth showcasing first when they are in the catalog. */
 const FEATURED = ['GRCh38.p14', 'T2T-CHM13v2.0', 'GRCm39', 'BDGP6', 'WBcel235', 'R64-1-1', 'TAIR10.1', 'ASM584v2', 'SARS-CoV-2', 'Amel_HAv3.1', 'AgamP3', 'Pfalciparum3D7'];
 const FEATURED_COUNT = 6;
 
@@ -21,7 +19,7 @@ export function pickFeatured(all: RegistryEntry[], n = FEATURED_COUNT): Registry
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
-  if (text !== undefined) node.textContent = text; // never innerHTML: registry data is untrusted
+  if (text !== undefined) node.textContent = text;
   return node;
 }
 
@@ -52,14 +50,13 @@ export function renderFeatured(host: HTMLElement, all: RegistryEntry[]) {
 
 export function renderTicker(host: HTMLElement, all: RegistryEntry[]) {
   const names = all.filter(e => e.kind === 'manifest').map(e => e.assembly);
-  // Two identical halves make the CSS scroll loop seamless.
   const half = () => {
     const span = el('span');
     if (!names.length) span.textContent = 'No genomes published yet · ';
     for (const n of names) {
       const a = el('a', undefined, n);
       a.href = genomeHref(n);
-      a.tabIndex = -1; // decorative marquee: keep it out of the tab order
+      a.tabIndex = -1;
       span.append(a, ' · ');
     }
     return span;
@@ -69,7 +66,6 @@ export function renderTicker(host: HTMLElement, all: RegistryEntry[]) {
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** An abstract ring of online peers around the mirror, sized by the real count. */
 export function renderNetwork(host: HTMLElement, nodes: NodeView[]) {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', '0 0 900 300');
@@ -132,7 +128,7 @@ export async function refreshRegistry(doc: Document, state: LandingState, load =
     const all = await load();
     const key = JSON.stringify(all);
     bind(doc, 'netStatus', 'online');
-    if (key === state.lastRegistry) return; // unchanged: keep DOM (and focus) as is
+    if (key === state.lastRegistry) return;
     state.lastRegistry = key;
     const manifests = all.filter(e => e.kind === 'manifest');
     bind(doc, 'assemblyCount', formatCount(manifests.length));
@@ -154,7 +150,6 @@ export async function refreshNodes(doc: Document, load = loadNodes): Promise<voi
   try {
     nodes = await load();
   } catch {
-    /* tracker down: show an empty swarm, the mirror still serves */
   }
   const online = nodes.filter(n => n.online).length;
   bind(doc, 'nodeCount', formatCount(online));

@@ -329,6 +329,7 @@ distributed MEM-finding, and the empirical findings behind these choices — is 
 | [docs/custom-domain.md](docs/custom-domain.md) | Custom domain & institutional network build/deployment guide |
 | [docs/demo-lab-vault.md](docs/demo-lab-vault.md) | 5-minute Lab Demo: NDA Encrypted Vaults, vendor drop-box & laptop BLAST |
 | [integrations/](integrations/README.md) | Nextflow (DSL2) & Snakemake starter modules with shared `--store` caching |
+| [docs/internals/](docs/internals/) | How each package works and why: the knowledge that would otherwise be code comments |
 | [docs/adr/](docs/adr/) | Architecture Decision Records (including [ADR 0005: Labs & Vaults](docs/adr/0005-labs-and-vaults.md)) |
 | [web/](web/) | Landing page and web portal: genome catalog, download command builder, live swarm view ([docs](docs/web-portal.md), deployed via [netlify.toml](netlify.toml)) |
 | [tracker-worker/](tracker-worker/) | The public peer tracker as a Cloudflare Worker + Durable Object, same API as `genomehub tracker` ([docs](docs/deploy-tracker.md)) |

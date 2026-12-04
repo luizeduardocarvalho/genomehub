@@ -104,8 +104,6 @@ func runServe(_ *cobra.Command, _ []string) error {
 	return listenAndServe(&http.Server{Addr: serveAddr, Handler: h}, serveTLSCert, serveTLSKey)
 }
 
-// applyCacheLimit parses a human size (e.g. "50GB") and bounds the store to it
-// as an LRU cache. Empty leaves the store unbounded (the origin default).
 func applyCacheLimit(s *store.Store, sizeStr string) error {
 	if strings.TrimSpace(sizeStr) == "" {
 		return nil
@@ -122,9 +120,6 @@ func applyCacheLimit(s *store.Store, sizeStr string) error {
 	return nil
 }
 
-// signerOpts loads the signing key (if any), signs any catalog manifests that
-// lack a signature, and returns the handler option enabling signing. Shared by
-// serve and node.
 func signerOpts(cat *httpapi.Catalog, signKey string) ([]httpapi.Option, error) {
 	if signKey == "" {
 		return nil, nil
@@ -141,9 +136,6 @@ func signerOpts(cat *httpapi.Catalog, signKey string) ([]httpapi.Option, error) 
 	return []httpapi.Option{httpapi.WithSigner(sg)}, nil
 }
 
-// warnIfControlPlaneOpen prints a loud warning when no token gates the mutating
-// /actions/* endpoints. Anyone who can reach the node could then trigger
-// downloads, deletes, or unseeds — set --auth-token (or GENOMEHUB_TOKEN).
 func warnIfControlPlaneOpen() {
 	if authToken == "" {
 		fmt.Fprintln(os.Stderr, "  WARNING: control plane (/actions/*) is UNAUTHENTICATED; set --auth-token or GENOMEHUB_TOKEN")
@@ -152,8 +144,6 @@ func warnIfControlPlaneOpen() {
 	}
 }
 
-// listenAndServe starts srv with defensive header/idle timeouts, using TLS when
-// both cert and key are supplied, plain HTTP otherwise.
 func listenAndServe(srv *http.Server, certFile, keyFile string) error {
 	if srv.ReadHeaderTimeout == 0 {
 		srv.ReadHeaderTimeout = 10 * time.Second
@@ -172,11 +162,6 @@ func listenAndServe(srv *http.Server, certFile, keyFile string) error {
 	}
 }
 
-// mergeManifestCache overlays manifests previously fetched by `download` (kept in
-// manifestCacheDir) onto the node's catalog, without overriding catalog entries.
-// This lets a pure cache peer — started with an empty catalog — still name the
-// genomes it holds segments for, so SEEDING shows real coverage instead of
-// "nothing". Best-effort: a missing/empty cache dir is simply a no-op.
 func mergeManifestCache(cat *httpapi.Catalog) {
 	cached, err := httpapi.ScanCatalog(manifestCacheDir())
 	if err != nil {

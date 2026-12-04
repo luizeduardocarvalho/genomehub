@@ -12,7 +12,6 @@ import (
 	"strings"
 )
 
-// Block is one aligned region from a PAF record.
 type Block struct {
 	QueryName   string  `json:"query_name"`
 	QueryStart  int     `json:"query_start"`
@@ -27,13 +26,12 @@ type Block struct {
 	CIGAR       string  `json:"cigar,omitempty"`
 }
 
-// Config controls how minimap2 is invoked.
 type Config struct {
 	MinLength   int
 	MinIdentity float64
-	Preset      string // asm5 = same species, asm20 = cross species
+	Preset      string
 	Threads     int
-	WithCIGAR   bool // add -c --eqx for exact match extraction
+	WithCIGAR   bool
 }
 
 func DefaultConfig() Config {
@@ -45,14 +43,10 @@ func DefaultConfig() Config {
 	}
 }
 
-// Run executes minimap2 and returns aligned blocks filtered by
-// cfg.MinLength / cfg.MinIdentity.
 func Run(targetFA, queryFA string, cfg Config) ([]Block, error) {
 	return RunContext(context.Background(), targetFA, queryFA, cfg)
 }
 
-// RunContext is Run bound to a context: cancelling ctx kills the minimap2
-// subprocess (so a worker shutting down does not orphan it).
 func RunContext(ctx context.Context, targetFA, queryFA string, cfg Config) ([]Block, error) {
 	raw, err := RunRawContext(ctx, targetFA, queryFA, cfg)
 	if err != nil {
@@ -61,15 +55,10 @@ func RunContext(ctx context.Context, targetFA, queryFA string, cfg Config) ([]Bl
 	return Filter(raw, cfg.MinLength, cfg.MinIdentity), nil
 }
 
-// RunRaw executes minimap2 and returns every parsed block, unfiltered.
-// Only cfg.Preset, cfg.Threads and cfg.WithCIGAR affect the minimap2 invocation;
-// MinLength / MinIdentity are applied later by Filter. This makes the raw result
-// cacheable independent of the post-filter thresholds.
 func RunRaw(targetFA, queryFA string, cfg Config) ([]Block, error) {
 	return RunRawContext(context.Background(), targetFA, queryFA, cfg)
 }
 
-// RunRawContext is RunRaw bound to a context; cancelling ctx kills minimap2.
 func RunRawContext(ctx context.Context, targetFA, queryFA string, cfg Config) ([]Block, error) {
 	if _, err := exec.LookPath("minimap2"); err != nil {
 		return nil, fmt.Errorf("minimap2 not found in PATH (brew install minimap2)")
@@ -97,10 +86,7 @@ func RunRawContext(ctx context.Context, targetFA, queryFA string, cfg Config) ([
 	}
 
 	blocks, parseErr := streamPAF(stdout)
-	// Drain/close stdout before Wait so minimap2 cannot deadlock on a full pipe
-	// if streamPAF stopped early.
-	_, _ = io.Copy(io.Discard, stdout)
-	_ = stdout.Close()
+	drainSoProcessCanExit(stdout)
 
 	if err := cmd.Wait(); err != nil {
 		if msg := strings.TrimSpace(stderrBuf.String()); msg != "" {
@@ -111,8 +97,6 @@ func RunRawContext(ctx context.Context, targetFA, queryFA string, cfg Config) ([
 	return blocks, parseErr
 }
 
-// Filter keeps blocks with BlockLen >= minLen and Identity >= minIdent,
-// reporting filter counts to stderr.
 func Filter(blocks []Block, minLen int, minIdent float64) []Block {
 	kept := make([]Block, 0, len(blocks))
 	shortFiltered, identFiltered := 0, 0
@@ -164,8 +148,6 @@ func parseLine(line string) (Block, error) {
 	matches, _ := strconv.Atoi(f[9])
 	blockLen, _ := strconv.Atoi(f[10])
 
-	// matches/block_len is misleading — block_len spans gaps between chains.
-	// Use the dv (divergence) tag for accurate identity when available.
 	identity := 0.0
 	if blockLen > 0 {
 		identity = float64(matches) / float64(blockLen)
@@ -197,16 +179,11 @@ func parseLine(line string) (Block, error) {
 	}, nil
 }
 
-// ── CIGAR parsing ─────────────────────────────────────────────────────────────
-
-// CigarOp is one operation of a CIGAR string: Len bases of operation Op
-// (one of =, X, I, D, N, S, H, M).
 type CigarOp struct {
 	Len int
 	Op  byte
 }
 
-// ParseCIGAR splits a CIGAR string into its operations.
 func ParseCIGAR(s string) []CigarOp {
 	var ops []CigarOp
 	i := 0
@@ -225,11 +202,6 @@ func ParseCIGAR(s string) []CigarOp {
 	return ops
 }
 
-// ExtractExactMatches parses the CIGAR string of a block and returns runs of
-// exact matches (= operations) >= minLen bases.
-// Both + and - strand alignments are supported.
-// For - strand: PAF query coordinates are forward-strand; the CIGAR is in
-// the target direction, so qPos decrements from QueryEnd toward QueryStart.
 func ExtractExactMatches(b Block, minLen int) []ExactMatch {
 	if b.CIGAR == "" {
 		return nil
@@ -256,9 +228,6 @@ func ExtractExactMatches(b Block, minLen int) []ExactMatch {
 		if runLen > 0 && runLen >= minLen {
 			var qStart, qEnd int
 			if rev {
-				// qPos has already decremented past the run; runQStart was set
-				// before the first decrement, so the query region is
-				// [runQStart-runLen, runQStart).
 				qStart = runQStart - runLen
 				qEnd = runQStart
 			} else {
@@ -303,8 +272,6 @@ func ExtractExactMatches(b Block, minLen int) []ExactMatch {
 	return result
 }
 
-// ── Summary ───────────────────────────────────────────────────────────────────
-
 type Stats struct {
 	Blocks      int
 	TargetSpan  int
@@ -322,4 +289,9 @@ func Summarise(blocks []Block) Stats {
 		s.AvgIdentity = identitySum / float64(len(blocks))
 	}
 	return s
+}
+
+func drainSoProcessCanExit(stdout io.ReadCloser) {
+	_, _ = io.Copy(io.Discard, stdout)
+	_ = stdout.Close()
 }

@@ -83,8 +83,6 @@ func openStoreFriendly(dir string) (*store.Store, error) {
 	return s, nil
 }
 
-// dirSizeBytes is the disk space the files under dir occupy (allocated blocks,
-// not apparent sizes: see allocatedBytes).
 func dirSizeBytes(dir string) int64 {
 	var total int64
 	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {

@@ -78,7 +78,6 @@ describe('helpers', () => {
   });
 });
 
-// The real guides in docs/guides: what the site publishes.
 describe('the published guides', () => {
   const sources = import.meta.glob<string>('../../../docs/guides/*.md', { query: '?raw', import: 'default', eager: true });
   const entries = Object.entries(sources)

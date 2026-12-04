@@ -80,7 +80,6 @@ func TestDownloadChromSubsetManifestOnlyFetchesSelectedSegments(t *testing.T) {
 		t.Fatalf("runDownload(--chrom chr2): %v", err)
 	}
 
-	// Verify only chr2 was written.
 	got, err := fasta.Read(outFA)
 	if err != nil {
 		t.Fatalf("read output: %v", err)
@@ -89,7 +88,6 @@ func TestDownloadChromSubsetManifestOnlyFetchesSelectedSegments(t *testing.T) {
 		t.Fatalf("unexpected chromosomes: %+v", got)
 	}
 
-	// Verify chr1 and chr3 segments were NEVER requested over the network.
 	if requested["/segments/"+h1] || requested["/segments/"+h3] {
 		t.Fatalf("unselected chromosome segments were fetched over HTTP: %v", requested)
 	}
@@ -97,7 +95,6 @@ func TestDownloadChromSubsetManifestOnlyFetchesSelectedSegments(t *testing.T) {
 		t.Fatalf("expected chr2 segment %s to be fetched", h2)
 	}
 
-	// Unknown chromosome name must return a clear error listing available chromosomes.
 	downloadChroms = []string{"chr99"}
 	err = runDownload(nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "chr99") || !strings.Contains(err.Error(), "chr2") {

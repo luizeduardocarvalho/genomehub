@@ -26,9 +26,6 @@ func init() {
 	vizCmd.Flags().StringVar(&vizCacheMax, "cache-max", "10GB", "laptop streaming cache cap shown in the BLAST disk comparison")
 }
 
-// vizReport summarizes storage and laptop BLAST disk footprint across a set of
-// genomes: naive FASTAs + makeblastdb vs. GenomeHub deduplicated store +
-// deduplicated BLAST vs. bounded streaming cache.
 type vizReport struct {
 	Genomes                  []string `json:"genomes"`
 	GenomeCount              int      `json:"genome_count"`
@@ -49,8 +46,6 @@ type vizReport struct {
 	BLASTSavedPct            float64  `json:"blast_saved_pct"`
 }
 
-// blastDBRatio estimates NCBI makeblastdb (-dbtype nucl) on-disk size: 2-bit
-// packed bases (~0.25x) plus header/index tables (~0.03x) = ~0.28x FASTA bytes.
 const blastDBRatio = 0.28
 
 func buildVizReportFromManifests(paths []string, cacheCapBytes int64) (vizReport, error) {

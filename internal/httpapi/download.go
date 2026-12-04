@@ -14,15 +14,12 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/store"
 )
 
-// ChromCoverage is per-chromosome coverage for the download picker.
 type ChromCoverage struct {
 	Name     string `json:"name"`
 	Segments int    `json:"segments"`
 	Have     int    `json:"have"`
 }
 
-// manifestFor returns a genome's manifest from the local catalog, or fetched
-// from the upstream registry if not held locally.
 func (srv *server) manifestFor(assembly string) (*manifest.Manifest, error) {
 	if p, ok := srv.cur().Manifests[assembly]; ok {
 		return manifest.Read(p)
@@ -37,7 +34,6 @@ func (srv *server) manifestFor(assembly string) (*manifest.Manifest, error) {
 	return &m, nil
 }
 
-// chromCoverage reports, per chromosome, how many of its segments this node holds.
 func (srv *server) chromCoverage(assembly string) ([]ChromCoverage, error) {
 	m, err := srv.manifestFor(assembly)
 	if err != nil {
@@ -56,8 +52,6 @@ func (srv *server) chromCoverage(assembly string) ([]ChromCoverage, error) {
 	return out, nil
 }
 
-// chromHashes returns the segment-hash set for the named chromosomes (all of them
-// when chroms is empty).
 func (srv *server) chromHashes(assembly string, chroms []string) (map[string]struct{}, error) {
 	m, err := srv.manifestFor(assembly)
 	if err != nil {
@@ -79,29 +73,23 @@ func (srv *server) chromHashes(assembly string, chroms []string) (map[string]str
 	return out, nil
 }
 
-// DownloadStatus is a live snapshot of an in-node download, surfaced in /status
-// so the TUI shows progress without a separate poll.
 type DownloadStatus struct {
 	Assembly string `json:"assembly"`
-	State    string `json:"state"` // running | paused | done | error | cancelled
+	State    string `json:"state"`
 	Have     int    `json:"have"`
 	Total    int    `json:"total"`
-	Bytes    int64  `json:"bytes"` // bytes pulled this run
+	Bytes    int64  `json:"bytes"`
 	Error    string `json:"error,omitempty"`
 }
 
-// dlTask is a running (or finished) per-genome download. Counters are atomic;
-// state/error are mutex-guarded. Pause is a flag the fetch loop honours between
-// segments; cancel is a context — both safe because every segment is atomic
-// (verified, then Put), so stopping never leaves broken data.
 type dlTask struct {
 	assembly string
-	chroms   []string // empty = whole genome
+	chroms   []string
 	have     atomic.Int64
 	bytes    atomic.Int64
 	paused   atomic.Bool
 	cancel   context.CancelFunc
-	done     chan struct{} // closed when runDownload exits
+	done     chan struct{}
 
 	mu     sync.Mutex
 	total  int
@@ -128,7 +116,6 @@ func (t *dlTask) snapshot() DownloadStatus {
 	}
 }
 
-// downloads returns a snapshot of every download task (running and finished).
 func (srv *server) downloads() []DownloadStatus {
 	srv.dlMu.Lock()
 	defer srv.dlMu.Unlock()
@@ -139,10 +126,6 @@ func (srv *server) downloads() []DownloadStatus {
 	return out
 }
 
-// startDownload begins (or no-ops if already active) fetching a genome's missing
-// segments into the local store. It runs in the node — the only process that can
-// write the store while it serves — and first tracks the manifest so coverage and
-// the Seeding tab update live as segments land.
 func (srv *server) startDownload(assembly string, chroms []string) error {
 	if srv.registryURL == "" {
 		return fmt.Errorf("no upstream registry configured")
@@ -153,7 +136,7 @@ func (srv *server) startDownload(assembly string, chroms []string) error {
 	}
 	if t, ok := srv.dlTasks[assembly]; ok && t.active() {
 		srv.dlMu.Unlock()
-		return nil // already downloading
+		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t := &dlTask{assembly: assembly, chroms: chroms, cancel: cancel, done: make(chan struct{}), state: "running"}
@@ -167,13 +150,10 @@ func (srv *server) startDownload(assembly string, chroms []string) error {
 	return nil
 }
 
-// pauseDownload / resumeDownload / cancelDownload control an in-flight task.
 func (srv *server) pauseDownload(assembly string)  { srv.flipDownload(assembly, "pause") }
 func (srv *server) resumeDownload(assembly string) { srv.flipDownload(assembly, "resume") }
 func (srv *server) cancelDownload(assembly string) { srv.flipDownload(assembly, "cancel") }
 
-// cancelAndWaitDownload cancels any active download for assembly and waits for
-// its worker goroutines to exit so callers (like deleteGenome) don't race.
 func (srv *server) cancelAndWaitDownload(assembly string) {
 	srv.dlMu.Lock()
 	t := srv.dlTasks[assembly]
@@ -213,8 +193,6 @@ func (srv *server) flipDownload(assembly, op string) {
 	}
 }
 
-// probeDelta returns true if the registry (or the local catalog) serves a delta
-// for assembly — the fast check that routes runDownload to the delta path.
 func (srv *server) probeDelta(assembly string) bool {
 	cur := srv.cur()
 	if _, ok := cur.Recipes[assembly]; ok {
@@ -234,10 +212,6 @@ func (srv *server) probeDelta(assembly string) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
-// runDeltaDownload fetches all recipe chunks for a delta-encoded genome into the
-// store (peer-routed, same worker pool as runDownload), then kicks off a
-// separate download task for the reference genome so it is available for
-// reconstruction and re-serving. Pause/cancel work exactly as for manifests.
 func (srv *server) runDeltaDownload(ctx context.Context, t *dlTask) {
 	cur := srv.cur()
 	_, hasRecipe := cur.Recipes[t.assembly]
@@ -255,13 +229,11 @@ func (srv *server) runDeltaDownload(ctx context.Context, t *dlTask) {
 		}
 	}
 
-	// Raw delta blob (not recipe-backed): the file is served directly from disk;
-	// there are no individual chunks to fetch into the store.
 	if _, ok := srv.cur().Recipes[t.assembly]; !ok {
 		t.setTotal(1)
 		t.have.Add(1)
 		if refAssembly != "" {
-			srv.startDownload(refAssembly, nil) // background; ignore error
+			srv.startDownload(refAssembly, nil)
 		}
 		t.setState("done")
 		return
@@ -331,21 +303,17 @@ drain:
 		t.setState("cancelled")
 	default:
 		if refAssembly != "" {
-			srv.startDownload(refAssembly, nil) // kick off reference; its own task
+			srv.startDownload(refAssembly, nil)
 		}
 		t.setState("done")
 	}
 }
 
-// runDownload detects whether assembly is a delta or a manifest genome and
-// routes accordingly. Honours pause/cancel between segments in both paths.
 func (srv *server) runDownload(ctx context.Context, t *dlTask) {
 	if srv.probeDelta(t.assembly) {
 		srv.runDeltaDownload(ctx, t)
 		return
 	}
-	// Track the manifest first: puts the genome in the catalog so Seeding coverage
-	// climbs live, and gives us the segment hash set.
 	if _, err := srv.trackManifest(t.assembly); err != nil {
 		t.setErr(err.Error())
 		return
@@ -357,7 +325,6 @@ func (srv *server) runDownload(ctx context.Context, t *dlTask) {
 	}
 	t.setTotal(len(hashes))
 
-	// Partition: count what we already hold, queue the rest.
 	var missing []string
 	for h := range hashes {
 		if has, _ := srv.store.Has(h); has {
@@ -367,8 +334,6 @@ func (srv *server) runDownload(ctx context.Context, t *dlTask) {
 		}
 	}
 
-	// Fetch the missing segments with a small worker pool (peers first, origin
-	// fallback). Workers honour pause between segments and stop on cancel.
 	const workers = 8
 	ch := make(chan string)
 	var wg sync.WaitGroup
@@ -420,8 +385,6 @@ drain:
 	}
 }
 
-// fetchSegment pulls one content-addressed segment — peers from the tracker
-// first, then the origin registry — verifies its hash, and stores it.
 func (srv *server) fetchSegment(hash string) (int, error) {
 	for _, peer := range srv.trackerPeers(hash) {
 		if n, ok := srv.tryFetch(strings.TrimRight(peer, "/")+"/segments/"+hash, hash); ok {
@@ -436,8 +399,6 @@ func (srv *server) fetchSegment(hash string) (int, error) {
 	return 0, fmt.Errorf("segment %s: no source", hash)
 }
 
-// tryFetch GETs a segment from one URL, verifies, and stores it. ok=false on any
-// failure so the caller falls through to the next source.
 func (srv *server) tryFetch(url, hash string) (int, bool) {
 	resp, err := httpClient.Get(url)
 	if err != nil {
@@ -457,8 +418,6 @@ func (srv *server) tryFetch(url, hash string) (int, bool) {
 	return len(body), true
 }
 
-// trackerPeers asks the tracker which peers hold a segment. Empty when no tracker
-// is configured (then download uses the registry/origin only).
 func (srv *server) trackerPeers(hash string) []string {
 	if srv.trackerURL == "" {
 		return nil
@@ -475,8 +434,6 @@ func (srv *server) trackerPeers(hash string) []string {
 			peers = append(peers, p)
 		}
 	}
-	// The tracker returns peers sorted; shuffle so load spreads across holders
-	// instead of always hitting the same (e.g. origin) first.
 	rand.Shuffle(len(peers), func(i, j int) { peers[i], peers[j] = peers[j], peers[i] })
 	return peers
 }

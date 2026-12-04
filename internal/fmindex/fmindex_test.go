@@ -47,7 +47,7 @@ func TestIdenticalSequences(t *testing.T) {
 
 func TestSingleSNP(t *testing.T) {
 	target := "ACGTACGTACGT"
-	query := "ACGTAXGTACGT" // X is a mismatch at pos 5
+	query := "ACGTAXGTACGT"
 	f := fmindex.New([]byte(target), []byte(query))
 	ms := f.FindMEMs(3)
 	t.Logf("matches:\n%s", must(target, query, 3))

@@ -15,8 +15,6 @@ import (
 	ma "github.com/multiformats/go-multiaddr"
 )
 
-// NewLibp2pRelay starts a Circuit Relay v2 host over QUIC (simulating a public
-// GenomeHub tracker/relay node helping NATed seeders punch holes via DCUtR).
 func NewLibp2pRelay() (host.Host, error) {
 	return libp2p.New(
 		libp2p.ListenAddrStrings("/ip4/127.0.0.1/udp/0/quic-v1"),
@@ -26,8 +24,6 @@ func NewLibp2pRelay() (host.Host, error) {
 	)
 }
 
-// NewLibp2pPeer starts a QUIC-only libp2p peer with Circuit Relay client +
-// DCUtR hole punching enabled. If store is non-nil, it serves segments on ProtocolID.
 func NewLibp2pPeer(store map[string][]byte) (host.Host, error) {
 	h, err := libp2p.New(
 		libp2p.ListenAddrStrings("/ip4/127.0.0.1/udp/0/quic-v1"),
@@ -47,8 +43,6 @@ func NewLibp2pPeer(store map[string][]byte) (host.Host, error) {
 	return h, nil
 }
 
-// ReserveRelay connects seeder to relayHost and opens a Circuit Relay v2
-// reservation, returning the relayed multiaddr any peer can dial.
 func ReserveRelay(ctx context.Context, seeder, relayHost host.Host) (ma.Multiaddr, error) {
 	relayInfo := peer.AddrInfo{ID: relayHost.ID(), Addrs: relayHost.Addrs()}
 	if err := seeder.Connect(ctx, relayInfo); err != nil {
@@ -65,7 +59,6 @@ func ReserveRelay(ctx context.Context, seeder, relayHost host.Host) (ma.Multiadd
 	return relayed, nil
 }
 
-// FetchSegmentLibp2p fetches and BLAKE3-verifies hash from target over libp2p.
 func FetchSegmentLibp2p(ctx context.Context, h host.Host, target peer.ID, hash string) ([]byte, error) {
 	s, err := h.NewStream(network.WithAllowLimitedConn(ctx, "genomehub-relay"), target, protocol.ID(ProtocolID))
 	if err != nil {

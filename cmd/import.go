@@ -150,7 +150,6 @@ func runImport(_ *cobra.Command, _ []string) error {
 			}
 		}
 	}
-	// Persist a MinHash sketch so similarity/routing is a lookup, not a re-scan.
 	if err := persistSketch(assembly, chromosomes); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: could not write sketch: %v\n", err)
 	}
@@ -167,8 +166,6 @@ func runImport(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-// defaultAssemblyFromPath derives an assembly name from a FASTA filename,
-// stripping an optional compression suffix (.gz / .bgz) before the FASTA extension.
 func defaultAssemblyFromPath(path string) string {
 	base := filepath.Base(path)
 	low := strings.ToLower(base)
@@ -183,7 +180,6 @@ func defaultAssemblyFromPath(path string) string {
 	return base
 }
 
-// persistSketch computes and stores a genome's MinHash sketch under sketchDir().
 func persistSketch(assembly string, chroms []fasta.Chromosome) error {
 	seqs := make([][]byte, len(chroms))
 	for i, c := range chroms {

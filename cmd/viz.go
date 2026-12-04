@@ -16,16 +16,16 @@ const barWidth = 60
 
 const (
 	colorReset   = "\033[0m"
-	colorCore    = "\033[42m\033[30m" // green  — shared by all
-	colorPartial = "\033[43m\033[30m" // yellow — shared by subset
+	colorCore    = "\033[42m\033[30m"
+	colorPartial = "\033[43m\033[30m"
 )
 
 var uniqueColors = []string{
-	"\033[41m\033[97m",  // red
-	"\033[44m\033[97m",  // blue
-	"\033[45m\033[97m",  // magenta
-	"\033[46m\033[30m",  // cyan
-	"\033[101m\033[30m", // bright red
+	"\033[41m\033[97m",
+	"\033[44m\033[97m",
+	"\033[45m\033[97m",
+	"\033[46m\033[30m",
+	"\033[101m\033[30m",
 }
 
 var (
@@ -56,8 +56,6 @@ func runViz(_ *cobra.Command, args []string) error {
 		cacheCap = int64(b)
 	}
 
-	// Machine-readable / export modes can run directly from manifest files
-	// without needing an open BadgerDB index.
 	if len(args) > 0 && (vizMarkdown || vizJSON || vizSVG != "") {
 		rep, err := buildVizReportFromManifests(args, cacheCap)
 		if err != nil {
@@ -84,7 +82,6 @@ func runViz(_ *cobra.Command, args []string) error {
 	}
 	defer idx.Close()
 
-	// ── 3-tier summary from index ─────────────────────────────
 	stats, err := idx.Summary()
 	if err != nil {
 		return fmt.Errorf("index summary: %w", err)
@@ -114,7 +111,6 @@ func runViz(_ *cobra.Command, args []string) error {
 		return nil
 	}
 
-	// ── Bar chart (only when manifests are provided) ──────────
 	if len(args) > 0 {
 		if err := printBarChart(idx, args); err != nil {
 			return err
@@ -124,7 +120,6 @@ func runViz(_ *cobra.Command, args []string) error {
 	printSummary(stats)
 	printBLASTComparison(os.Stdout, rep)
 
-	// ── Verbose segment table ─────────────────────────────────
 	if vizVerbose && len(args) > 0 {
 		if err := printSegmentTable(idx, args, vizLimit); err != nil {
 			return err
@@ -134,7 +129,6 @@ func runViz(_ *cobra.Command, args []string) error {
 	return nil
 }
 
-// printBarChart renders a per-genome colored segment bar for each manifest.
 func printBarChart(idx *index.Index, manifestPaths []string) error {
 	type genomeEntry struct {
 		name     string
@@ -163,7 +157,6 @@ func printBarChart(idx *index.Index, manifestPaths []string) error {
 		})
 	}
 
-	// Build refCount from manifests passed — bar colors reflect these N genomes.
 	refCount := map[string]int{}
 	for _, g := range genomes {
 		seen := map[string]bool{}
@@ -227,7 +220,6 @@ func printBarChart(idx *index.Index, manifestPaths []string) error {
 	return nil
 }
 
-// printSummary renders the 3-tier summary from index.Stats.
 func printSummary(s index.Stats) {
 	n := len(s.Genomes)
 	fmt.Println()
@@ -272,7 +264,6 @@ func printSummary(s index.Stats) {
 	fmt.Println()
 }
 
-// printSegmentTable prints a per-segment detail table (--verbose).
 func printSegmentTable(idx *index.Index, manifestPaths []string, limit int) error {
 	type row struct {
 		hash string

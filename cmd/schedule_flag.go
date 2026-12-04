@@ -17,8 +17,6 @@ func parseScheduleFlag(spec string) (schedule.Window, error) {
 	return w, nil
 }
 
-// waitForScheduleWindow blocks until w is active or ctx is cancelled.
-// Returns true if the window is active, false if ctx ended first.
 func waitForScheduleWindow(ctx context.Context, w schedule.Window, now func() time.Time, onPause func(wait time.Duration)) bool {
 	if w.AlwaysActive() {
 		return true
@@ -38,7 +36,6 @@ func waitForScheduleWindow(ctx context.Context, w schedule.Window, now func() ti
 		if onPause != nil {
 			onPause(wait)
 		}
-		// Cap each sleep to 1 minute so wall-clock jumps/DST changes are noticed promptly.
 		sleep := wait
 		if sleep > time.Minute {
 			sleep = time.Minute
@@ -61,7 +58,6 @@ func formatScheduleWait(d time.Duration) string {
 	return d.String()
 }
 
-// logScheduleWindow prints the active schedule banner when a non-default window is set.
 func logScheduleWindow(w schedule.Window) {
 	if w.AlwaysActive() {
 		return

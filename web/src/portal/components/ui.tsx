@@ -12,7 +12,6 @@ export function CopyButton({ text, label = 'copy', disabled = false }: { text: s
   const [state, setState] = useState<CopyState>('idle');
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  // A changed command must never keep claiming the old one was copied.
   useEffect(() => setState('idle'), [text]);
 
   const copy = () => {
@@ -30,7 +29,6 @@ export function CopyButton({ text, label = 'copy', disabled = false }: { text: s
   );
 }
 
-/** A single shell command with a prompt and a copy button. */
 export function CommandLine({ command, disabled = false, label }: { command: string; disabled?: boolean; label?: string }) {
   return (
     <div class={`cmdline${disabled ? ' is-disabled' : ''}`}>

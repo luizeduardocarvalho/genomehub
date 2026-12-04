@@ -50,7 +50,6 @@ func TestBearerTransportScopedToAllowedOrigins(t *testing.T) {
 }
 
 func TestUpdateChecksumAndExtractRegularFileOnly(t *testing.T) {
-	// Build a tar.gz containing a directory named "genomehub/" followed by a real file.
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)

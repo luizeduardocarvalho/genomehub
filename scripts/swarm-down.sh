@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Stops the swarm started by scripts/swarm-up.sh. Sends SIGINT first so nodes
-# deregister from the tracker cleanly (graceful leave), then reaps anything left.
 cd "$(dirname "$0")/.."
 
 if [ -f sim/swarm.pids ]; then

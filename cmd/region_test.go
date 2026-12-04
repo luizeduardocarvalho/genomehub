@@ -16,7 +16,6 @@ import (
 )
 
 func TestDownloadRegionFetchesOnlyOverlappingSegments(t *testing.T) {
-	// Build a 6-segment chr1 (each segment 10 bp = 60 bp total) and 2-segment chr2.
 	srvDir := t.TempDir()
 	srvStore, err := store.Open(filepath.Join(srvDir, "segments"))
 	if err != nil {
@@ -25,12 +24,12 @@ func TestDownloadRegionFetchesOnlyOverlappingSegments(t *testing.T) {
 	defer srvStore.Close()
 
 	chr1Chunks := [][]byte{
-		[]byte("AAAAAAAAAA"), // [0,10)   1-based 1-10
-		[]byte("CCCCCCCCCC"), // [10,20)  1-based 11-20
-		[]byte("GGGGGGGGGG"), // [20,30)  1-based 21-30
-		[]byte("TTTTTTTTTT"), // [30,40)  1-based 31-40
-		[]byte("ACGTACGTAC"), // [40,50)  1-based 41-50
-		[]byte("TGCATGCATG"), // [50,60)  1-based 51-60
+		[]byte("AAAAAAAAAA"),
+		[]byte("CCCCCCCCCC"),
+		[]byte("GGGGGGGGGG"),
+		[]byte("TTTTTTTTTT"),
+		[]byte("ACGTACGTAC"),
+		[]byte("TGCATGCATG"),
 	}
 	var chr1Full []byte
 	var chr1Segs []manifest.Segment
@@ -80,8 +79,6 @@ func TestDownloadRegionFetchesOnlyOverlappingSegments(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	// Fresh client store: request ONLY chr1:26-35 (1-based inclusive -> 0-based [25, 35)).
-	// That spans ONLY segments 2 ("GGGGGGGGGG") and 3 ("TTTTTTTTTT") -> "GGGGGTTTTT"!
 	clientDir := t.TempDir()
 	clientStore, err := store.Open(filepath.Join(clientDir, "segments"))
 	if err != nil {
@@ -118,7 +115,6 @@ func TestDownloadRegionFetchesOnlyOverlappingSegments(t *testing.T) {
 		t.Fatalf("fetched %d segments over HTTP, want exactly 2 (out of 7 total)", reqs)
 	}
 
-	// Test BED extraction locally via reconstructRegionsFromManifest using the server store.
 	bedPath := filepath.Join(clientDir, "targets.bed")
 	if err := os.WriteFile(bedPath, []byte("chr1\t10\t15\tlocus1\nchr2\t3\t9\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -128,7 +124,6 @@ func TestDownloadRegionFetchesOnlyOverlappingSegments(t *testing.T) {
 		t.Fatal(err)
 	}
 	storeDir = filepath.Join(srvDir, "segments")
-	// Close srvStore briefly so BadgerDB lock is free for reconstructRegionsFromManifest.
 	srvStore.Close()
 	rec, err := reconstructRegionsFromManifest(manifestPath, bedRegs)
 	if err != nil {

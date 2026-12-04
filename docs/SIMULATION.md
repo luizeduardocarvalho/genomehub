@@ -56,18 +56,44 @@ bandwidth thesis, measured across the container network rather than asserted.
 ## Multi-node swarm (built)
 
 `docker-compose.swarm.yml` runs a real swarm: a stateless tracker, an origin
-node, and two peer nodes (each filled by a one-shot init container, then serving).
-See the header of that file for usage — including the `--no-deps` requirement when
-running the client against an already-up swarm.
+node, and two peer nodes, each in its own container with its own store volume.
+Badger locks a store to one process, so each peer is filled by a one-shot init
+container (it downloads TAIR10 from the swarm) that exits before the peer's node
+starts on the same volume. The init containers mount all of `/data`, so cached
+manifests and the activity log carry over into the node. The `client` service
+then downloads Ler0 with segments spread across origin, peer1 and peer2.
+
+```bash
+scripts/seed.sh   # once, on the host
+
+# One-shot: build, run the client download, tear down
+docker compose -f docker-compose.swarm.yml up --build \
+  --abort-on-container-exit --exit-code-from client
+
+# Long-lived swarm to watch and drive by hand
+docker compose -f docker-compose.swarm.yml up -d tracker origin peer1 peer2
+docker compose -f docker-compose.swarm.yml run --rm --no-deps client
+```
+
+Running the client against a live swarm needs `--no-deps`: without it compose
+re-runs `peer-init`, which collides with the running peer node on the same store
+volume and fails.
 
 Watch it from the host:
 
 ```bash
-genomehub top    --tracker http://localhost:9000      # the swarm
-genomehub status --server  http://localhost:8080      # one node (:8101 for scripts/swarm-up.sh)
+genomehub top    --tracker http://localhost:9000 --interval 1s   # the swarm
+genomehub status --server  http://localhost:8081                 # one node (:8101 for scripts/swarm-up.sh)
+genomehub dash --server http://localhost:8081 --tracker http://localhost:9000 --id http://peer1:8080
 ```
 
 `scripts/swarm-up.sh` / `swarm-down.sh` bring an equivalent swarm up/down locally
-(no Docker, origin on `:8101`) for the same TUIs. If you also run a separate
+without Docker: tracker on `:9000`, origin on `:8101` (TAIR10 plus the Ler0 delta
+from `scripts/seed.sh`), and peers on `:8102` and `:8103`, each pre-filled with
+TAIR10 while offline and then brought online, so all three seed TAIR10. Logs go to
+`sim/logs/`. `swarm-down.sh` sends SIGINT first so nodes leave the tracker
+cleanly, then kills anything left. For a Docker-free swarm of synthetic genomes
+with uneven coverage, see `scripts/sim-host.sh` in
+[internals/dev-tooling.md](internals/dev-tooling.md). If you also run a separate
 `genomehub coordinator --addr :9100`, monitor it with
 `genomehub jobs --coordinator http://localhost:9100 --watch`.

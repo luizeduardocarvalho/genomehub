@@ -91,8 +91,6 @@ func runJobs(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-// renderJobs fetches the coordinator's job list and formats it as a table with a
-// summary header (counts by state, total verified MEMs).
 func renderJobs(base string) string {
 	var list []jobs.Job
 	if err := getJSON(base+"/jobs", &list); err != nil {

@@ -15,38 +15,26 @@ func parseTime(s string) (time.Time, error) {
 	return time.Parse(time.RFC3339, s)
 }
 
-// Binary on-disk format ("GHD1"). The JSON representation (WriteJSON) is verbose
-// — ~80 bytes per op — which for SNP-dense genomes (millions of ops) dwarfs the
-// actual information. The binary format packs the same op model compactly:
-//
-//   - copy ops: reference chromosome names are interned into a table; each copy
-//     stores a table index, a zigzag-varint of (refStart - previousRefEnd) so
-//     monotonic walks cost ~1 byte, and a varint length.
-//   - literal ops: a varint length, an encoding byte, then either raw bytes or
-//     2-bit-packed bases (A/C/G/T) — 0.25 B/base instead of 1 B (or 1.33 B in
-//     base64 JSON). Literals containing anything outside ACGT (e.g. N) fall back
-//     to raw.
-//
-// The result is byte-for-byte equivalent to the JSON form after a round-trip.
-
 var magic = []byte("GHD1")
 
 const (
 	formatVersion = 1
 
-	// Defensive bounds when decoding untrusted GHD1 streams so a small crafted
-	// payload cannot trigger panics or multi-gigabyte allocations before EOF.
-	maxMetaBytes     = 1 << 20     // 1 MiB JSON metadata header
-	maxNameBytes     = 64 << 10    // 64 KiB chromosome name or hash string
-	maxRefNames      = 1 << 20     // 1M reference contigs
-	maxChroms        = 1 << 20     // 1M query chromosomes
-	maxOpsPerChrom   = 100_000_000 // 100M ops per chromosome
-	maxLiteralBytes  = 256 << 20   // 256 MiB per single literal op
-	maxPreallocElems = 4096        // cap eager slice pre-allocation on untrusted counts
+	opTagCopy    byte = 0
+	opTagLiteral byte = 1
+
+	literalRaw        byte = 0
+	literal2BitPacked byte = 1
+
+	maxMetaBytes     = 1 << 20
+	maxNameBytes     = 64 << 10
+	maxRefNames      = 1 << 20
+	maxChroms        = 1 << 20
+	maxOpsPerChrom   = 100_000_000
+	maxLiteralBytes  = 256 << 20
+	maxPreallocElems = 4096
 )
 
-// metaHeader is the per-file metadata, stored as a small JSON blob in the binary
-// container (it is tiny and benefits from staying human-readable).
 type metaHeader struct {
 	Version       int    `json:"version"`
 	Assembly      string `json:"assembly"`
@@ -58,7 +46,6 @@ type metaHeader struct {
 	CreatedAt     string `json:"created_at"`
 }
 
-// WriteBinary serialises the delta in the packed "GHD1" format.
 func (d *Delta) WriteBinary(path string) error {
 	f, err := os.Create(path)
 	if err != nil {
@@ -85,7 +72,6 @@ func (d *Delta) WriteBinary(path string) error {
 	}
 	writeBytes(w, metaJSON)
 
-	// Intern reference chromosome names.
 	refIdx := map[string]int{}
 	var refNames []string
 	for _, c := range d.Chromosomes {
@@ -114,19 +100,19 @@ func (d *Delta) WriteBinary(path string) error {
 		for _, op := range c.Ops {
 			switch op.Type {
 			case OpCopy:
-				w.WriteByte(0)
+				w.WriteByte(opTagCopy)
 				writeUvarint(w, uint64(refIdx[op.RefChrom]))
 				writeSvarint(w, int64(op.RefStart-prevRefEnd))
 				writeUvarint(w, uint64(op.RefEnd-op.RefStart))
 				prevRefEnd = op.RefEnd
 			case OpLiteral:
-				w.WriteByte(1)
+				w.WriteByte(opTagLiteral)
 				writeUvarint(w, uint64(len(op.Bytes)))
 				if packed, ok := pack2bit(op.Bytes); ok {
-					w.WriteByte(1)
+					w.WriteByte(literal2BitPacked)
 					w.Write(packed)
 				} else {
-					w.WriteByte(0)
+					w.WriteByte(literalRaw)
 					w.Write(op.Bytes)
 				}
 			default:
@@ -137,7 +123,6 @@ func (d *Delta) WriteBinary(path string) error {
 	return w.Flush()
 }
 
-// ReadBinary parses the packed "GHD1" format.
 func ReadBinary(path string) (*Delta, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -237,7 +222,7 @@ func readBinaryReader(r *bufio.Reader) (*Delta, error) {
 				return nil, err
 			}
 			switch tag {
-			case 0: // copy
+			case opTagCopy:
 				idx, err := readUvarint(r)
 				if err != nil {
 					return nil, err
@@ -256,7 +241,6 @@ func readBinaryReader(r *bufio.Reader) (*Delta, error) {
 				if opLen > uint64(math.MaxInt) {
 					return nil, fmt.Errorf("chrom %s: copy length %d overflows int", cd.Name, opLen)
 				}
-				// Check signed overflow for start = prevRefEnd + deltaOff and end = start + opLen.
 				if (deltaOff > 0 && prevRefEnd > math.MaxInt64-deltaOff) ||
 					(deltaOff < 0 && prevRefEnd < math.MinInt64-deltaOff) {
 					return nil, fmt.Errorf("chrom %s: copy start overflows int64", cd.Name)
@@ -268,7 +252,7 @@ func readBinaryReader(r *bufio.Reader) (*Delta, error) {
 				end := start + int64(opLen)
 				cd.Ops = append(cd.Ops, Op{Type: OpCopy, RefChrom: refNames[idx], RefStart: int(start), RefEnd: int(end)})
 				prevRefEnd = end
-			case 1: // literal
+			case opTagLiteral:
 				litLen, err := readUvarint(r)
 				if err != nil {
 					return nil, err
@@ -282,12 +266,12 @@ func readBinaryReader(r *bufio.Reader) (*Delta, error) {
 				}
 				var bs []byte
 				switch enc {
-				case 0:
+				case literalRaw:
 					bs, err = readExact(r, litLen)
 					if err != nil {
 						return nil, err
 					}
-				case 1:
+				case literal2BitPacked:
 					packedLen := (litLen + 3) / 4
 					packed, err := readExact(r, packedLen)
 					if err != nil {
@@ -307,8 +291,6 @@ func readBinaryReader(r *bufio.Reader) (*Delta, error) {
 	return d, nil
 }
 
-// ── 2-bit packing ─────────────────────────────────────────────────────────────
-
 func base2bit(b byte) (byte, bool) {
 	switch b {
 	case 'A':
@@ -325,7 +307,6 @@ func base2bit(b byte) (byte, bool) {
 
 var bit2base = [4]byte{'A', 'C', 'G', 'T'}
 
-// pack2bit packs ACGT bytes 4-per-byte. Returns ok=false if any byte is not ACGT.
 func pack2bit(seq []byte) ([]byte, bool) {
 	out := make([]byte, (len(seq)+3)/4)
 	for i, b := range seq {
@@ -349,8 +330,6 @@ func unpack2bit(packed []byte, n int) []byte {
 	}
 	return out
 }
-
-// ── varint helpers ────────────────────────────────────────────────────────────
 
 func writeUvarint(w *bufio.Writer, v uint64) {
 	var buf [binary.MaxVarintLen64]byte
@@ -383,9 +362,6 @@ func readBytes(r *bufio.Reader, maxLen uint64) ([]byte, error) {
 	return readExact(r, n)
 }
 
-// readExact reads exactly n bytes without eagerly allocating n bytes upfront,
-// so a truncated stream with a huge declared length fails with ErrUnexpectedEOF
-// instead of exhausting memory.
 func readExact(r io.Reader, n uint64) ([]byte, error) {
 	if n == 0 {
 		return nil, nil

@@ -27,8 +27,6 @@ var (
 	enrichDelay      time.Duration
 )
 
-// enrichMaxLengthDrift is how far NCBI's total sequence length may differ from
-// the manifest's total bases before the match is rejected as a different genome.
 const enrichMaxLengthDrift = 0.01
 
 var enrichCmd = &cobra.Command{
@@ -74,7 +72,7 @@ func init() {
 
 type enrichResult struct {
 	assembly string
-	status   string // "enriched", "unchanged", "skipped", "failed"
+	status   string
 	detail   string
 }
 
@@ -145,8 +143,6 @@ func runEnrich(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
-// enrichOne enriches a single manifest. It reports whether NCBI was queried so
-// the caller only rate-limits real requests.
 func enrichOne(client *ncbi.Client, assembly, path, pinned string, signer *sign.Signer) (enrichResult, bool) {
 	fail := func(format string, args ...any) enrichResult {
 		return enrichResult{assembly: assembly, status: "failed", detail: fmt.Sprintf(format, args...)}
@@ -178,8 +174,6 @@ func enrichOne(client *ncbi.Client, assembly, path, pinned string, signer *sign.
 		}
 		return fail("%v", err), true
 	}
-	// The length check is what makes a match trustworthy, so a match that
-	// cannot be checked is refused rather than accepted on the name alone.
 	if asm.TotalLength <= 0 || m.TotalBases <= 0 {
 		return fail("%s: cannot compare lengths (NCBI %d bp, manifest %d bp); refusing an unverified match", asm.Accession, asm.TotalLength, m.TotalBases), true
 	}
@@ -216,8 +210,6 @@ func enrichOne(client *ncbi.Client, assembly, path, pinned string, signer *sign.
 		return enrichResult{assembly: assembly, status: "enriched", detail: detail}, true
 	}
 
-	// Remove the old signature before the manifest changes, so no failure or
-	// crash can ever leave a .sig beside bytes it does not sign.
 	sigPath := path + ".sig"
 	hadSig := false
 	if _, err := os.Stat(sigPath); err == nil {

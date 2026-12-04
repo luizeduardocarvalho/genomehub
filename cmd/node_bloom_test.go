@@ -26,7 +26,6 @@ func TestBuildAnnounceBodyBloomThresholdAndSignedTrackerDiscovery(t *testing.T) 
 		hashes[i] = store.HashBytes([]byte(fmt.Sprintf("segment-payload-%d", i)))
 	}
 
-	// Below threshold -> exact hashes, Bloom is nil.
 	exact := buildAnnounceBody(nodeID, adv, "node", hashes, 100, sg)
 	if exact.Bloom != nil {
 		t.Fatalf("expected Bloom == nil below threshold, got %+v", exact.Bloom)
@@ -35,13 +34,11 @@ func TestBuildAnnounceBodyBloomThresholdAndSignedTrackerDiscovery(t *testing.T) 
 		t.Fatalf("expected %d exact hashes, got %d", len(hashes), len(exact.Hashes))
 	}
 
-	// Threshold 0 -> always exact hashes.
 	alwaysExact := buildAnnounceBody(nodeID, adv, "node", hashes, 0, sg)
 	if alwaysExact.Bloom != nil || len(alwaysExact.Hashes) != len(hashes) {
 		t.Fatalf("threshold 0 must always send exact hashes")
 	}
 
-	// Above threshold -> compact Bloom payload, Hashes omitted, signed with AnnounceDigest.
 	bloomBody := buildAnnounceBody(nodeID, adv, "node", hashes, 10, sg)
 	if bloomBody.Bloom == nil {
 		t.Fatalf("expected Bloom payload above threshold")
@@ -53,7 +50,6 @@ func TestBuildAnnounceBodyBloomThresholdAndSignedTrackerDiscovery(t *testing.T) 
 		t.Fatalf("bloom count = %d, want %d", bloomBody.Bloom.Count, len(hashes))
 	}
 
-	// End-to-end against a tracker with RequireIdentity = true.
 	reg := trackerpkg.NewRegistry(time.Minute)
 	reg.RequireIdentity = true
 	ts := httptest.NewServer(reg.Handler())
@@ -63,7 +59,6 @@ func TestBuildAnnounceBodyBloomThresholdAndSignedTrackerDiscovery(t *testing.T) 
 		t.Fatalf("signed Bloom announce rejected by tracker: %v", err)
 	}
 
-	// Every announced hash must be discoverable via GET /peers/{hash}.
 	for _, h := range hashes {
 		resp, err := http.Get(ts.URL + "/peers/" + h)
 		if err != nil {
@@ -82,7 +77,6 @@ func TestBuildAnnounceBodyBloomThresholdAndSignedTrackerDiscovery(t *testing.T) 
 		}
 	}
 
-	// GET /nodes must report accurate Held count from the Bloom filter.
 	resp, err := http.Get(ts.URL + "/nodes")
 	if err != nil {
 		t.Fatal(err)

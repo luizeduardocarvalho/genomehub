@@ -22,26 +22,22 @@ func TestResolveNetworkPrecedence(t *testing.T) {
 	t.Setenv("GENOMEHUB_TRACKER", "")
 	t.Setenv("GENOMEHUB_VERIFY_KEY", "")
 
-	// 1. No flags, no env, no config -> built-in official network defaults.
 	srv, tr, vk := resolveNetwork("", "", "", false)
 	if srv != defaultRegistry || tr != defaultTracker || vk != defaultVerifyKey {
 		t.Fatalf("built-in defaults = (%q, %q, %q), want (%q, %q, %q)",
 			srv, tr, vk, defaultRegistry, defaultTracker, defaultVerifyKey)
 	}
 
-	// 2. --no-verify suppresses verify-key even on default server.
 	_, _, vk = resolveNetwork("", "", "", true)
 	if vk != "" {
 		t.Fatalf("--no-verify should clear verify-key, got %q", vk)
 	}
 
-	// 3. Explicit custom --server does NOT inherit public tracker or verify-key.
 	srv, tr, vk = resolveNetwork("http://127.0.0.1:8080/", "", "", false)
 	if srv != "http://127.0.0.1:8080" || tr != "" || vk != "" {
 		t.Fatalf("custom server = (%q, %q, %q), want (http://127.0.0.1:8080, \"\", \"\")", srv, tr, vk)
 	}
 
-	// 4. Config file overrides built-in defaults.
 	if err := configSetCmd.RunE(configSetCmd, []string{"server", "https://lab.example.org/"}); err != nil {
 		t.Fatalf("config set server: %v", err)
 	}
@@ -56,7 +52,6 @@ func TestResolveNetworkPrecedence(t *testing.T) {
 		t.Fatalf("config values = (%q, %q, %q)", srv, tr, vk)
 	}
 
-	// 5. Env vars beat config file; "none" disables tracker/verify-key.
 	t.Setenv("GENOMEHUB_SERVER", "https://env.example.org")
 	t.Setenv("GENOMEHUB_TRACKER", "none")
 	t.Setenv("GENOMEHUB_VERIFY_KEY", "none")
@@ -65,13 +60,11 @@ func TestResolveNetworkPrecedence(t *testing.T) {
 		t.Fatalf("env override = (%q, %q, %q)", srv, tr, vk)
 	}
 
-	// 6. CLI flags beat env vars.
 	srv, tr, vk = resolveNetwork("https://flag.example.org", "https://flag-tr:9000", "deadbeef", false)
 	if srv != "https://flag.example.org" || tr != "https://flag-tr:9000" || vk != "deadbeef" {
 		t.Fatalf("flag override = (%q, %q, %q)", srv, tr, vk)
 	}
 
-	// 7. config unset clears persisted keys.
 	if err := configUnsetCmd.RunE(configUnsetCmd, []string{"server"}); err != nil {
 		t.Fatalf("config unset server: %v", err)
 	}
@@ -82,7 +75,6 @@ func TestResolveNetworkPrecedence(t *testing.T) {
 		t.Fatal("expected error for unknown unset key")
 	}
 
-	// 8. config get & config defaults run cleanly.
 	out, err := captureStdout(t, func() error { return configGetCmd.RunE(configGetCmd, nil) })
 	if err != nil || !strings.Contains(out, "verify-key: cafebabe") {
 		t.Fatalf("config get all = %q (err=%v)", out, err)
@@ -115,7 +107,6 @@ func TestDownloadPositionalAssemblyAndConfigDefaults(t *testing.T) {
 		downloadVerifyKey, downloadNoVerify, downloadParallel = "", false, 8
 	})
 
-	// Spin up a signed origin serving assembly "TAIR10".
 	signer, err := sign.Generate()
 	if err != nil {
 		t.Fatalf("sign.Generate: %v", err)
@@ -158,7 +149,6 @@ func TestDownloadPositionalAssemblyAndConfigDefaults(t *testing.T) {
 	srv := httptest.NewServer(httpapi.NewHandler(originStore, cat, "", "", catDir, "", httpapi.WithSigner(signer)))
 	defer srv.Close()
 
-	// Persist server + verify-key in config so zero-flag `download TAIR10` works.
 	if err := configSetCmd.RunE(configSetCmd, []string{"server", srv.URL}); err != nil {
 		t.Fatalf("set server: %v", err)
 	}
@@ -177,17 +167,14 @@ func TestDownloadPositionalAssemblyAndConfigDefaults(t *testing.T) {
 	downloadServer, downloadTracker, downloadAssembly, downloadOutput = "", "", "", ""
 	downloadVerifyKey, downloadNoVerify, downloadParallel = "", false, 4
 
-	// Missing assembly fails cleanly.
 	if err := runDownload(nil, nil); err == nil {
 		t.Fatal("expected error when no assembly provided")
 	}
 
-	// Unsafe assembly rejected when deriving default output filename.
 	if err := runDownload(nil, []string{"../evil"}); err == nil {
 		t.Fatal("expected error for unsafe positional assembly")
 	}
 
-	// Positional assembly writes TAIR10.fa in cwd using config server + verify-key.
 	if err := runDownload(nil, []string{"TAIR10"}); err != nil {
 		t.Fatalf("runDownload positional: %v", err)
 	}
@@ -208,7 +195,6 @@ func TestSearchCommandAndStaticMirrorFallback(t *testing.T) {
 		{Assembly: "ECOLI", Organism: "Escherichia coli", Version: 2, Segments: 12, Bases: 4600000, Kind: "manifest"},
 	}
 
-	// Serve ONLY /registry.json (simulating static Cloudflare R2 mirror where /registry returns 404).
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/registry.json" {
 			w.Header().Set("Content-Type", "application/json")
@@ -219,7 +205,6 @@ func TestSearchCommandAndStaticMirrorFallback(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	// 1. All entries table.
 	searchServer = srv.URL
 	searchKind = ""
 	searchJSON = false
@@ -231,7 +216,6 @@ func TestSearchCommandAndStaticMirrorFallback(t *testing.T) {
 		t.Fatalf("missing expected rows:\n%s", out)
 	}
 
-	// 1b. Search matches by accession and source.
 	outAcc, err := captureStdout(t, func() error { return runSearch(nil, []string{"gcf_000001735"}) })
 	if err != nil {
 		t.Fatalf("runSearch accession: %v", err)
@@ -240,7 +224,6 @@ func TestSearchCommandAndStaticMirrorFallback(t *testing.T) {
 		t.Fatalf("unexpected accession search output:\n%s", outAcc)
 	}
 
-	// 2. Substring filter + --kind delta.
 	searchKind = "delta"
 	outDelta, err := captureStdout(t, func() error { return runSearch(nil, []string{"arabidopsis"}) })
 	if err != nil {
@@ -250,7 +233,6 @@ func TestSearchCommandAndStaticMirrorFallback(t *testing.T) {
 		t.Fatalf("unexpected delta filter output:\n%s", outDelta)
 	}
 
-	// 3. --json output.
 	searchKind = ""
 	searchJSON = true
 	outJSON, err := captureStdout(t, func() error { return runSearch(nil, []string{"ecoli"}) })
@@ -265,7 +247,6 @@ func TestSearchCommandAndStaticMirrorFallback(t *testing.T) {
 		t.Fatalf("decoded = %+v, want [ECOLI]", decoded)
 	}
 
-	// 4. Invalid --kind returns error.
 	searchKind = "invalid"
 	if err := runSearch(nil, nil); err == nil {
 		t.Fatal("expected error for invalid --kind")

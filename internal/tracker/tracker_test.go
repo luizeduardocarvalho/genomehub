@@ -64,7 +64,6 @@ func TestExpiry(t *testing.T) {
 		t.Fatal("expected peer present before expiry")
 	}
 	time.Sleep(40 * time.Millisecond)
-	// peers() filters stale nodes even before GC runs
 	if p := r.peers("h1"); len(p) != 0 {
 		t.Errorf("expected no peers after timeout, got %v", p)
 	}

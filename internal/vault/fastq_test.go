@@ -8,7 +8,7 @@ import (
 )
 
 func TestStripFASTQQualityPlainAndLongRead(t *testing.T) {
-	longSeq := strings.Repeat("ACGT", 40_000) // 160 KB Nanopore read (> 64 KB scanner cap)
+	longSeq := strings.Repeat("ACGT", 40_000)
 	longQual := strings.Repeat("I", len(longSeq))
 	in := "@read1 run=moss1\nACGTACGT\n+\nIIIIIIII\n@read2 long_ont\n" + longSeq + "\n+\n" + longQual + "\n"
 

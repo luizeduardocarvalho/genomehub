@@ -72,7 +72,6 @@ func TestVaultPullBlocksRosterRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Snapshot epoch-1 vault.json before rotation.
 	vDir, err := vaultDir("pin-vault")
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +82,6 @@ func TestVaultPullBlocksRosterRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Rotate to epoch 2 by removing reviewer.
 	vaultMemberVault = "pin-vault"
 	vaultMemberSignPub = ""
 	vaultMemberPubFile = revokedPub
@@ -91,7 +89,6 @@ func TestVaultPullBlocksRosterRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Serve vault on HTTP.
 	vs, err := store.Open(filepath.Join(vDir, "segments"))
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +101,6 @@ func TestVaultPullBlocksRosterRollback(t *testing.T) {
 	srv := httptest.NewServer(vsrv.Handler())
 	defer srv.Close()
 
-	// Client pulls at epoch 2 with explicit --admin-key pointing to admin.pub.
 	clientDir := t.TempDir()
 	storeDir = filepath.Join(clientDir, "segments")
 	vaultIdentityPath = memberKey
@@ -122,7 +118,6 @@ func TestVaultPullBlocksRosterRollback(t *testing.T) {
 		t.Fatalf("epoch-2 pull with valid --admin-key failed: %v", err)
 	}
 
-	// Now simulate compromised server rolling back vault.json to epoch 1!
 	if err := os.WriteFile(rosterPath, epoch1RosterBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}

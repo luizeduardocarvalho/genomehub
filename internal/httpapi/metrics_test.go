@@ -21,7 +21,6 @@ func TestNodeMetricsEndpoint(t *testing.T) {
 	srv := httptest.NewServer(httpapi.NewHandler(s, cat, "", "", catDir, ""))
 	defer srv.Close()
 
-	// Trigger one request first so requests_total > 0.
 	r0, _ := http.Get(srv.URL + "/healthz")
 	if r0 != nil {
 		r0.Body.Close()

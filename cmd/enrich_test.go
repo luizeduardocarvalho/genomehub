@@ -16,8 +16,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// fakeNCBI serves one assembly "ASM1v1" (1000 bp, taxid 42) plus its lineage,
-// and counts requests so tests can assert skipped manifests cost nothing.
 func fakeNCBI(t *testing.T, totalLength string) (string, *int) {
 	t.Helper()
 	hits := 0
@@ -101,7 +99,6 @@ func TestEnrichFillsMetadataAndRemovesStaleSignature(t *testing.T) {
 	if m.Lineage == nil || m.Lineage.Family != "Testaceae" || m.Lineage.Domain != "Bacteria" {
 		t.Fatalf("lineage not filled: %+v", m.Lineage)
 	}
-	// Curated fields and content are untouched.
 	if m.Organism != "Testus example curated" || m.License != "CC0-1.0" || m.Version != 3 || len(m.Chromosomes) != 1 {
 		t.Fatalf("enrich changed curated fields or content: %+v", m)
 	}
@@ -139,7 +136,7 @@ func TestEnrichReSignsWithKey(t *testing.T) {
 }
 
 func TestEnrichRejectsLengthMismatch(t *testing.T) {
-	api, _ := fakeNCBI(t, "5000") // NCBI's ASM1v1 is 5x larger than ours
+	api, _ := fakeNCBI(t, "5000")
 	dir := t.TempDir()
 	p := writeEnrichManifest(t, dir, "ASM1v1", "", 1000)
 	before, _ := os.ReadFile(p)
@@ -179,7 +176,7 @@ func TestEnrichDryRunWritesNothingAndCompleteManifestsAreSkipped(t *testing.T) {
 }
 
 func TestEnrichRefusesMatchWithUnknownLength(t *testing.T) {
-	api, _ := fakeNCBI(t, "") // NCBI omits total_sequence_length
+	api, _ := fakeNCBI(t, "")
 	dir := t.TempDir()
 	p := writeEnrichManifest(t, dir, "ASM1v1", "", 1000)
 	before, _ := os.ReadFile(p)
@@ -196,8 +193,6 @@ func TestEnrichNeverLeavesASignatureBesideChangedBytes(t *testing.T) {
 	api, _ := fakeNCBI(t, "1000")
 	dir := t.TempDir()
 	p := writeEnrichManifest(t, dir, "ASM1v1", "", 1000)
-	// A .sig that cannot be removed (a non-empty directory) must stop enrich
-	// before the manifest is rewritten.
 	os.MkdirAll(filepath.Join(p+".sig", "x"), 0o755)
 	before, _ := os.ReadFile(p)
 	if _, err := runEnrichForTest(t, dir, api, nil); err == nil {
@@ -216,7 +211,6 @@ func TestEnrichUnknownNameSuggestsPin(t *testing.T) {
 	if err == nil || !strings.Contains(out, "--accession Phypa_V3=") {
 		t.Fatalf("expected a pin suggestion, err=%v\n%s", err, out)
 	}
-	// Pinning resolves it.
 	if out, err := runEnrichForTest(t, dir, api, func() { enrichAccessions = []string{"Phypa_V3=GCF_000000001.1"} }); err != nil {
 		t.Fatalf("pinned enrich: %v\n%s", err, out)
 	}
@@ -282,7 +276,6 @@ func TestMirrorWritesGenomeSummaryAndSignedFlag(t *testing.T) {
 		t.Fatalf("registry = %+v", reg)
 	}
 
-	// With a signing key the registry advertises the signature.
 	signer, _ := sign.Generate()
 	keyPath := filepath.Join(t.TempDir(), "origin.key")
 	os.WriteFile(keyPath, []byte(signer.PrivateHex()+"\n"), 0o600)
@@ -303,7 +296,6 @@ func TestMirrorMetadataOnlyNeedsNoStore(t *testing.T) {
 	t.Cleanup(func() {
 		storeDir, mirrorCatalog, mirrorOut, mirrorSignKey, mirrorMetaOnly = prevStore, prevCat, prevOut, prevKey, prevMeta
 	})
-	// The store does not exist: segments for this manifest were uploaded long ago.
 	storeDir = filepath.Join(t.TempDir(), "missing-store")
 	mirrorCatalog = t.TempDir()
 	writeEnrichManifest(t, mirrorCatalog, "G1", "Testus", 1000)

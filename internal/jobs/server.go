@@ -13,26 +13,22 @@ import (
 	"time"
 )
 
-// Resolver returns a genome's chromosomes as name -> sequence. The coordinator
-// uses it to re-verify submitted MEMs against its own copy of the data.
 type Resolver func(assembly string) (map[string][]byte, error)
 
-// Coordinator is the HTTP front-end of the job queue plus MEM verification.
 type Coordinator struct {
 	q       *Queue
 	resolve Resolver
 	memDir  string
 
 	mu      sync.Mutex
-	cache   map[string]map[string][]byte // assembly -> chrom -> seq
-	writeMu sync.Mutex                   // serializes MEM output writes
+	cache   map[string]map[string][]byte
+	writeMu sync.Mutex
 }
 
 func NewCoordinator(q *Queue, resolve Resolver, memDir string) *Coordinator {
 	return &Coordinator{q: q, resolve: resolve, memDir: memDir, cache: map[string]map[string][]byte{}}
 }
 
-// seqs returns a genome's sequences, caching the reconstruction.
 func (c *Coordinator) seqs(assembly string) (map[string][]byte, error) {
 	c.mu.Lock()
 	if s, ok := c.cache[assembly]; ok {
@@ -50,9 +46,6 @@ func (c *Coordinator) seqs(assembly string) (map[string][]byte, error) {
 	return s, nil
 }
 
-// verify re-checks one MEM by exact byte comparison at the claimed coordinates,
-// enforcing job MinExact, QueryChrom (for tiled jobs), valid strand, and
-// overflow-safe bounds checks.
 func verify(tseq, qseq map[string][]byte, job Job, m MEM) bool {
 	if m.Strand != "+" && m.Strand != "-" {
 		return false
@@ -117,8 +110,8 @@ func (c *Coordinator) Handler() http.Handler {
 	mux.HandleFunc("GET /metrics", c.handleMetrics)
 
 	const (
-		maxJobControlBody = 1 << 20  // 1 MiB for enqueue/claim/heartbeat
-		maxJobSubmitBody  = 32 << 20 // 32 MiB for MEM submissions
+		maxJobControlBody = 1 << 20
+		maxJobSubmitBody  = 32 << 20
 	)
 
 	mux.HandleFunc("POST /jobs/enqueue", func(w http.ResponseWriter, r *http.Request) {
@@ -138,7 +131,6 @@ func (c *Coordinator) Handler() http.Handler {
 			req.MinExact = 500
 		}
 
-		// Tiled: one job per query chromosome (parallelisable, streams progress).
 		if req.Tile {
 			qseq, err := c.seqs(req.Query)
 			if err != nil {
@@ -206,7 +198,6 @@ func (c *Coordinator) Handler() http.Handler {
 			http.Error(w, "unknown job", http.StatusNotFound)
 			return
 		}
-		// Verify job ownership BEFORE reconstructing genomes or checking MEMs.
 		job, ok := c.q.IsClaimedBy(req.JobID, req.Worker)
 		if !ok {
 			http.Error(w, "not your job", http.StatusConflict)
@@ -280,7 +271,6 @@ func sanitizeFilePart(s string) string {
 	return out
 }
 
-// writeMEMs persists the validated MEMs for a pair (or per-chromosome tile) to memDir.
 func (c *Coordinator) writeMEMs(job Job, mems []MEM) error {
 	if c.memDir == "" {
 		return nil

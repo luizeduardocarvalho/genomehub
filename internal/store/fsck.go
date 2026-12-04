@@ -2,15 +2,12 @@ package store
 
 import "github.com/dgraph-io/badger/v4"
 
-// CorruptSegment describes a stored segment whose on-disk bytes no longer hash
-// to its content-addressed BLAKE3 key.
 type CorruptSegment struct {
 	ExpectedHash string `json:"expected_hash"`
 	ActualHash   string `json:"actual_hash"`
 	Size         int64  `json:"size"`
 }
 
-// FsckReport summarizes a full BLAKE3 integrity scrub of a BadgerDB segment store.
 type FsckReport struct {
 	Scanned  int              `json:"scanned"`
 	Bytes    int64            `json:"bytes"`
@@ -18,9 +15,6 @@ type FsckReport struct {
 	Repaired int              `json:"repaired"`
 }
 
-// Fsck iterates every segment in the store, recomputes its BLAKE3 hash, and
-// records any mismatches. When repair is true, corrupted keys are deleted from
-// the store so subsequent downloads re-fetch verified copies from peers/origin.
 func (s *Store) Fsck(repair bool) (*FsckReport, error) {
 	rep := &FsckReport{}
 	err := s.db.View(func(txn *badger.Txn) error {

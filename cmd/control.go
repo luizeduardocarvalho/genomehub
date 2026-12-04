@@ -57,8 +57,6 @@ func runControl(_ *cobra.Command, _ []string) error {
 	}
 
 	return liveLoop(ctlInterval, func() string {
-		// Fetch all three panels concurrently so one slow/dead endpoint never
-		// stalls the frame past a single interval.
 		var panels [3]string
 		var wg sync.WaitGroup
 		fetch := []struct {
@@ -96,8 +94,6 @@ func runControl(_ *cobra.Command, _ []string) error {
 	})
 }
 
-// panelHeader renders a bold panel title with its endpoint URL and an optional
-// right-aligned summary.
 func panelHeader(title, base, summary string) string {
 	if summary != "" {
 		summary = "   " + summary

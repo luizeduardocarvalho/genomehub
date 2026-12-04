@@ -11,7 +11,6 @@ export const SORT_LABELS: Record<SortKey, string> = {
 
 export interface CatalogQuery {
   q: string;
-  /** Taxonomic group: a lineage name at any rank, e.g. "Fungi" or "Brassicaceae". */
   group: string;
   level: string;
   sort: SortKey;
@@ -21,14 +20,12 @@ export const EMPTY_QUERY: CatalogQuery = { q: '', group: '', level: '', sort: 'o
 
 const fold = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-/** All the text a free-text search should hit for one genome. */
 export function searchText(e: RegistryEntry): string {
   const parts: (string | number | undefined)[] = [e.assembly, e.organism, e.accession, e.source, e.assembly_level, e.taxonomy_id];
   if (e.lineage) for (const r of LINEAGE_RANKS) parts.push(e.lineage[r]);
   return fold(parts.filter(p => p !== undefined && p !== '').join(' '));
 }
 
-/** Every whitespace-separated term must appear (AND), so "aspergillus fung" narrows. */
 export function matchesText(e: RegistryEntry, q: string): boolean {
   const terms = fold(q).split(/\s+/).filter(Boolean);
   if (!terms.length) return true;
@@ -74,22 +71,14 @@ const tally = (values: (string | undefined)[]): Facet[] => {
   return [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || byText(a.value, b.value));
 };
 
-/** The second facet level under a domain: kingdom, or phylum where NCBI has no kingdom (most protists). */
 const subgroupOf = (e: RegistryEntry) => e.lineage?.kingdom ?? e.lineage?.phylum;
 
 export interface TaxonFacets {
   domains: Facet[];
-  /** The domain the current group belongs to ('' when no group is selected). */
   domain: string;
-  /** Kingdoms/phyla inside `domain`; empty until a domain is chosen. */
   subgroups: Facet[];
 }
 
-/**
- * Taxonomic filter chips as a two-level tree: the domains (Eukaryota,
- * Bacteria, Archaea, Viruses), then, once one is picked, its kingdoms or phyla.
- * `group` may name either level; picking "Fungi" keeps Eukaryota expanded.
- */
 export function taxonFacets(all: RegistryEntry[], group: string): TaxonFacets {
   const manifests = all.filter(e => e.kind === 'manifest');
   const domains = tally(manifests.map(e => e.lineage?.domain));
@@ -100,13 +89,11 @@ export function taxonFacets(all: RegistryEntry[], group: string): TaxonFacets {
     domain = hit?.lineage?.domain ?? '';
   }
   const subgroups = domain ? tally(manifests.filter(e => e.lineage?.domain === domain).map(subgroupOf)) : [];
-  // A lone subgroup adds nothing beyond the domain chip itself.
   return { domains, domain, subgroups: subgroups.length > 1 ? subgroups : [] };
 }
 
 export const levelFacets = (all: RegistryEntry[]): Facet[] => tally(all.filter(e => e.kind === 'manifest').map(e => e.assembly_level));
 
-/** Catalog state <-> URL query string, so filtered views are linkable. */
 export function queryFromSearch(params: Record<string, string | undefined>): CatalogQuery {
   const sort = params.sort as SortKey | undefined;
   return {

@@ -45,7 +45,6 @@ func TestInterruptedDownloadCachesManifestEarly(t *testing.T) {
 	}
 	mBytes, _ := os.ReadFile(mPath)
 
-	// Server serves the manifest and seg1, but fails on seg2 (simulating mid-download interruption).
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/genomes/PARTIAL/manifest":
@@ -69,7 +68,6 @@ func TestInterruptedDownloadCachesManifestEarly(t *testing.T) {
 		t.Fatal("expected partial download error when seg2 fails")
 	}
 
-	// Manifest must already be cached so info/dash shows PARTIAL at 1/2 coverage.
 	cachedPath := filepath.Join(manifestCacheDir(), "PARTIAL.manifest.json")
 	if _, err := os.Stat(cachedPath); err != nil {
 		t.Fatalf("expected manifest cached early at %s: %v", cachedPath, err)

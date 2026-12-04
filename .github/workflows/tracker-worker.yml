@@ -1,9 +1,5 @@
 name: tracker-worker
 
-# Deploys the public tracker (tracker-worker/) to Cloudflare when it changes on
-# main. Needs the CLOUDFLARE_API_TOKEN repository secret ("Edit Cloudflare
-# Workers" token); without it the deploy is skipped. See docs/deploy-tracker.md.
-
 on:
   push:
     branches: [main]

@@ -7,9 +7,6 @@ import (
 	"time"
 )
 
-// ipLimiter is a per-client-IP token bucket: rps tokens added per second, up to
-// burst. Cheap and dependency-free; good enough to blunt a flood without a full
-// rate-limiting library.
 type ipLimiter struct {
 	mu      sync.Mutex
 	rps     float64
@@ -28,16 +25,12 @@ func newIPLimiter(rps, burst float64) *ipLimiter {
 
 const maxLimiterBuckets = 10_000
 
-// allow consumes a token for ip at time now, refilling first. Returns false when
-// the bucket is empty (client over its rate).
 func (l *ipLimiter) allow(ip string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	b, ok := l.buckets[ip]
 	if !ok {
 		if len(l.buckets) >= maxLimiterBuckets {
-			// Evict stale entries first; if still at cap, drop the oldest bucket
-			// so a distributed/IPv6 flood cannot exhaust memory.
 			var oldestIP string
 			var oldestTime time.Time
 			for k, v := range l.buckets {
@@ -69,8 +62,6 @@ func (l *ipLimiter) allow(ip string, now time.Time) bool {
 	return false
 }
 
-// prune drops buckets idle longer than maxIdle so the map doesn't grow without
-// bound as distinct clients come and go.
 func (l *ipLimiter) prune(now time.Time, maxIdle time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -81,9 +72,6 @@ func (l *ipLimiter) prune(now time.Time, maxIdle time.Duration) {
 	}
 }
 
-// RateLimit limits requests per client IP to rps (with a burst of 2×rps). rps
-// <= 0 disables limiting and returns next unchanged. Applied outermost so a
-// flood is rejected before auth and store work.
 func RateLimit(rps float64, next http.Handler) http.Handler {
 	if rps <= 0 {
 		return next

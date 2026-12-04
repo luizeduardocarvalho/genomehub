@@ -8,7 +8,6 @@ import (
 
 const promContentType = "text/plain; version=0.0.4; charset=utf-8"
 
-// handleMetrics exposes tracker swarm counts in Prometheus text format.
 func (r *Registry) handleMetrics(w http.ResponseWriter, _ *http.Request) {
 	r.mu.RLock()
 	online, offline := 0, 0

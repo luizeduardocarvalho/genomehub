@@ -27,15 +27,11 @@ const (
 	FormatBlob  = "blob"
 )
 
-// EpochWrappedKey holds a historical epoch's K_vault wrapped to a member's
-// X25519 public key so datasets imported under earlier key epochs remain
-// decryptable by authorized members after key rotation.
 type EpochWrappedKey struct {
 	Epoch      int        `json:"epoch"`
 	WrappedKey WrappedKey `json:"wrapped_key"`
 }
 
-// Member is one authorized researcher/reviewer entry in vault.json.
 type Member struct {
 	Name       string            `json:"name,omitempty"`
 	SignPub    string            `json:"sign_pub"`
@@ -45,30 +41,26 @@ type Member struct {
 	PriorKeys  []EpochWrappedKey `json:"prior_keys,omitempty"`
 }
 
-// Roster is the signed vault.json metadata and key-wrapping table for a Vault.
 type Roster struct {
 	Version   int       `json:"version"`
 	VaultID   string    `json:"vault_id"`
 	LabName   string    `json:"lab_name,omitempty"`
-	Mode      string    `json:"mode"` // "private" (default) or "relay"
+	Mode      string    `json:"mode"`
 	KeyEpoch  int       `json:"key_epoch"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Members   []Member  `json:"members"`
-	SignedBy  string    `json:"signed_by"` // admin Ed25519 public key hex
-	Signature string    `json:"signature"` // hex Ed25519 signature over canonical unsigned payload
+	SignedBy  string    `json:"signed_by"`
+	Signature string    `json:"signature"`
 }
 
-// VaultSegment references one encrypted ciphertext blob in the vault store
-// along with its per-segment AES-256 key (kept strictly inside the encrypted manifest).
 type VaultSegment struct {
-	Hash      string `json:"hash"`       // "blake3:<cipher_hash>"
-	Key       string `json:"key"`        // base64 32-byte K_seg
-	PlainLen  int    `json:"plain_len"`  // original unpadded plaintext length
-	CipherLen int    `json:"cipher_len"` // encrypted blob length on disk/wire
+	Hash      string `json:"hash"`
+	Key       string `json:"key"`
+	PlainLen  int    `json:"plain_len"`
+	CipherLen int    `json:"cipher_len"`
 }
 
-// DecodeKey returns the 32-byte per-segment AES key.
 func (s VaultSegment) DecodeKey() ([32]byte, error) {
 	var k [32]byte
 	b, err := base64.StdEncoding.DecodeString(s.Key)
@@ -79,21 +71,19 @@ func (s VaultSegment) DecodeKey() ([32]byte, error) {
 	return k, nil
 }
 
-// VaultStream is one chromosome (for FASTA) or logical file stream (for FASTQ/blob).
 type VaultStream struct {
 	Name     string         `json:"name"`
 	Length   int64          `json:"length"`
-	Hash     string         `json:"hash"` // "blake3:<plaintext_hash>"
+	Hash     string         `json:"hash"`
 	Segments []VaultSegment `json:"segments"`
 }
 
-// VaultManifest is the plaintext JSON manifest sealed inside <opaque-id>.manifest.enc.
 type VaultManifest struct {
 	Version      int           `json:"version"`
 	VaultID      string        `json:"vault_id"`
 	KeyEpoch     int           `json:"key_epoch"`
 	Assembly     string        `json:"assembly"`
-	Format       string        `json:"format"` // "fasta" | "fastq" | "blob"
+	Format       string        `json:"format"`
 	Organism     string        `json:"organism,omitempty"`
 	Accession    string        `json:"accession,omitempty"`
 	TaxonomyID   int           `json:"taxonomy_id,omitempty"`
@@ -105,7 +95,6 @@ type VaultManifest struct {
 	Streams      []VaultStream `json:"streams"`
 }
 
-// CheckEmbargo returns a non-nil error if the dataset is still under embargo at now.
 func (m *VaultManifest) CheckEmbargo(now time.Time) error {
 	if m.EmbargoUntil == nil {
 		return nil
@@ -117,8 +106,6 @@ func (m *VaultManifest) CheckEmbargo(now time.Time) error {
 	return nil
 }
 
-// InitRoster creates a new signed vault roster with a fresh random 256-bit
-// K_vault wrapped to admin. Mode defaults to ModePrivate.
 func InitRoster(vaultID, labName, mode string, admin *Identity) (*Roster, [32]byte, error) {
 	var vaultKey [32]byte
 	vaultID = strings.TrimSpace(vaultID)
@@ -189,7 +176,6 @@ func (r *Roster) sign(admin *Identity) error {
 	return nil
 }
 
-// Verify checks that the roster signature is valid and was produced by a listed admin.
 func (r *Roster) Verify() error {
 	if r.Version != 1 {
 		return fmt.Errorf("unsupported vault roster version %d", r.Version)
@@ -228,7 +214,6 @@ func (r *Roster) Verify() error {
 	return nil
 }
 
-// UnwrapVaultKey verifies the roster and decrypts K_vault for id.
 func (r *Roster) UnwrapVaultKey(id *Identity) ([32]byte, error) {
 	var key [32]byte
 	if err := r.Verify(); err != nil {
@@ -251,8 +236,6 @@ func (r *Roster) UnwrapVaultKey(id *Identity) ([32]byte, error) {
 	return key, fmt.Errorf("identity %s is not a member of vault %q", pub.SignPub[:12], r.VaultID)
 }
 
-// UnwrapAllVaultKeys verifies the roster and decrypts K_vault for the current
-// epoch as well as every historical epoch preserved in PriorKeys for id.
 func (r *Roster) UnwrapAllVaultKeys(id *Identity) (map[int][32]byte, error) {
 	if err := r.Verify(); err != nil {
 		return nil, err
@@ -291,8 +274,6 @@ func (r *Roster) UnwrapAllVaultKeys(id *Identity) (map[int][32]byte, error) {
 	return nil, fmt.Errorf("identity %s is not a member of vault %q", pub.SignPub[:12], r.VaultID)
 }
 
-// UnwrapVaultKeysOrdered returns all vault keys accessible to id ordered from
-// newest epoch (r.KeyEpoch) down to oldest historical epoch.
 func (r *Roster) UnwrapVaultKeysOrdered(id *Identity) ([][32]byte, error) {
 	byEpoch, err := r.UnwrapAllVaultKeys(id)
 	if err != nil {
@@ -310,9 +291,6 @@ func (r *Roster) UnwrapVaultKeysOrdered(id *Identity) ([][32]byte, error) {
 	return keys, nil
 }
 
-// OpenManifestAnyKey attempts to decrypt an encrypted vault manifest using each
-// key in order (typically newest epoch first) and returns the decrypted
-// manifest together with the matching vault key.
 func OpenManifestAnyKey(keys [][32]byte, enc []byte) (*VaultManifest, [32]byte, error) {
 	var lastErr error
 	for _, k := range keys {
@@ -329,8 +307,6 @@ func OpenManifestAnyKey(keys [][32]byte, enc []byte) (*VaultManifest, [32]byte, 
 	return nil, zero, lastErr
 }
 
-// AddMember wraps vaultKey (and any historical epoch keys held by admin) for
-// member and re-signs the roster with admin.
 func (r *Roster) AddMember(admin *Identity, vaultKey [32]byte, member PublicIdentity, role string) error {
 	if err := r.Verify(); err != nil {
 		return err
@@ -351,8 +327,6 @@ func (r *Roster) AddMember(admin *Identity, vaultKey [32]byte, member PublicIden
 		return err
 	}
 
-	// Also wrap any historical epoch keys held by the signing admin so newly
-	// added lab members can decrypt datasets imported before key rotations.
 	var priorKeys []EpochWrappedKey
 	adminPub := admin.Public().SignPub
 	for _, m := range r.Members {
@@ -395,10 +369,6 @@ func (r *Roster) AddMember(admin *Identity, vaultKey [32]byte, member PublicIden
 	return r.sign(admin)
 }
 
-// RemoveMemberAndRotate removes removeSignPub from the roster, generates a fresh
-// K_vault at KeyEpoch+1, archives each remaining member's previous WrappedKey
-// under PriorKeys so earlier-epoch datasets remain decryptable by remaining
-// members, wraps the new key for all remaining members, and re-signs.
 func (r *Roster) RemoveMemberAndRotate(admin *Identity, removeSignPub string) ([32]byte, error) {
 	var newKey [32]byte
 	if err := r.Verify(); err != nil {
@@ -449,10 +419,6 @@ func (r *Roster) RemoveMemberAndRotate(admin *Identity, removeSignPub string) ([
 	return newKey, nil
 }
 
-// RotateAndPurgePriorKeys generates a fresh K_vault at KeyEpoch+1, wraps it for
-// all current members, clears all PriorKeys entries, and re-signs the roster.
-// Intended to be paired with full dataset re-encryption (`genomehub vault rekey`)
-// after revoking a member when old epochs must be completely retired.
 func (r *Roster) RotateAndPurgePriorKeys(admin *Identity) ([32]byte, error) {
 	var newKey [32]byte
 	if err := r.Verify(); err != nil {
@@ -492,7 +458,6 @@ func (r *Roster) requireAdmin(id *Identity) error {
 	return fmt.Errorf("identity %s does not have admin role in vault %q", pub[:12], r.VaultID)
 }
 
-// SaveRoster writes vault.json into an isolated 0700 directory.
 func SaveRoster(path string, r *Roster) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -504,7 +469,6 @@ func SaveRoster(path string, r *Roster) error {
 	return os.WriteFile(path, data, 0o600)
 }
 
-// LoadRoster reads and verifies vault.json from disk.
 func LoadRoster(path string) (*Roster, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -520,7 +484,6 @@ func LoadRoster(path string) (*Roster, error) {
 	return &r, nil
 }
 
-// IsSafeVaultID ensures a vault identifier cannot escape ~/.genomehub/vaults/.
 func IsSafeVaultID(id string) bool {
 	if id == "" || id == "." || id == ".." || len(id) > 64 {
 		return false

@@ -53,7 +53,6 @@ func TestReclaimOnTimeout(t *testing.T) {
 	q.Enqueue("A", "B", "", "asm5", 500)
 	j, _ := q.Claim("w1")
 	time.Sleep(40 * time.Millisecond)
-	// a new claim should reclaim the abandoned job
 	j2, ok := q.Claim("w2")
 	if !ok || j2.ID != j.ID || j2.Worker != "w2" {
 		t.Errorf("expected reclaimed job for w2, got %+v ok=%v", j2, ok)

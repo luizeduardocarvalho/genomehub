@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// A sparse file (like Badger's preallocated value log) must count by the
-// blocks it occupies, not its apparent size.
 func TestDirSizeBytesCountsAllocatedBlocks(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("apparent sizes on Windows")
@@ -21,7 +19,7 @@ func TestDirSizeBytesCountsAllocatedBlocks(t *testing.T) {
 	if _, err := f.Write(make([]byte, 64<<10)); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Truncate(2 << 30); err != nil { // 2 GiB apparent, 64 KiB written
+	if err := f.Truncate(2 << 30); err != nil {
 		t.Fatal(err)
 	}
 	f.Close()

@@ -1,29 +1,11 @@
 #!/usr/bin/env bash
-# Seed a remote origin with common reference genomes so people can start
-# downloading immediately. For each row in scripts/genomes.tsv:
-#   download FASTA -> import (segment store) -> publish to origin -> delete
-#   the local FASTA (segments already live in the store + on the origin).
-#
-# Idempotent-ish: publish only sends segments the origin is missing, so a
-# re-run of an already-published genome transfers almost nothing. A genome
-# is skipped if its manifest already exists locally (delete it to force re-import).
-#
-# Usage:
-#   GENOMEHUB_SERVER=https://origin:8443 scripts/seed-catalog.sh
-#   GENOMEHUB_SERVER=https://origin:8443 scripts/seed-catalog.sh GRCh38 R64-1-1   # subset
-#
-# Env:
-#   GENOMEHUB_SERVER  origin base url (required), e.g. https://localhost:8443
-#   GENOMEHUB_TOKEN   publish token (or run: genomehub config set auth-token <T>)
-#   LIST              tsv path (default scripts/genomes.tsv)
-#   WORKDIR           scratch dir for downloads/manifests (default tmp/seed)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 SERVER=${GENOMEHUB_SERVER:?set GENOMEHUB_SERVER, e.g. https://localhost:8443}
 LIST=${LIST:-scripts/genomes.tsv}
 WORKDIR=${WORKDIR:-tmp/seed}
-ONLY=("$@")   # optional assembly allow-list
+ONLY=("$@")
 
 [ -f "$LIST" ] || { echo "missing genome list: $LIST"; exit 1; }
 mkdir -p "$WORKDIR"
@@ -32,7 +14,7 @@ echo "building binary..."
 go build -o genomehub .
 BIN=./genomehub
 
-want() {  # want <assembly> -> 0 if it should be processed
+want() {
   [ ${#ONLY[@]} -eq 0 ] && return 0
   for a in "${ONLY[@]}"; do [ "$a" = "$1" ] && return 0; done
   return 1
@@ -40,7 +22,6 @@ want() {  # want <assembly> -> 0 if it should be processed
 
 ok=0 skip=0 fail=0
 while IFS=$'\t' read -r assembly organism url || [ -n "$assembly" ]; do
-  # strip comments / blanks
   case "$assembly" in ''|\#*) continue;; esac
   want "$assembly" || continue
 
@@ -62,7 +43,6 @@ while IFS=$'\t' read -r assembly organism url || [ -n "$assembly" ]; do
     echo "  FAIL download"; rm -f "$raw"; fail=$((fail+1)); continue
   fi
 
-  # decompress if gzipped (fasta.Read takes plain FASTA only)
   if gzip -t "$raw" 2>/dev/null; then
     echo "  decompressing"
     gunzip -c "$raw" > "$fasta"
@@ -82,7 +62,7 @@ while IFS=$'\t' read -r assembly organism url || [ -n "$assembly" ]; do
     echo "  FAIL publish (manifest kept for retry)"; rm -f "$fasta"; fail=$((fail+1)); continue
   fi
 
-  rm -f "$fasta"            # delete local FASTA — segments live in store + origin
+  rm -f "$fasta"
   echo "  done (fasta deleted, manifest kept at $manifest)"
   ok=$((ok+1))
 done < "$LIST"

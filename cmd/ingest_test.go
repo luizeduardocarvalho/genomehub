@@ -15,7 +15,6 @@ import (
 )
 
 func TestIngestFromNCBIAccessionWithSignAndMirror(t *testing.T) {
-	// Build a mock NCBI Datasets v2 ZIP containing *_genomic.fna and a decoy cds file.
 	var zipBuf bytes.Buffer
 	zw := zip.NewWriter(&zipBuf)
 	f1, err := zw.Create("ncbi_dataset/data/GCF_000001735.4/cds_from_genomic.fna")
@@ -69,7 +68,6 @@ func TestIngestFromNCBIAccessionWithSignAndMirror(t *testing.T) {
 	catDir := filepath.Join(dir, "catalog")
 	mirDir := filepath.Join(dir, "mirror")
 
-	// Save and restore package-level ingest flags.
 	origAcc, origURL, origAPI, origCat := ingestAccession, ingestURL, ingestNCBIAPI, ingestCatalog
 	origAsm, origOrg, origTax, origSrc := ingestAssembly, ingestOrganism, ingestTaxonomyID, ingestSource
 	origNotes, origSign, origMir := ingestNotes, ingestSignKey, ingestMirrorOut
@@ -107,7 +105,6 @@ func TestIngestFromNCBIAccessionWithSignAndMirror(t *testing.T) {
 		t.Fatalf("unexpected chromosomes/bases: %d chroms, %d bp", len(m.Chromosomes), m.TotalBases)
 	}
 
-	// Verify signature on manifest.
 	raw, err := os.ReadFile(mPath)
 	if err != nil {
 		t.Fatal(err)
@@ -121,7 +118,6 @@ func TestIngestFromNCBIAccessionWithSignAndMirror(t *testing.T) {
 		t.Fatalf("manifest signature did not verify (ok=%v, err=%v)", ok, err)
 	}
 
-	// Verify static mirror output was populated too.
 	if _, err := os.Stat(filepath.Join(mirDir, "genomes", "TAIR10.1", "manifest")); err != nil {
 		t.Fatalf("mirror manifest missing: %v", err)
 	}

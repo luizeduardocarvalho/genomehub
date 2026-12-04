@@ -56,7 +56,6 @@ func TestVaultMultiEpochExtractPullAndDash(t *testing.T) {
 		}
 	}
 
-	// Import dataset 1 under KeyEpoch 1.
 	fq1 := filepath.Join(dir, "run1.fastq")
 	fq1Bytes := []byte("@r1\nACGTACGT\n+\nIIIIIIII\n")
 	if err := os.WriteFile(fq1, fq1Bytes, 0o644); err != nil {
@@ -70,7 +69,6 @@ func TestVaultMultiEpochExtractPullAndDash(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Remove reviewer -> rotates vault to KeyEpoch 2.
 	vaultMemberVault = "epoch-vault"
 	vaultMemberSignPub = ""
 	vaultMemberPubFile = revokedPub
@@ -78,7 +76,6 @@ func TestVaultMultiEpochExtractPullAndDash(t *testing.T) {
 		t.Fatalf("remove-member: %v", err)
 	}
 
-	// Import dataset 2 under KeyEpoch 2.
 	fq2 := filepath.Join(dir, "run2.fastq")
 	fq2Bytes := []byte("@r2\nTTTTGGGG\n+\nJJJJJJJJ\n")
 	if err := os.WriteFile(fq2, fq2Bytes, 0o644); err != nil {
@@ -90,7 +87,6 @@ func TestVaultMultiEpochExtractPullAndDash(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Continuing member can extract BOTH epoch-1 and epoch-2 datasets locally.
 	vaultIdentityPath = memberKey
 	origOut := fastaStdout
 	defer func() { fastaStdout = origOut }()
@@ -115,7 +111,6 @@ func TestVaultMultiEpochExtractPullAndDash(t *testing.T) {
 		}
 	}
 
-	// Also verify vault serve + vault pull + dash across both epochs.
 	vDir, err := vaultDir("epoch-vault")
 	if err != nil {
 		t.Fatal(err)
@@ -133,7 +128,6 @@ func TestVaultMultiEpochExtractPullAndDash(t *testing.T) {
 	srv := httptest.NewServer(vsrv.Handler())
 	defer srv.Close()
 
-	// Pull epoch-1 dataset over HTTP after rotation!
 	var pulled bytes.Buffer
 	fastaStdout = &pulled
 	vaultPullServer = srv.URL
@@ -147,7 +141,6 @@ func TestVaultMultiEpochExtractPullAndDash(t *testing.T) {
 		t.Fatalf("pulled Run_Epoch1 mismatch")
 	}
 
-	// Dash unlocks BOTH epochs for continuing member.
 	memberID, err := vault.LoadIdentity(memberKey)
 	if err != nil {
 		t.Fatal(err)

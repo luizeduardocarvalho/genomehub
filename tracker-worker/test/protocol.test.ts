@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import golden from './golden.json';
 import { announceDigest, BloomFilter, canonicalMessage, hashesDigest, HttpError, isValidHash, toHex, validateAddress, verifyRequest, type AnnounceRequest } from '../src/protocol';
 
-// golden.json is written by the Go test TestWorkerGolden from internal/tracker.
-
 describe('matches the Go tracker byte for byte', () => {
   it('hashesDigest', () => {
     for (const [list, digest] of Object.entries(golden.hashes_digest)) {

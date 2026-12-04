@@ -34,10 +34,9 @@ func init() {
 	rootCmd.AddCommand(diffCmd)
 }
 
-// ChromDiff describes the difference for one chromosome/contig between A and B.
 type ChromDiff struct {
 	Name         string `json:"name"`
-	Status       string `json:"status"` // "unchanged" | "modified" | "added" | "removed"
+	Status       string `json:"status"`
 	LengthA      int64  `json:"length_a"`
 	LengthB      int64  `json:"length_b"`
 	DeltaBP      int64  `json:"delta_bp"`
@@ -46,7 +45,6 @@ type ChromDiff struct {
 	UpgradeBytes int64  `json:"upgrade_bytes"`
 }
 
-// ManifestDiff is the structured comparison result between manifest A and B.
 type ManifestDiff struct {
 	AssemblyA        string      `json:"assembly_a"`
 	AssemblyB        string      `json:"assembly_b"`

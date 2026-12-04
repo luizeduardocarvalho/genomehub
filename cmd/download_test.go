@@ -51,7 +51,6 @@ func buildSignedTestFixture(t *testing.T) (*sign.Signer, *store.Store, string, [
 		t.Fatal(err)
 	}
 
-	// Build a valid binary GHD1 delta for ALT against REF.
 	altSeq := []byte("ACGTACGTAAAACCCC")
 	d := delta.Build("ALT", "REF", refChroms, []fasta.Chromosome{{Name: "chr1", Sequence: altSeq}}, nil)
 	tmpDelta := filepath.Join(t.TempDir(), "ALT.delta.ghd")
@@ -68,7 +67,6 @@ func buildSignedTestFixture(t *testing.T) (*sign.Signer, *store.Store, string, [
 func TestVerifyKeyRejectsUnsignedDeltaBypass(t *testing.T) {
 	signer, originStore, catDir, deltaBytes := buildSignedTestFixture(t)
 
-	// Sign only the reference manifest; leave the delta unsigned.
 	cat, err := httpapi.ScanCatalog(catDir)
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +75,6 @@ func TestVerifyKeyRejectsUnsignedDeltaBypass(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Malicious mirror serves an unsigned crafted delta at /deltas/ALT.
 	baseHandler := httpapi.NewHandler(originStore, cat, "", "", "", "")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/deltas/ALT" {
@@ -112,7 +109,6 @@ func TestVerifyKeyRejectsUnsignedDeltaBypass(t *testing.T) {
 func TestVerifyKeyAcceptsSignedDeltaAndRejectsTamperedSig(t *testing.T) {
 	signer, originStore, catDir, deltaBytes := buildSignedTestFixture(t)
 
-	// Put delta in catalog and sign everything (manifest + delta).
 	deltaPath := filepath.Join(catDir, "ALT.delta.ghd")
 	if err := os.WriteFile(deltaPath, deltaBytes, 0o644); err != nil {
 		t.Fatal(err)
@@ -151,7 +147,6 @@ func TestVerifyKeyAcceptsSignedDeltaAndRejectsTamperedSig(t *testing.T) {
 		t.Fatalf("unexpected reconstructed delta: %+v", chroms)
 	}
 
-	// Wrong public key must fail.
 	other, _ := sign.Generate()
 	dl.verifyPub = other.PublicHex()
 	if _, err := dl.fetchGenome("ALT"); err == nil || !strings.Contains(err.Error(), "does not trust") {
@@ -169,7 +164,6 @@ func TestVerifyKeyRejectsManifestAssemblySubstitution(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Malicious peer replays validly signed REF manifest & sig when client asks for VICTIM.
 	baseHandler := httpapi.NewHandler(originStore, cat, "", "", "", "")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -211,7 +205,6 @@ func TestVerifyKeyRejectsManifestAssemblySubstitution(t *testing.T) {
 func TestVerifyKeySignedDeltaRecipeAndMismatch(t *testing.T) {
 	signer, originStore, catDir, deltaBytes := buildSignedTestFixture(t)
 
-	// Store delta as a single chunk and write recipe.
 	chunkHash, err := originStore.Put(deltaBytes)
 	if err != nil {
 		t.Fatal(err)
@@ -259,7 +252,6 @@ func TestVerifyKeySignedDeltaRecipeAndMismatch(t *testing.T) {
 		t.Fatalf("unexpected reconstructed recipe delta: %+v", chroms)
 	}
 
-	// Ensure recipe assembly mismatch is also rejected even if signed.
 	badRecipe := *recipe
 	badRecipe.Assembly = "OTHER"
 	rawBad, _ := json.Marshal(&badRecipe)

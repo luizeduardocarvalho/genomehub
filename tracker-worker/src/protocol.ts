@@ -1,26 +1,17 @@
-// Wire protocol shared with the Go tracker (internal/tracker): request shapes,
-// validation, the signed-announce digest and canonical message, and the Bloom
-// filter. test/golden.json, written by the Go test TestWorkerGolden, pins every
-// byte of this to the Go implementation.
-
 import { blake3 } from '@noble/hashes/blake3.js';
 
-/** How far a signed request's timestamp may be from now (Go: announceSkew). */
 export const ANNOUNCE_SKEW_SECONDS = 5 * 60;
-/** Bloom filter bounds (Go: MaxBloomBits, MaxBloomK). */
 export const MAX_BLOOM_BITS = 32 * 1024 * 1024;
 export const MAX_BLOOM_K = 16;
-/** Hashes per POST /peers (Go: MaxBatchHashes). */
 export const MAX_BATCH_HASHES = 10_000;
 
 export interface BloomPayload {
-  bits: string; // standard base64
+  bits: string;
   m: number;
   k: number;
   count?: number;
 }
 
-/** POST /announce, /heartbeat and /leave bodies (Go: announceReq). */
 export interface AnnounceRequest {
   node_id: string;
   address: string;
@@ -55,18 +46,12 @@ export function fromHex(s: string): Uint8Array | undefined {
   return out;
 }
 
-/** A segment hash: hex (optionally "blake3:"-prefixed), at most 128 digits (Go: isValidHash). */
 export function isValidHash(h: unknown): h is string {
   if (typeof h !== 'string') return false;
   const bare = h.startsWith('blake3:') ? h.slice(7) : h;
   return bare.length > 0 && bare.length <= 128 && /^[0-9a-fA-F]+$/.test(bare);
 }
 
-/**
- * An announced peer address must be a clean http(s) origin: no userinfo,
- * query, fragment or "..", and not a link-local, multicast or unspecified IP
- * (Go: ValidateAddress).
- */
 export function validateAddress(raw: string): string | undefined {
   let u: URL;
   try {
@@ -90,10 +75,9 @@ function isBlockedIP(host: string): boolean {
     const [a, b] = [Number(v4[1]), Number(v4[2])];
     return (a === 169 && b === 254) || (a >= 224 && a <= 239) || host === '0.0.0.0';
   }
-  if (!host.includes(':')) return false; // a DNS name
+  if (!host.includes(':')) return false;
   const h = host.toLowerCase();
   if (h === '::') return true;
-  // IPv4-mapped: URL parsing normalizes ::ffff:169.254.1.1 to ::ffff:a9fe:101.
   const mapped = h.match(/^::ffff:(?:([0-9a-f]{1,4}):([0-9a-f]{1,4})|(\d+\.\d+\.\d+\.\d+))$/);
   if (mapped) {
     if (mapped[3]) return isBlockedIP(mapped[3]);
@@ -104,7 +88,6 @@ function isBlockedIP(host: string): boolean {
   return /^fe[89ab]/.test(h) || h.startsWith('ff');
 }
 
-/** blake3 over the sorted, length-prefixed hash set (Go: HashesDigest). */
 export function hashesDigest(hashes: readonly string[]): string {
   const sorted = [...hashes].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const h = blake3.create();
@@ -112,22 +95,16 @@ export function hashesDigest(hashes: readonly string[]): string {
   return toHex(h.digest());
 }
 
-/** The signed content digest of an announce/leave body (Go: AnnounceDigest). */
 export function announceDigest(hashes: readonly string[], bloom: BloomPayload | undefined): string {
   const hd = hashesDigest(hashes);
   if (!bloom) return hd;
   return toHex(blake3(enc.encode(`hashes:${hd}\0bloom:${bloom.m}:${bloom.k}:${bloom.count ?? 0}:${bloom.bits}`)));
 }
 
-/** The exact bytes a node signs (Go: CanonicalMessage). */
 export function canonicalMessage(op: string, nodeID: string, address: string, ts: number, digest: string): Uint8Array {
   return enc.encode(`${op}\n${nodeID}\n${address}\n${ts}\n${digest}`);
 }
 
-/**
- * Authenticate a request whose node_id is the signer's ed25519 public key
- * (Go: Registry.verify). Unsigned requests pass unless identity is required.
- */
 export async function verifyRequest(op: string, a: AnnounceRequest, requireIdentity: boolean, nowSeconds: number): Promise<void> {
   if (!a.sig) {
     if (requireIdentity) throw new HttpError(401, 'unsigned request rejected (tracker requires identity)');
@@ -150,11 +127,8 @@ export async function verifyRequest(op: string, a: AnnounceRequest, requireIdent
   if (!ok) throw new HttpError(401, 'signature does not match node identity');
 }
 
-// ── Bloom filter (Go: bloom.go) ─────────────────────────────────────────
-
 const U64 = (1n << 64n) - 1n;
 
-/** Probe seeds for a hash: two little-endian uint64s of blake3(hash), second forced odd. */
 export function bloomProbes(hash: string): [bigint, bigint] {
   const sum = blake3(enc.encode(hash.startsWith('blake3:') ? hash.slice(7) : hash));
   const dv = new DataView(sum.buffer, sum.byteOffset, sum.byteLength);
@@ -169,7 +143,6 @@ export class BloomFilter {
     readonly count: number,
   ) {}
 
-  /** Validate and decode a wire payload (Go: DecodeBloom). */
   static decode(p: BloomPayload): BloomFilter {
     const { m, k } = p;
     const count = p.count ?? 0;

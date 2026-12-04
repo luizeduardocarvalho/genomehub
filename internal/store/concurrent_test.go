@@ -16,7 +16,6 @@ func TestStoreConcurrentIdenticalPutAndLRUEviction(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Concurrent identical puts must never fail with ErrConflict.
 	same := []byte("identical-segment-payload-0123456789")
 	var wg sync.WaitGroup
 	errs := make(chan error, 32)
@@ -35,8 +34,6 @@ func TestStoreConcurrentIdenticalPutAndLRUEviction(t *testing.T) {
 		t.Fatalf("concurrent identical Put failed: %v", err)
 	}
 
-	// Concurrent puts & deletes across many segments under eviction cap must
-	// keep BadgerDB and LRU cache accounting consistent.
 	var wg2 sync.WaitGroup
 	for g := 0; g < 8; g++ {
 		wg2.Add(1)

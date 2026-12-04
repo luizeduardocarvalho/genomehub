@@ -74,7 +74,24 @@ nextflow run integrations/nextflow/main.nf \
   --genomehub_store /shared/genomehub/segments
 ```
 
-The processes declare the `ghcr.io/luizeduardocarvalho/genomehub:latest`
+Every process reads these pipeline parameters; an empty value leaves the CLI
+default in place:
+
+| Parameter | Empty means |
+| --- | --- |
+| `genomehub_store` | Use `~/.genomehub/segments` (the starter workflow's default) |
+| `genomehub_server` | The public mirror, or the server in `~/.genomehub/config.json` |
+| `genomehub_tracker` | The public tracker (`none` disables peer-to-peer) |
+| `genomehub_verify_key` | genomehub's built-in signing key |
+
+`GENOMEHUB_DOWNLOAD` takes an optional comma-separated chromosome list (empty
+for all) and a flag to also fetch the published GFF3/GTF annotation.
+`GENOMEHUB_REGION` takes a 1-based inclusive interval such as `VI:50001-60000`.
+`GENOMEHUB_BLAST` needs NCBI `blastn` on `PATH` next to genomehub, so it declares
+no container; give it a list of assemblies and an optional cache cap such as
+`10GB`.
+
+The download and region processes declare the `ghcr.io/luizeduardocarvalho/genomehub:latest`
 container. With Docker or Apptainer, bind-mount the shared store into it, e.g.
 `singularity.runOptions = '-B /shared/genomehub'`.
 

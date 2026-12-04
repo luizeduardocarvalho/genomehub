@@ -1,4 +1,3 @@
-/** Mirrors manifest.Lineage in internal/manifest/manifest.go. */
 export interface Lineage {
   domain?: string;
   kingdom?: string;
@@ -13,7 +12,6 @@ export interface Lineage {
 export const LINEAGE_RANKS = ['domain', 'kingdom', 'phylum', 'class', 'order', 'family', 'genus', 'species'] as const;
 export type Rank = (typeof LINEAGE_RANKS)[number];
 
-/** Mirrors httpapi.RegistryEntry: one row of registry.json. */
 export interface RegistryEntry {
   assembly: string;
   organism?: string;
@@ -39,7 +37,6 @@ export interface SequenceSummary {
   segments: number;
 }
 
-/** Mirrors httpapi.GenomeSummary: genomes/{assembly}/summary.json. */
 export interface GenomeSummary extends RegistryEntry {
   notes?: string;
   segments_root?: string;
@@ -47,7 +44,6 @@ export interface GenomeSummary extends RegistryEntry {
   sequences: SequenceSummary[];
 }
 
-/** Mirrors tracker.NodeView: one row of the tracker's GET /nodes. */
 export interface NodeView {
   node_id: string;
   address: string;
@@ -57,7 +53,6 @@ export interface NodeView {
   online: boolean;
 }
 
-/** The subset of a node's GET /status the network view shows. */
 export interface NodeStatus {
   uptime_seconds: number;
   segments_held: number;
@@ -69,7 +64,6 @@ export interface NodeStatus {
   seeding: { assembly: string; organism?: string; have: number; total: number }[] | null;
 }
 
-/** Mirrors the mirror's client.json (cmd.ClientCompat): the oldest CLI release that works. */
 export interface ClientCompat {
   minVersion: string;
   message?: string;

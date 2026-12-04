@@ -60,9 +60,6 @@ func runCoordinator(_ *cobra.Command, _ []string) error {
 		return fmt.Errorf("scan catalog: %w", err)
 	}
 
-	// Resolver reconstructs a genome from its manifest + the local store, for
-	// MEM verification. Serialized by resolveMu so concurrent HTTP requests do
-	// not collide on BadgerDB's exclusive LOCK file.
 	var resolveMu sync.Mutex
 	resolve := func(assembly string) (map[string][]byte, error) {
 		resolveMu.Lock()

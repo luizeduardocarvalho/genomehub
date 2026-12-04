@@ -68,32 +68,27 @@ func init() {
 	rootCmd.AddCommand(downloadCmd)
 }
 
-// downloader holds per-run client state and transfer accounting. Counters are
-// atomic because segments are fetched concurrently.
 type downloader struct {
 	server   string
 	tracker  string
 	store    *store.Store
 	parallel int
 
-	verifyPub   string              // legacy single pubkey hex (kept for callers/tests)
-	verifyPubs  []string            // trusted pubkey hexes (supports key rotation & multi-institution trust)
-	trustSource string              // where verifyPubs came from (verifyKeySource), for error messages
-	chroms      map[string]struct{} // optional chromosome subset filter (empty = all)
-	regions     []fasta.Region      // optional genomic interval extractions (empty = full chromosomes)
-	quiet       bool                // suppress stderr logs and TTY progress bar (for TUI callers)
+	verifyPub   string
+	verifyPubs  []string
+	trustSource string
+	chroms      map[string]struct{}
+	regions     []fasta.Region
+	quiet       bool
 
-	wire          atomic.Int64 // bytes received over the network
-	fetched       atomic.Int64 // segments fetched
-	skipped       atomic.Int64 // segments already local
-	fromPeer      atomic.Int64 // segments fetched from a peer (not origin)
-	fromOrigin    atomic.Int64 // segments fetched from origin
-	peerFallbacks atomic.Int64 // peer retries/fallbacks (404, error, or corrupt hash)
-	bloomMisses   atomic.Int64 // peer 404s (e.g. Bloom filter false positives)
+	wire          atomic.Int64
+	fetched       atomic.Int64
+	skipped       atomic.Int64
+	fromPeer      atomic.Int64
+	fromOrigin    atomic.Int64
+	peerFallbacks atomic.Int64
+	bloomMisses   atomic.Int64
 
-	// Batched tracker lookups (POST /peers): resolved[hash] holds the peers for
-	// every hash looked up in bulk (nil = nobody has it). trackerLegacy is set
-	// when the tracker predates the batch route, so lookups go per segment.
 	peerMu        sync.RWMutex
 	resolved      map[string][]string
 	trackerLegacy bool
@@ -204,7 +199,6 @@ func runDownload(_ *cobra.Command, args []string) error {
 	return nil
 }
 
-// isGHD1 reports whether body is a raw delta blob (vs a JSON recipe).
 func isGHD1(body []byte) bool {
 	return len(body) >= 4 && string(body[:4]) == "GHD1"
 }
@@ -225,10 +219,6 @@ func (d *downloader) verifyKeys() []string {
 	return nil
 }
 
-// handleManifestSig fetches the manifest's detached signature, verifies it
-// against the pinned trusted key(s) when --verify-key is set, and caches it
-// beside the manifest so this node can relay it. A missing signature is fatal
-// only when verification was requested.
 func (d *downloader) handleManifestSig(assembly string, manifestBody []byte) error {
 	keys := d.verifyKeys()
 	sig, status, err := d.get("/genomes/" + assembly + "/manifest.sig")
@@ -272,9 +262,6 @@ func isSafeCacheName(s string) bool {
 	return filepath.Base(s) == s
 }
 
-// saveManifestSig caches a manifest's signature beside its manifest in the cache
-// dir (named to match the server's <manifest>.sig lookup), so a node serving
-// this box relays the origin's signature unchanged.
 func saveManifestSig(assembly string, sig []byte) {
 	if !isSafeCacheName(assembly) {
 		return
@@ -286,8 +273,6 @@ func saveManifestSig(assembly string, sig []byte) {
 	_ = os.WriteFile(filepath.Join(dir, assembly+".manifest.json.sig"), sig, 0o644)
 }
 
-// saveDeltaRecipeCache writes a fetched delta recipe to the manifest cache dir
-// so an interrupted download is immediately visible as partial in info/dash.
 func saveDeltaRecipeCache(assembly string, body []byte) {
 	if !isSafeCacheName(assembly) {
 		return
@@ -299,9 +284,6 @@ func saveDeltaRecipeCache(assembly string, body []byte) {
 	_ = os.WriteFile(filepath.Join(dir, assembly+".deltarecipe.json"), body, 0o644)
 }
 
-// saveManifestCache writes a fetched manifest to the manifest cache dir so a
-// co-located node can serve it and report seeding coverage. Best-effort: a
-// failure here never fails the download.
 func saveManifestCache(assembly string, body []byte) {
 	if !isSafeCacheName(assembly) {
 		return
@@ -313,11 +295,6 @@ func saveManifestCache(assembly string, body []byte) {
 	_ = os.WriteFile(filepath.Join(dir, assembly+".manifest.json"), body, 0o644)
 }
 
-// handleDeltaSig fetches the delta's detached signature (at /deltas/{a}.sig)
-// and verifies it against the pinned origin key when --verify-key is set.
-// Without this check, an untrusted peer could answer /deltas/{a} with an
-// unsigned forged delta referencing a validly signed genome and bypass
-// --verify-key entirely.
 func (d *downloader) handleDeltaSig(assembly string, deltaBody []byte) error {
 	keys := d.verifyKeys()
 	if len(keys) == 0 {
@@ -345,8 +322,6 @@ func (d *downloader) handleDeltaSig(assembly string, deltaBody []byte) error {
 	return nil
 }
 
-// isJSONDelta reports whether a JSON payload from /deltas/{a} is a raw
-// delta.Delta (.delta.json) rather than a chunked delta.Recipe (.deltarecipe.json).
 func isJSONDelta(body []byte) bool {
 	var probe struct {
 		Chromosomes json.RawMessage `json:"chromosomes"`
@@ -358,8 +333,6 @@ func isJSONDelta(body []byte) bool {
 	return len(probe.Chromosomes) > 0 && len(probe.Chunks) == 0
 }
 
-// fetchGenome reconstructs a genome by assembly: a delta (recipe or raw) if the
-// node has one, otherwise a segment manifest. Shared by `download` and `work`.
 func (d *downloader) fetchGenome(assembly string) ([]fasta.Chromosome, error) {
 	body, status, err := d.get("/deltas/" + assembly)
 	if err != nil {
@@ -375,18 +348,12 @@ func (d *downloader) fetchGenome(assembly string) ([]fasta.Chromosome, error) {
 		}
 		return d.fromDeltaRecipe(assembly, body)
 	case status == http.StatusNotFound || status == http.StatusForbidden:
-		// No delta for this assembly → it's a manifest genome. Static hosts
-		// (object storage / CDN) sometimes answer a missing key with 403 rather
-		// than 404, so treat both as "absent" and fall through to the manifest.
 		return d.fromManifest(assembly)
 	default:
 		return nil, fmt.Errorf("GET /deltas/%s: status %d", assembly, status)
 	}
 }
 
-// fromDeltaRecipe reassembles a chunked delta: fetch its chunks (peer-parallel,
-// like genome segments), concatenate in order into the delta blob, then proceed
-// exactly as a raw delta. This is what lets deltas swarm across peers.
 func (d *downloader) fromDeltaRecipe(assembly string, recipeJSON []byte) ([]fasta.Chromosome, error) {
 	var r delta.Recipe
 	if err := json.Unmarshal(recipeJSON, &r); err != nil {
@@ -396,7 +363,6 @@ func (d *downloader) fromDeltaRecipe(assembly string, recipeJSON []byte) ([]fast
 		return nil, fmt.Errorf("delta recipe assembly %q does not match requested %q", r.Assembly, assembly)
 	}
 	d.logf("%s delta: %d chunks (%d bytes)\n", r.Assembly, len(r.Chunks), r.TotalSize)
-	// Persist the recipe before fetching chunks so interrupted downloads show as partial.
 	saveDeltaRecipeCache(assembly, recipeJSON)
 
 	hashes := make([]string, len(r.Chunks))
@@ -422,7 +388,6 @@ func (d *downloader) fromDeltaRecipe(assembly string, recipeJSON []byte) ([]fast
 	return d.fromDelta(assembly, blob)
 }
 
-// fromDelta reconstructs a delta-encoded genome, resolving its reference first.
 func (d *downloader) fromDelta(assembly string, deltaBytes []byte) ([]fasta.Chromosome, error) {
 	tmp, err := os.CreateTemp("", "ghd-*.delta")
 	if err != nil {
@@ -443,8 +408,6 @@ func (d *downloader) fromDelta(assembly string, deltaBytes []byte) ([]fasta.Chro
 	}
 	d.logf("%s is a delta against %s — resolving reference...\n", dl.Assembly, dl.Reference)
 
-	// Validate requested chromosome filter against the delta up front before
-	// fetching the reference genome.
 	if len(d.chroms) > 0 {
 		avail := make(map[string]struct{}, len(dl.Chromosomes))
 		names := make([]string, 0, len(dl.Chromosomes))
@@ -457,7 +420,6 @@ func (d *downloader) fromDelta(assembly string, deltaBytes []byte) ([]fasta.Chro
 		}
 	}
 
-	// Reconstruct the full reference so delta.Apply can verify ReferenceHash.
 	refChroms, err := d.fromManifestAll(dl.Reference, false)
 	if err != nil {
 		return nil, fmt.Errorf("resolve reference %s: %w", dl.Reference, err)
@@ -511,9 +473,6 @@ func validateChromFilter(assembly string, want, avail map[string]struct{}, avail
 	return nil
 }
 
-// fromManifest downloads a genome's manifest, fetches any missing segments for
-// the requested chromosomes (or all chromosomes when d.chroms is empty), and
-// reconstructs them (verifying each chromosome hash).
 func (d *downloader) fromManifest(assembly string) ([]fasta.Chromosome, error) {
 	return d.fromManifestAll(assembly, true)
 }
@@ -526,10 +485,6 @@ func (d *downloader) fromManifestAll(assembly string, applyChromFilter bool) ([]
 	if status != http.StatusOK {
 		return nil, fmt.Errorf("GET manifest for %s: status %d", assembly, status)
 	}
-	// Fetch the detached signature (if any). Verify it against the pinned origin
-	// key when --verify-key is set — this is what makes a manifest relayed by an
-	// untrusted peer trustworthy. The signature is cached so this node can relay
-	// it in turn.
 	if err := d.handleManifestSig(assembly, body); err != nil {
 		return nil, err
 	}
@@ -542,14 +497,11 @@ func (d *downloader) fromManifestAll(assembly string, applyChromFilter bool) ([]
 		return nil, fmt.Errorf("manifest assembly %q does not match requested %q", m.Assembly, assembly)
 	}
 
-	// Region/BED extraction: validate intervals, cache manifest, and fetch ONLY
-	// the segments overlapping the requested genomic coordinates.
 	if applyChromFilter && len(d.regions) > 0 {
 		saveManifestCache(assembly, body)
 		return d.fetchRegionsFromManifest(assembly, &m)
 	}
 
-	// Select requested chromosomes (or all when no filter is active).
 	selected := m.Chromosomes
 	if applyChromFilter && len(d.chroms) > 0 {
 		avail := make(map[string]struct{}, len(m.Chromosomes))
@@ -569,13 +521,8 @@ func (d *downloader) fromManifestAll(assembly string, applyChromFilter bool) ([]
 		}
 	}
 
-	// Persist the manifest right after verification (before fetchAll) so an
-	// interrupted download already shows up as partial in `info` and `dash`,
-	// and a co-located node can attribute segments immediately.
 	saveManifestCache(assembly, body)
 
-	// Fetch every needed segment concurrently (across peers), then assemble in
-	// order from the local store.
 	var allHashes []string
 	for _, c := range selected {
 		for _, seg := range c.Segments {
@@ -662,9 +609,6 @@ func formatProgressLine(label string, done, total int64, wireBytes, peers, origi
 	return strings.Join(parts, " · ")
 }
 
-// fetchAll ensures every (deduplicated) hash is present locally, fetching missing
-// ones through a bounded worker pool so different segments stream from different
-// peers at once. Returns the first error encountered.
 func (d *downloader) fetchAll(label string, hashes []string) error {
 	seen := map[string]struct{}{}
 	var work []string
@@ -697,7 +641,6 @@ func (d *downloader) fetchAll(label string, hashes []string) error {
 	startPeers := d.fromPeer.Load()
 	startOrig := d.fromOrigin.Load()
 
-	// Live single-line progress bar when stderr is an interactive terminal.
 	var progStop chan struct{}
 	var progDone chan struct{}
 	if !d.quiet && isStderrTTY() {
@@ -762,9 +705,6 @@ func (d *downloader) fetchAll(label string, hashes []string) error {
 	return firstErr
 }
 
-// ensureSegment returns a segment's bytes from the local store, fetching and
-// verifying it when absent. With a tracker configured it tries peers first, then
-// falls back to origin. Every fetched segment is re-hashed before it is trusted.
 func (d *downloader) ensureSegment(hashWithPrefix string) ([]byte, error) {
 	hash := strings.TrimPrefix(hashWithPrefix, "blake3:")
 	if has, _ := d.store.Has(hash); has {
@@ -772,8 +712,6 @@ func (d *downloader) ensureSegment(hashWithPrefix string) ([]byte, error) {
 		return d.store.Get(hash)
 	}
 
-	// Try healthy peers from the tracker first, ordered by EWMA latency and
-	// skipping peers currently in cooldown after errors/repeated 404s.
 	if d.tracker != "" {
 		h := d.health()
 		for _, peer := range h.RankPeers(d.peersFor(hash)) {
@@ -785,8 +723,6 @@ func (d *downloader) ensureSegment(hashWithPrefix string) ([]byte, error) {
 				continue
 			}
 			if status == http.StatusNotFound {
-				// Expected occasionally under compact Bloom filter announces;
-				// fall back cleanly to the next peer or origin.
 				h.RecordNotFound(peer)
 				d.bloomMisses.Add(1)
 				d.peerFallbacks.Add(1)
@@ -800,7 +736,7 @@ func (d *downloader) ensureSegment(hashWithPrefix string) ([]byte, error) {
 			if store.HashBytes(body) != hash {
 				h.RecordFailure(peer)
 				d.peerFallbacks.Add(1)
-				continue // bad bytes from a peer — try the next source
+				continue
 			}
 			h.RecordSuccess(peer, time.Since(t0))
 			if _, err := d.store.Put(body); err != nil {
@@ -812,7 +748,6 @@ func (d *downloader) ensureSegment(hashWithPrefix string) ([]byte, error) {
 		}
 	}
 
-	// Fall back to origin.
 	body, status, err := d.getURL(d.server + "/segments/" + hash)
 	if err != nil {
 		return nil, err
@@ -831,18 +766,10 @@ func (d *downloader) ensureSegment(hashWithPrefix string) ([]byte, error) {
 	return body, nil
 }
 
-// trackerBatchTimeout bounds a batched lookup: a slow or dead tracker must not
-// stall a download that the mirror can serve on its own.
 const trackerBatchTimeout = 10 * time.Second
 
 var trackerLookupHTTP = &http.Client{Timeout: trackerBatchTimeout}
 
-// resolvePeers looks up the holders of every missing hash in a few batched
-// POST /peers calls (tracker.MaxBatchHashes each) instead of one request per
-// segment. When the tracker reports no online nodes, fails, or is unreachable,
-// every hash resolves to "no peers" and segments come straight from the
-// mirror. A tracker without the batch route (404/405) falls back to
-// per-segment lookups, as does a 200 whose body is not a batch answer.
 func (d *downloader) resolvePeers(hashes []string) {
 	if d.tracker == "" || len(hashes) == 0 {
 		return
@@ -879,7 +806,7 @@ func (d *downloader) resolvePeers(hashes []string) {
 			found[h] = peers
 		}
 		if resp.Online == 0 {
-			break // nobody is seeding: the remaining batches cannot find anything
+			break
 		}
 	}
 
@@ -913,8 +840,6 @@ func (d *downloader) batchPeers(hashes []string) (trackerpkg.BatchPeersResponse,
 		return out, resp.StatusCode, fmt.Errorf("POST /peers: status %d", resp.StatusCode)
 	}
 	if err := json.Unmarshal(raw, &out); err != nil || out.Peers == nil {
-		// A 200 that is not a batch answer comes from a tracker that only
-		// knows GET /peers/{hash} (and answers every path with it).
 		return out, resp.StatusCode, errBatchUnsupported
 	}
 	return out, resp.StatusCode, nil
@@ -922,8 +847,6 @@ func (d *downloader) batchPeers(hashes []string) (trackerpkg.BatchPeersResponse,
 
 var errBatchUnsupported = errors.New("tracker does not support POST /peers")
 
-// peersFor returns a hash's holders in random order (spreading load across
-// them): from the batched lookup when it covered this hash, else per segment.
 func (d *downloader) peersFor(hash string) []string {
 	d.peerMu.RLock()
 	peers, ok := d.resolved[hash]
@@ -936,9 +859,6 @@ func (d *downloader) peersFor(hash string) []string {
 	return out
 }
 
-// trackerPeers asks the tracker which nodes hold a hash, returned in random order
-// so load spreads across holders instead of always hitting the first one. Used
-// for trackers without the batched POST /peers route.
 func (d *downloader) trackerPeers(hash string) []string {
 	body, status, err := d.getURL(d.tracker + "/peers/" + hash)
 	if err != nil || status != http.StatusOK {
@@ -954,14 +874,12 @@ func (d *downloader) trackerPeers(hash string) []string {
 	return r.Peers
 }
 
-// get performs a GET against the origin server.
 func (d *downloader) get(path string) ([]byte, int, error) {
 	return d.getURL(d.server + path)
 }
 
 var downloadHTTP = &http.Client{Timeout: 5 * time.Minute}
 
-// getURL performs a GET against an absolute URL, accounting the bytes received.
 func (d *downloader) getURL(url string) ([]byte, int, error) {
 	resp, err := downloadHTTP.Get(url)
 	if err != nil {

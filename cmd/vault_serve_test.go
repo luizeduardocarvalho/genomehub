@@ -21,7 +21,6 @@ func TestVaultServePullAndDashOpaqueVsUnlocked(t *testing.T) {
 	origID := vaultIdentityPath
 	defer func() { vaultIdentityPath = origID }()
 
-	// Create admin and member identities.
 	adminKey := filepath.Join(dir, "admin.key")
 	memberKey := filepath.Join(dir, "member.key")
 	memberPub := filepath.Join(dir, "member.pub")
@@ -36,7 +35,6 @@ func TestVaultServePullAndDashOpaqueVsUnlocked(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Init a private vault, add member, import a FASTQ dataset.
 	vaultIdentityPath = adminKey
 	vaultInitLab = "MossLab"
 	vaultInitMode = vault.ModePrivate
@@ -65,7 +63,6 @@ func TestVaultServePullAndDashOpaqueVsUnlocked(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Start vault HTTP server on the isolated vault dir.
 	vDir, err := vaultDir("antarctic-01")
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +80,6 @@ func TestVaultServePullAndDashOpaqueVsUnlocked(t *testing.T) {
 	srv := httptest.NewServer(vsrv.Handler())
 	defer srv.Close()
 
-	// Member pulls the raw FASTQ streamed directly to stdout ('-') with a separate client store!
 	clientDir := t.TempDir()
 	storeDir = filepath.Join(clientDir, "segments")
 	vaultIdentityPath = memberKey
@@ -104,7 +100,6 @@ func TestVaultServePullAndDashOpaqueVsUnlocked(t *testing.T) {
 		t.Fatalf("pulled FASTQ mismatch (got %d bytes, want %d)", pulled.Len(), len(fqData))
 	}
 
-	// Verify dash helper shows unlocked dataset name for member, and rejects outsider.
 	memberID, err := vault.LoadIdentity(memberKey)
 	if err != nil {
 		t.Fatal(err)

@@ -62,7 +62,6 @@ func setupDeltaFixtures(t *testing.T) (*store.Store, string, []fasta.Chromosome,
 func TestReconstructDeltaRawAndRecipe(t *testing.T) {
 	s, catDir, _, queryChroms, d := setupDeltaFixtures(t)
 
-	// 1. Raw .delta.ghd delta reconstruction.
 	ghdPath := filepath.Join(catDir, "QRY.delta.ghd")
 	if err := d.WriteBinary(ghdPath); err != nil {
 		t.Fatalf("WriteBinary: %v", err)
@@ -82,7 +81,6 @@ func TestReconstructDeltaRawAndRecipe(t *testing.T) {
 		t.Fatalf("raw delta reconstruction mismatch")
 	}
 
-	// 2. Chunked recipe (.delta.json) reconstruction.
 	rawBytes, err := os.ReadFile(ghdPath)
 	if err != nil {
 		t.Fatalf("read ghd: %v", err)
@@ -125,12 +123,10 @@ func TestReconstructDeltaRawAndRecipe(t *testing.T) {
 		t.Fatalf("recipe delta reconstruction mismatch")
 	}
 
-	// 3. Missing assembly returns an error.
 	if _, err := srv.reconstructGenome("MISSING"); err == nil {
 		t.Fatal("expected error for missing assembly")
 	}
 
-	// 4. Missing reference returns an error.
 	if err := os.Remove(filepath.Join(catDir, "REF.manifest.json")); err != nil {
 		t.Fatalf("remove ref manifest: %v", err)
 	}
@@ -158,7 +154,6 @@ func TestReconstructManifestIntegrityAndErrors(t *testing.T) {
 		t.Fatalf("put: %v", err)
 	}
 
-	// Corrupted chromosome hash must fail integrity check.
 	badHashPath := filepath.Join(dir, "bad.manifest.json")
 	m := &manifest.Manifest{
 		Version:  1,
@@ -177,7 +172,6 @@ func TestReconstructManifestIntegrityAndErrors(t *testing.T) {
 		t.Fatal("expected integrity check failure for wrong chromosome hash")
 	}
 
-	// Negative chromosome length must be rejected.
 	negLenPath := filepath.Join(dir, "neg.manifest.json")
 	m.Chromosomes[0].Length = -5
 	if err := m.Write(negLenPath); err != nil {
@@ -189,7 +183,6 @@ func TestReconstructManifestIntegrityAndErrors(t *testing.T) {
 }
 
 func TestReconstructPathEdgeCases(t *testing.T) {
-	// Empty manifestDir must return an error.
 	srvNoDir := &server{}
 	if _, err := srvNoDir.reconstructPath("GEN", ""); err == nil {
 		t.Fatal("expected error when manifestDir is empty")
@@ -198,7 +191,6 @@ func TestReconstructPathEdgeCases(t *testing.T) {
 	base := t.TempDir()
 	srv := &server{manifestDir: filepath.Join(base, "manifests")}
 
-	// Default output filename uses assembly + ".fa".
 	got, err := srv.reconstructPath("TAIR10", "")
 	if err != nil {
 		t.Fatalf("reconstructPath default: %v", err)
@@ -208,7 +200,6 @@ func TestReconstructPathEdgeCases(t *testing.T) {
 		t.Fatalf("reconstructPath default = %q, want %q", got, want)
 	}
 
-	// Unsafe assembly name rejected when output is empty.
 	if _, err := srv.reconstructPath("../escape", ""); err == nil {
 		t.Fatal("expected error for unsafe assembly name")
 	}

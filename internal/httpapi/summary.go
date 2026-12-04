@@ -7,20 +7,12 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/manifest"
 )
 
-// ChromSummary describes one sequence of a genome without its segment hashes.
 type ChromSummary struct {
 	Name     string `json:"name"`
 	Length   int    `json:"length"`
 	Segments int    `json:"segments"`
 }
 
-// GenomeSummary is everything a browser needs to describe one genome and build
-// download commands for it (chromosome names and lengths for --chrom/--region),
-// at a few KB instead of a manifest's full segment list. Served by a node at
-// /genomes/{assembly}/summary.json and written there by `mirror`.
-//
-// It is derived from the signed manifest but is not itself signed: it is for
-// display only. Clients that fetch data still verify the manifest.
 type GenomeSummary struct {
 	RegistryEntry
 	Notes        string            `json:"notes,omitempty"`
@@ -29,7 +21,6 @@ type GenomeSummary struct {
 	Sequences    []ChromSummary    `json:"sequences"`
 }
 
-// UniqueSegments counts the distinct segment hashes a manifest references.
 func UniqueSegments(m *manifest.Manifest) int {
 	seen := map[string]struct{}{}
 	for _, c := range m.Chromosomes {
@@ -40,8 +31,6 @@ func UniqueSegments(m *manifest.Manifest) int {
 	return len(seen)
 }
 
-// NewRegistryEntry summarises a manifest for the registry listing. uniqueSegs
-// is UniqueSegments(m), passed in because callers usually already have it.
 func NewRegistryEntry(m *manifest.Manifest, uniqueSegs int) RegistryEntry {
 	var created *time.Time
 	if !m.CreatedAt.IsZero() {
@@ -58,7 +47,6 @@ func NewRegistryEntry(m *manifest.Manifest, uniqueSegs int) RegistryEntry {
 	}
 }
 
-// NewGenomeSummary builds the per-genome summary document for m.
 func NewGenomeSummary(m *manifest.Manifest, uniqueSegs int) GenomeSummary {
 	seqs := make([]ChromSummary, 0, len(m.Chromosomes))
 	for _, c := range m.Chromosomes {

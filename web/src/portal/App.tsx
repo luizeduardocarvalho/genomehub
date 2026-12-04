@@ -6,7 +6,6 @@ import { Catalog } from './routes/Catalog';
 import { Genome } from './routes/Genome';
 import { Network } from './routes/Network';
 
-// The guides are loaded only when someone opens /docs.
 const DocsIndex = lazy(() => import('./routes/Docs').then(m => m.DocsIndex));
 const DocsGuide = lazy(() => import('./routes/Docs').then(m => m.DocsGuide));
 
@@ -23,7 +22,6 @@ function NotFound() {
   );
 }
 
-/** Only portal paths are client-routed; links to "/" load the landing page. */
 export const PORTAL_SCOPE = /^\/(genomes|network|docs)(\/|\?|#|$)/;
 
 export function App() {

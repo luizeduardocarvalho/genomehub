@@ -29,28 +29,24 @@ func TestPeerHealthRankingAndCooldown(t *testing.T) {
 		t.Fatalf("unexpected ranking: %v (want fast, new, slow)", ranked)
 	}
 
-	// Hard failure places peer into cooldown and removes it from immediate candidates.
 	ht.RecordFailure("http://fast")
 	ranked = ht.RankPeers([]string{"http://fast", "http://slow"})
 	if len(ranked) != 1 || ranked[0] != "http://slow" {
 		t.Fatalf("expected http://fast skipped during cooldown, got %v", ranked)
 	}
 
-	// After cooldown expires, http://fast becomes eligible again.
 	now = now.Add(peerBaseCooldown + time.Second)
 	ranked = ht.RankPeers([]string{"http://fast", "http://slow"})
 	if len(ranked) != 2 {
 		t.Fatalf("expected http://fast back after cooldown, got %v", ranked)
 	}
 
-	// A single Bloom 404 does NOT put a healthy peer into cooldown.
 	ht.RecordNotFound("http://bloom-peer")
 	ranked = ht.RankPeers([]string{"http://bloom-peer"})
 	if len(ranked) != 1 {
 		t.Fatalf("single Bloom 404 should not exclude peer, got %v", ranked)
 	}
 
-	// Sustained consecutive 404s DO put the peer into cooldown.
 	for i := 1; i < peerMaxNotFoundStreak; i++ {
 		ht.RecordNotFound("http://bloom-peer")
 	}
@@ -61,7 +57,6 @@ func TestPeerHealthRankingAndCooldown(t *testing.T) {
 }
 
 func TestDownloadPeerHealthAndBloom404Fallback(t *testing.T) {
-	// Set up origin with 8 segments.
 	origDir := t.TempDir()
 	origStore, err := store.Open(filepath.Join(origDir, "segments"))
 	if err != nil {
@@ -107,7 +102,6 @@ func TestDownloadPeerHealthAndBloom404Fallback(t *testing.T) {
 	originSrv := httptest.NewServer(httpapi.NewHandler(origStore, cat, "", "", "", ""))
 	defer originSrv.Close()
 
-	// Peer 1: always 500 (flaky/broken). Must be hit at most once before cooldown skips it!
 	var badHits atomic.Int64
 	badPeer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		badHits.Add(1)
@@ -115,7 +109,6 @@ func TestDownloadPeerHealthAndBloom404Fallback(t *testing.T) {
 	}))
 	defer badPeer.Close()
 
-	// Peer 2: always 404 (simulating Bloom filter false positive).
 	var bloom404Hits atomic.Int64
 	bloom404Peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		bloom404Hits.Add(1)
@@ -123,7 +116,6 @@ func TestDownloadPeerHealthAndBloom404Fallback(t *testing.T) {
 	}))
 	defer bloom404Peer.Close()
 
-	// Peer 3: healthy peer serving all segments.
 	var goodHits atomic.Int64
 	goodPeer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		goodHits.Add(1)
@@ -136,7 +128,6 @@ func TestDownloadPeerHealthAndBloom404Fallback(t *testing.T) {
 	}))
 	defer goodPeer.Close()
 
-	// Mock tracker advertising all three peers for every segment.
 	trackerSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string][]string{
@@ -145,8 +136,6 @@ func TestDownloadPeerHealthAndBloom404Fallback(t *testing.T) {
 	}))
 	defer trackerSrv.Close()
 
-	// Download sequentially (parallel=1) so peer health state deterministically
-	// skips the broken peer after its first failure.
 	clientDir := t.TempDir()
 	clientStore, err := store.Open(filepath.Join(clientDir, "segments"))
 	if err != nil {
@@ -175,7 +164,6 @@ func TestDownloadPeerHealthAndBloom404Fallback(t *testing.T) {
 		t.Fatalf("expected broken 500 peer to be put in cooldown after 1 failure, got %d hits", badHits.Load())
 	}
 
-	// Second scenario: ONLY a Bloom-404 peer exists -> falls back cleanly to origin!
 	bloomOnlyTracker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string][]string{
@@ -210,7 +198,6 @@ func TestDownloadPeerHealthAndBloom404Fallback(t *testing.T) {
 	if d2.bloomMisses.Load() == 0 || d2.peerFallbacks.Load() == 0 {
 		t.Fatalf("expected bloomMisses > 0 and peerFallbacks > 0, got bloom=%d fb=%d", d2.bloomMisses.Load(), d2.peerFallbacks.Load())
 	}
-	// After peerMaxNotFoundStreak (5) consecutive 404s, remaining 3 segments skip the 404 peer directly!
 	if d2.bloomMisses.Load() != peerMaxNotFoundStreak {
 		t.Fatalf("expected cooldown after %d consecutive 404s, got %d bloom misses", peerMaxNotFoundStreak, d2.bloomMisses.Load())
 	}

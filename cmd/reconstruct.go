@@ -56,9 +56,6 @@ func runReconstruct(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-// reconstructFromManifest rebuilds chromosomes from a manifest using the local
-// segment store, verifying each chromosome's integrity hash. Shared by
-// `reconstruct` and the delta reference-from-store path.
 func reconstructFromManifest(manifestPath string, verbose bool) ([]fasta.Chromosome, error) {
 	m, err := manifest.Read(manifestPath)
 	if err != nil {

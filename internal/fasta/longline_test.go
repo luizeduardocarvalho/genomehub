@@ -10,7 +10,7 @@ import (
 )
 
 func TestReadUnwrappedLongChromosome(t *testing.T) {
-	seq := bytes.Repeat([]byte("acgt"), 400_000) // 1.6 MiB single unwrapped line
+	seq := bytes.Repeat([]byte("acgt"), 400_000)
 	p := filepath.Join(t.TempDir(), "unwrapped.fa")
 	if err := os.WriteFile(p, append([]byte(">chr1 desc\n"), seq...), 0o644); err != nil {
 		t.Fatal(err)

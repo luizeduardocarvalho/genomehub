@@ -320,10 +320,6 @@ func (vs *remoteVaultSession) fetchSegment(seg vault.VaultSegment) ([]byte, erro
 	return vault.OpenSegment(blob, segKey)
 }
 
-// streamDatasetToWriter decrypts and verifies vm into dst. When stripQual is
-// true and vm is a FASTQ dataset, quality scores are stripped on-the-fly so dst
-// receives clean BLAST-ready FASTA. When vm is FormatFASTA, chroms are formatted
-// as standard 60-col FASTA.
 func (vs *remoteVaultSession) streamDatasetToWriter(vm *vault.VaultManifest, dst io.Writer, stripQual bool) error {
 	if vm.Format == vault.FormatFASTA {
 		for _, st := range vm.Streams {
@@ -454,9 +450,6 @@ func runVaultPull(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-// formatVaultDashSummary formats a single-line status summary for `dash`:
-// shows "🔒 opaque (...)" when id is nil or cannot unlock the vault, or
-// "🔒 <vault_id> (unlocked: ...)" when id holds valid member access.
 func formatVaultDashSummary(serverURL string, id *vault.Identity) string {
 	base := strings.TrimRight(strings.TrimSpace(serverURL), "/")
 	if base == "" {

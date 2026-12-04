@@ -18,21 +18,15 @@ var sealMagic = [8]byte{'G', 'H', 'S', 'E', 'A', 'L', '0', '1'}
 
 const sealChunkPlainSize = 64 * 1024
 
-// SealHeader is the authenticated metadata header of a write-only vendor
-// drop-box archive (.ghseal) created with only the lab's X25519 public key.
 type SealHeader struct {
 	Version    int        `json:"version"`
-	Format     string     `json:"format"` // "fasta" | "fastq" | "blob"
+	Format     string     `json:"format"`
 	FileName   string     `json:"file_name,omitempty"`
 	Notes      string     `json:"notes,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
 	WrappedKey WrappedKey `json:"wrapped_key"`
 }
 
-// SealFile encrypts srcPath into a self-contained .ghseal archive at dstPath
-// using ONLY recipientBoxPubHex (write-only sequencing vendor drop-box, ADR 0005 §6).
-// Chunks are 4 KB-padded and authenticated with their chunk index and final flag
-// so an attacker cannot reorder, drop, or truncate the stream.
 func SealFile(recipientBoxPubHex, srcPath, dstPath, format, notes string) error {
 	if format == "" {
 		format = FormatBlob
@@ -144,11 +138,6 @@ func SealFile(recipientBoxPubHex, srcPath, dstPath, format, notes string) error 
 	return out.Close()
 }
 
-// OpenSealedReader authenticates the .ghseal header, unwraps the package key,
-// and returns a streaming io.ReadCloser that authenticates and unpads chunks
-// on-the-fly without writing any plaintext temporary files to disk.
-// Callers must read until io.EOF (or error) and Close() the returned reader;
-// truncated archives return an error instead of clean io.EOF.
 func OpenSealedReader(id *Identity, sealPath string) (SealHeader, io.ReadCloser, error) {
 	in, err := os.Open(sealPath)
 	if err != nil {
@@ -286,8 +275,6 @@ func (r *sealedStreamReader) Close() error {
 	return r.f.Close()
 }
 
-// OpenSealedFile decrypts and authenticates a .ghseal vendor package using id's
-// private X25519 key and writes the recovered plaintext to dstPath (mode 0600).
 func OpenSealedFile(id *Identity, sealPath, dstPath string) (SealHeader, error) {
 	hdr, rc, err := OpenSealedReader(id, sealPath)
 	if err != nil {

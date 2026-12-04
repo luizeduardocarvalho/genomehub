@@ -52,7 +52,6 @@ func TestVaultHTTPPrivateAuthAndImmediateRevocation(t *testing.T) {
 	srv := httptest.NewServer(srvImpl.Handler())
 	defer srv.Close()
 
-	// 1. Unauthenticated request to private vault is rejected (401).
 	resp, err := http.Get(srv.URL + "/segments/" + cHash)
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +61,6 @@ func TestVaultHTTPPrivateAuthAndImmediateRevocation(t *testing.T) {
 		t.Fatalf("unauthenticated private segment status = %d, want 401", resp.StatusCode)
 	}
 
-	// 2. Outsider signed request is rejected (401).
 	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/segments/"+cHash, nil)
 	SignRequest(req, outsider)
 	resp, err = http.DefaultClient.Do(req)
@@ -74,7 +72,6 @@ func TestVaultHTTPPrivateAuthAndImmediateRevocation(t *testing.T) {
 		t.Fatalf("outsider signed request status = %d, want 401", resp.StatusCode)
 	}
 
-	// 3. Member signed request succeeds (200) and /status returns strictly opaque metadata.
 	req, _ = http.NewRequest(http.MethodGet, srv.URL+"/status", nil)
 	SignRequest(req, member)
 	resp, err = http.DefaultClient.Do(req)
@@ -90,7 +87,6 @@ func TestVaultHTTPPrivateAuthAndImmediateRevocation(t *testing.T) {
 		t.Fatalf("unexpected vault status: code=%d %+v", resp.StatusCode, st)
 	}
 
-	// 4. Revoke member on disk -> immediately rejected without restarting server!
 	if _, err := r.RemoveMemberAndRotate(admin, member.Public().SignPub); err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +180,6 @@ func TestVaultHTTPAuthFailureThrottling(t *testing.T) {
 		}
 	}
 
-	// 4th attempt from same IP must be throttled with 429 + Retry-After.
 	resp, err := http.Get(srv.URL + "/status")
 	if err != nil {
 		t.Fatal(err)

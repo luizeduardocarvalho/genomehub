@@ -18,8 +18,6 @@ import (
 	trackerpkg "github.com/luizeduardocarvalho/genomehub/internal/tracker"
 )
 
-// multiSegMirror serves genome G made of five segments, and a peer holding the
-// same segments. It returns the mirror URL, the peer URL, and the segment hashes.
 func multiSegMirror(t *testing.T) (mirror, peer string, hashes []string) {
 	t.Helper()
 	open := func(name string) *store.Store {
@@ -66,8 +64,6 @@ func multiSegMirror(t *testing.T) (mirror, peer string, hashes []string) {
 
 type trackerCounts struct{ batch, single atomic.Int64 }
 
-// fakeTracker answers POST /peers per batchStatus (200 = serve peers/online)
-// and GET /peers/{hash} with peers, counting both.
 func fakeTracker(t *testing.T, batchStatus int, peers []string, online int) (string, *trackerCounts) {
 	t.Helper()
 	c := &trackerCounts{}

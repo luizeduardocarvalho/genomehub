@@ -47,7 +47,6 @@ func TestSegmentSizesDiskSizeAndGC(t *testing.T) {
 		t.Fatalf("unexpected negative rewrites: %d", rewrites)
 	}
 
-	// Surviving segment must still be readable intact after GC.
 	got, err := s.Get(h2)
 	if err != nil || !bytes.Equal(got, seg2) {
 		t.Fatalf("Get(h2) after GC failed: err=%v len=%d", err, len(got))

@@ -17,8 +17,6 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/store"
 )
 
-// makeGenome writes a manifest (one segment per chromosome) into catalogDir and
-// stores each segment in s. Returns the manifest path.
 func makeGenome(t *testing.T, s *store.Store, catalogDir, assembly, organism string, chroms map[string][]byte) {
 	t.Helper()
 	var mchroms []manifest.Chromosome
@@ -88,7 +86,6 @@ func seedingHave(t *testing.T, base, assembly string) (have, total int, found bo
 	return 0, 0, false
 }
 
-// waitDownload polls until the task for assembly reaches a terminal state.
 func waitDownload(t *testing.T, base, assembly string) httpapi.DownloadStatus {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -106,8 +103,6 @@ func waitDownload(t *testing.T, base, assembly string) httpapi.DownloadStatus {
 	return httpapi.DownloadStatus{}
 }
 
-// TestControlPlane exercises the full participant loop against an in-process
-// origin + peer: registry, discover, track, per-chromosome + full download.
 func TestControlPlane(t *testing.T) {
 	originStore := openStore(t)
 	originCat := t.TempDir()
@@ -123,27 +118,23 @@ func TestControlPlane(t *testing.T) {
 	origin := httptest.NewServer(httpapi.NewHandler(originStore, cat, "", "", "", ""))
 	defer origin.Close()
 
-	// Peer: empty store + empty catalog, registry pointed at origin.
 	peerStore := openStore(t)
 	empty, _ := httpapi.ScanCatalog(t.TempDir())
 	peer := httptest.NewServer(httpapi.NewHandler(peerStore, empty, "", origin.URL, t.TempDir(), ""))
 	defer peer.Close()
 
-	// registry lists the genome with 3 segments.
 	var reg []httpapi.RegistryEntry
 	getJSON(t, origin.URL+"/registry", &reg)
 	if len(reg) != 1 || reg[0].Assembly != "GEN" || reg[0].Segments != 3 {
 		t.Fatalf("registry = %+v", reg)
 	}
 
-	// discover: peer holds none yet, but sees it via the registry.
 	var disc []httpapi.DiscoverEntry
 	getJSON(t, peer.URL+"/discover", &disc)
 	if len(disc) != 1 || disc[0].Have != 0 || disc[0].Total != 3 || disc[0].Local {
 		t.Fatalf("discover = %+v", disc)
 	}
 
-	// track: the genome appears in the peer's seeding at 0/3.
 	if code := postJSON(t, peer.URL+"/actions/manifest", map[string]any{"assembly": "GEN"}); code != http.StatusOK {
 		t.Fatalf("track status %d", code)
 	}
@@ -151,7 +142,6 @@ func TestControlPlane(t *testing.T) {
 		t.Fatalf("after track: %d/%d ok=%v", have, total, ok)
 	}
 
-	// per-chromosome download: only chr1.
 	postJSON(t, peer.URL+"/actions/download", map[string]any{"assembly": "GEN", "chroms": []string{"chr1"}})
 	if d := waitDownload(t, peer.URL, "GEN"); d.State != "done" {
 		t.Fatalf("chr1 download state %q", d.State)
@@ -160,7 +150,6 @@ func TestControlPlane(t *testing.T) {
 		t.Fatalf("after chr1 download: have=%d want 1", have)
 	}
 
-	// download the rest.
 	postJSON(t, peer.URL+"/actions/download", map[string]any{"assembly": "GEN"})
 	waitDownload(t, peer.URL, "GEN")
 	if have, total, _ := seedingHave(t, peer.URL, "GEN"); have != 3 || total != 3 {
@@ -168,8 +157,6 @@ func TestControlPlane(t *testing.T) {
 	}
 }
 
-// TestReconstruct downloads a genome then rebuilds its FASTA on disk, verifying
-// integrity; and checks reconstruct refuses when a segment is missing.
 func TestReconstruct(t *testing.T) {
 	originStore := openStore(t)
 	originCat := t.TempDir()
@@ -188,7 +175,6 @@ func TestReconstruct(t *testing.T) {
 	peer := httptest.NewServer(httpapi.NewHandler(peerStore, empty, "", origin.URL, peerManifestDir, ""))
 	defer peer.Close()
 
-	// Reconstruct before download → fails (missing segments).
 	if code := postJSON(t, peer.URL+"/actions/reconstruct", map[string]any{"assembly": "GEN", "output": "x.fa"}); code == http.StatusOK {
 		t.Fatal("reconstruct should fail before download")
 	}
@@ -215,7 +201,6 @@ func TestReconstruct(t *testing.T) {
 		t.Fatalf("fasta not written: %v", err)
 	}
 
-	// Path traversal and arbitrary absolute paths must be rejected with 400.
 	victim := filepath.Join(t.TempDir(), "victim.txt")
 	if err := os.WriteFile(victim, []byte("original"), 0o644); err != nil {
 		t.Fatal(err)
@@ -237,7 +222,6 @@ func TestReconstruct(t *testing.T) {
 		t.Fatalf("victim file was modified: %q", got)
 	}
 
-	// Symlink inside reconstructed/ must not be overwritten.
 	linkPath := filepath.Join(peerDataDir, "reconstructed", "link.fa")
 	if err := os.Symlink(victim, linkPath); err == nil {
 		if code := postJSON(t, peer.URL+"/actions/reconstruct", map[string]any{"assembly": "GEN", "output": "link.fa"}); code != http.StatusBadRequest {
@@ -249,8 +233,6 @@ func TestReconstruct(t *testing.T) {
 	}
 }
 
-// TestDeleteRefcount checks that deleting a genome frees only segments no other
-// held genome needs.
 func TestDeleteRefcount(t *testing.T) {
 	originStore := openStore(t)
 	originCat := t.TempDir()
@@ -271,14 +253,12 @@ func TestDeleteRefcount(t *testing.T) {
 		waitDownload(t, peer.URL, a)
 	}
 
-	// A and B share chr1 → 3 distinct segments held.
 	var st httpapi.Status
 	getJSON(t, peer.URL+"/status", &st)
 	if st.SegmentsHeld != 3 {
 		t.Fatalf("held = %d want 3", st.SegmentsHeld)
 	}
 
-	// Delete A: chr2-of-A is unique (deleted), chr1 is shared with B (kept).
 	resp, err := http.Post(peer.URL+"/actions/delete", "application/json", bytes.NewReader([]byte(`{"assembly":"A"}`)))
 	if err != nil {
 		t.Fatal(err)
@@ -290,7 +270,6 @@ func TestDeleteRefcount(t *testing.T) {
 		t.Fatalf("delete result = %+v want deleted 1 kept 1", res)
 	}
 
-	// B intact (still 2/2), store down to 2 segments.
 	if have, total, _ := seedingHave(t, peer.URL, "B"); have != 2 || total != 2 {
 		t.Fatalf("B after delete A: %d/%d", have, total)
 	}
@@ -300,7 +279,6 @@ func TestDeleteRefcount(t *testing.T) {
 	}
 }
 
-// TestUnseedKeepsSegments checks stop-seeding removes the manifest but not data.
 func TestUnseedKeepsSegments(t *testing.T) {
 	originStore := openStore(t)
 	originCat := t.TempDir()
@@ -330,28 +308,20 @@ func TestUnseedKeepsSegments(t *testing.T) {
 	}
 }
 
-// TestDeltaDownload verifies the in-node delta download path: a peer downloads
-// a recipe-backed delta genome, all recipe chunks land in its store, seeding
-// reports real chunk coverage, and the reference genome is auto-downloaded.
 func TestDeltaDownload(t *testing.T) {
-	// Reference genome (TAIR10) as an ordered slice so ReferenceHash is stable.
 	refChroms := []fasta.Chromosome{
-		{Name: "chr1", Sequence: bytes.Repeat([]byte("ACGT"), 25)}, // 100 B
-		{Name: "chr2", Sequence: bytes.Repeat([]byte("TGCA"), 25)}, // 100 B
+		{Name: "chr1", Sequence: bytes.Repeat([]byte("ACGT"), 25)},
+		{Name: "chr2", Sequence: bytes.Repeat([]byte("TGCA"), 25)},
 	}
 
 	originStore := openStore(t)
 	originCat := t.TempDir()
 
-	// TAIR10: two-chromosome manifest genome on the origin.
 	makeGenome(t, originStore, originCat, "TAIR10", "Arabidopsis thaliana", map[string][]byte{
 		"chr1": refChroms[0].Sequence,
 		"chr2": refChroms[1].Sequence,
 	})
 
-	// Ler0: a minimal delta against TAIR10.
-	// chr1: copy first 80 B from TAIR10 chr1, then 20 novel bytes.
-	// chr2: identical to TAIR10 chr2 (pure copy op).
 	ler0Chr1 := append(append([]byte(nil), refChroms[0].Sequence[:80]...), bytes.Repeat([]byte("T"), 20)...)
 	ler0Chr2 := refChroms[1].Sequence
 	d := &delta.Delta{
@@ -380,7 +350,6 @@ func TestDeltaDownload(t *testing.T) {
 		},
 	}
 
-	// Write the delta blob to disk so we can chunk it.
 	deltaPath := filepath.Join(t.TempDir(), "Ler0.delta.ghd")
 	if err := d.Write(deltaPath); err != nil {
 		t.Fatalf("write delta: %v", err)
@@ -390,7 +359,6 @@ func TestDeltaDownload(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Chunk the blob into small segments (32 B) and store them in originStore.
 	const chunkSize = 32
 	var chunks []delta.Chunk
 	for i := 0; i < len(blob); i += chunkSize {
@@ -416,20 +384,17 @@ func TestDeltaDownload(t *testing.T) {
 	origin := httptest.NewServer(httpapi.NewHandler(originStore, cat, "", "", "", ""))
 	defer origin.Close()
 
-	// Peer: empty store + empty catalog, registry pointed at origin.
 	peerStore := openStore(t)
 	empty, _ := httpapi.ScanCatalog(t.TempDir())
 	peer := httptest.NewServer(httpapi.NewHandler(peerStore, empty, "", origin.URL, t.TempDir(), ""))
 	defer peer.Close()
 
-	// discover: peer should see both TAIR10 (manifest) and Ler0 (delta).
 	var disc []httpapi.DiscoverEntry
 	getJSON(t, peer.URL+"/discover", &disc)
 	if len(disc) != 2 {
 		t.Fatalf("discover = %d entries, want 2: %+v", len(disc), disc)
 	}
 
-	// Download Ler0 via the node control plane.
 	postJSON(t, peer.URL+"/actions/download", map[string]any{"assembly": "Ler0"})
 	d1 := waitDownload(t, peer.URL, "Ler0")
 	if d1.State != "done" {
@@ -439,13 +404,11 @@ func TestDeltaDownload(t *testing.T) {
 		t.Fatalf("Ler0 total chunks %d, want %d", d1.Total, len(chunks))
 	}
 
-	// Seeding should list Ler0 as a delta with full chunk coverage.
 	have, total, ok := seedingHave(t, peer.URL, "Ler0")
 	if !ok || total != len(chunks) || have != len(chunks) {
 		t.Fatalf("Ler0 seeding: %d/%d ok=%v", have, total, ok)
 	}
 
-	// Ler0 download auto-started TAIR10 reference download.
 	d2 := waitDownload(t, peer.URL, "TAIR10")
 	if d2.State != "done" {
 		t.Fatalf("TAIR10 reference download state %q", d2.State)
@@ -456,8 +419,6 @@ func TestDeltaDownload(t *testing.T) {
 	}
 }
 
-// buildLer0Origin creates an origin with TAIR10 (manifest) and Ler0 (recipe
-// delta against TAIR10). Returns the origin server and the number of recipe chunks.
 func buildLer0Origin(t *testing.T) (*httptest.Server, int) {
 	t.Helper()
 	refChroms := []fasta.Chromosome{
@@ -529,8 +490,6 @@ func buildLer0Origin(t *testing.T) (*httptest.Server, int) {
 	return srv, len(chunks)
 }
 
-// TestDeltaUnseed verifies that unseeding a recipe-backed delta removes it from
-// the catalog but leaves all its chunks in the store.
 func TestDeltaUnseed(t *testing.T) {
 	origin, _ := buildLer0Origin(t)
 
@@ -564,8 +523,6 @@ func TestDeltaUnseed(t *testing.T) {
 	}
 }
 
-// TestDeltaDelete verifies that deleting a recipe-backed delta frees chunks
-// unique to it (none shared with the TAIR10 manifest segments).
 func TestDeltaDelete(t *testing.T) {
 	origin, numChunks := buildLer0Origin(t)
 
@@ -610,9 +567,6 @@ func TestDeltaDelete(t *testing.T) {
 	}
 }
 
-// TestDiscoverStaticMirrorRegistryJSON verifies that a node pointed at a static
-// object-storage mirror (which serves /registry.json instead of /registry) still
-// discovers its genomes cleanly.
 func TestDiscoverStaticMirrorRegistryJSON(t *testing.T) {
 	mirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

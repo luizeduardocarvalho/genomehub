@@ -50,7 +50,6 @@ func TestLibp2pDirectAndRelayedSegmentFetch(t *testing.T) {
 	}
 	defer downloader.Close()
 
-	// 1. Direct QUIC fetch
 	if err := downloader.Connect(ctx, peer.AddrInfo{ID: seeder.ID(), Addrs: seeder.Addrs()}); err != nil {
 		t.Fatalf("direct connect: %v", err)
 	}
@@ -62,7 +61,6 @@ func TestLibp2pDirectAndRelayedSegmentFetch(t *testing.T) {
 		t.Fatalf("direct payload mismatch")
 	}
 
-	// 2. Relayed Circuit v2 fetch (simulating NATed seeder reachable ONLY via relay)
 	relayedAddr, err := ReserveRelay(ctx, seeder, relayHost)
 	if err != nil {
 		t.Fatalf("reserve relay: %v", err)

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Self-contained 30-second live demo of GenomeHub Labs & Encrypted Vaults + Laptop BLAST.
-# Runs in a temporary directory and never modifies ~/.genomehub.
 set -euo pipefail
 
 BIN="${GENOMEHUB_BIN:-$(command -v genomehub || true)}"

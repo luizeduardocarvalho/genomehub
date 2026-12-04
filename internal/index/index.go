@@ -1,14 +1,3 @@
-// Package index maintains a reference-count index over content-addressed segments.
-//
-// Key layout (designed to share a BadgerDB instance with the segment store —
-// plain hex keys used by the store never collide with these prefixed keys):
-//
-//	seg:{hash}          → 8-byte LE int64  (byte length of the segment)
-//	ref:{hash}:{genome} → nil              (presence = genome references this hash)
-//
-// The two-key split avoids read-modify-write contention: each genome writes
-// its own ref: key independently, so concurrent imports never conflict.
-// Idempotency is free — writing the same ref: key twice is a no-op.
 package index
 
 import (
@@ -26,22 +15,19 @@ import (
 const (
 	segPrefix = "seg:"
 	refPrefix = "ref:"
-	hashLen   = 64 // blake3 hex digest is always 64 chars
+	hashLen   = 64
 )
 
-// Index wraps a BadgerDB instance and provides reference-counted segment tracking.
 type Index struct {
-	mu    sync.Mutex // serializes Put/Delete/Rebuild to avoid BadgerDB SSI phantom-write races
+	mu    sync.Mutex
 	db    *badger.DB
-	owned bool // true = we opened db, we must close it
+	owned bool
 }
 
-// New wraps an existing BadgerDB. The caller retains ownership and must close db.
 func New(db *badger.DB) *Index {
 	return &Index{db: db}
 }
 
-// Open opens a new BadgerDB at dir for exclusive use by this Index.
 func Open(dir string) (*Index, error) {
 	opts := badger.DefaultOptions(dir).WithLogger(nil)
 	db, err := badger.Open(opts)
@@ -51,7 +37,6 @@ func Open(dir string) (*Index, error) {
 	return &Index{db: db, owned: true}, nil
 }
 
-// Close closes the underlying DB only if this Index owns it.
 func (idx *Index) Close() error {
 	if idx.owned {
 		return idx.db.Close()
@@ -61,8 +46,6 @@ func (idx *Index) Close() error {
 
 func normHash(h string) string { return strings.TrimPrefix(h, "blake3:") }
 
-// Put records that genomeID references the segment identified by hash.
-// Idempotent: calling with the same (hash, genomeID) pair has no effect.
 func (idx *Index) Put(hash string, length int, genomeID string) error {
 	hash = normHash(hash)
 	idx.mu.Lock()
@@ -94,8 +77,6 @@ func (idx *Index) putLocked(hash string, length int, genomeID string) error {
 	return err
 }
 
-// Delete removes the reference from genomeID to hash.
-// If no references remain after deletion, the seg: entry is also removed.
 func (idx *Index) Delete(hash, genomeID string) error {
 	hash = normHash(hash)
 	idx.mu.Lock()
@@ -123,7 +104,6 @@ func (idx *Index) deleteLocked(hash, genomeID string) error {
 	})
 }
 
-// RefCount returns how many genomes reference hash.
 func (idx *Index) RefCount(hash string) (int, error) {
 	hash = normHash(hash)
 	prefix := []byte(refPrefix + hash + ":")
@@ -141,7 +121,6 @@ func (idx *Index) RefCount(hash string) (int, error) {
 	return count, err
 }
 
-// ReferencedBy returns the genome IDs that reference hash, sorted.
 func (idx *Index) ReferencedBy(hash string) ([]string, error) {
 	hash = normHash(hash)
 	prefixStr := refPrefix + hash + ":"
@@ -160,9 +139,6 @@ func (idx *Index) ReferencedBy(hash string) ([]string, error) {
 	return genomes, err
 }
 
-// Genomes returns all genome IDs present in the index, sorted.
-// Hash hex is always hashLen chars, so the genome ID starts at position hashLen+1
-// after stripping the "ref:" prefix.
 func (idx *Index) Genomes() ([]string, error) {
 	prefix := []byte(refPrefix)
 	seen := map[string]struct{}{}
@@ -173,9 +149,9 @@ func (idx *Index) Genomes() ([]string, error) {
 		defer it.Close()
 		for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
 			key := string(it.Item().Key())
-			rest := key[len(refPrefix):] // "{hash}:{genome}"
-			if len(rest) > hashLen+1 {   // sanity check
-				seen[rest[hashLen+1:]] = struct{}{} // skip "{hash}:"
+			rest := key[len(refPrefix):]
+			if len(rest) > hashLen+1 {
+				seen[rest[hashLen+1:]] = struct{}{}
 			}
 		}
 		return nil
@@ -191,26 +167,20 @@ func (idx *Index) Genomes() ([]string, error) {
 	return genomes, nil
 }
 
-// Stats holds aggregate deduplication metrics.
 type Stats struct {
 	Genomes         []string
 	TotalSegments   int
-	CoreBytes       int64            // shared by all N genomes (core genome)
-	PartialBytes    int64            // shared by 2..N-1 genomes
-	UniqueBytes     int64            // unique to exactly one genome
-	UniquePerGenome map[string]int64 // per-genome breakdown of unique bytes
-	StoredBytes     int64            // actual bytes in store (one copy per unique hash)
-	NaiveBytes      int64            // sum of all segment appearances across genomes
+	CoreBytes       int64
+	PartialBytes    int64
+	UniqueBytes     int64
+	UniquePerGenome map[string]int64
+	StoredBytes     int64
+	NaiveBytes      int64
 }
 
-// Summary computes aggregate deduplication stats across all indexed genomes.
-// It performs two passes over the index: one over ref: keys (in memory),
-// Summary scans both ref: and seg: inside a single read snapshot so concurrent
-// updates cannot produce inconsistent reference counts.
 func (idx *Index) Summary() (Stats, error) {
 	var stats Stats
 	err := idx.db.View(func(txn *badger.Txn) error {
-		// Pass 1: build hash → []genomeID map from all ref: entries.
 		hashRefs := map[string][]string{}
 		refPref := []byte(refPrefix)
 		refOpts := badger.DefaultIteratorOptions
@@ -227,7 +197,6 @@ func (idx *Index) Summary() (Stats, error) {
 		}
 		it.Close()
 
-		// Derive genome list from ref data.
 		genomeSet := map[string]struct{}{}
 		for _, gs := range hashRefs {
 			for _, g := range gs {
@@ -249,7 +218,6 @@ func (idx *Index) Summary() (Stats, error) {
 			stats.UniquePerGenome[g] = 0
 		}
 
-		// Pass 2: scan seg: entries in the same snapshot, categorise by ref count.
 		segPref := []byte(segPrefix)
 		segIt := txn.NewIterator(badger.DefaultIteratorOptions)
 		defer segIt.Close()
@@ -288,9 +256,6 @@ func (idx *Index) Summary() (Stats, error) {
 	return stats, err
 }
 
-// RemoveGenome deletes all index references for genomeID.
-// Segments with no remaining references also have their seg: entry removed.
-// O(total ref: entries) — fine for hundreds of genomes.
 func (idx *Index) RemoveGenome(genomeID string) error {
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
@@ -323,9 +288,6 @@ func (idx *Index) RemoveGenome(genomeID string) error {
 	return nil
 }
 
-// Rebuild drops all index entries and reconstructs them from the given manifest files.
-// All manifests are read and validated before dropping existing index keys so a
-// missing or malformed file never leaves the index wiped.
 func (idx *Index) Rebuild(manifestPaths []string) error {
 	type parsed struct {
 		genomeID string
@@ -362,7 +324,6 @@ func (idx *Index) Rebuild(manifestPaths []string) error {
 	return nil
 }
 
-// dropIndexKeys deletes all seg: and ref: keys in batches.
 func (idx *Index) dropIndexKeys() error {
 	for _, prefix := range []string{segPrefix, refPrefix} {
 		pfx := []byte(prefix)

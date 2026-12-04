@@ -1,17 +1,9 @@
 #!/usr/bin/env bash
-# Brings up a local swarm for watching with `genomehub top` / `genomehub status`:
-#   - tracker on :9000
-#   - origin node on :8101 (holds TAIR10 + the Ler0 delta, from scripts/seed.sh)
-#   - two peer nodes on :8102 / :8103, each pre-filled with TAIR10 by downloading
-#     from the swarm, so all three are TAIR10 seeders.
-# Each store is owned by exactly one process (badger locks), so peers are filled
-# while down, then brought online. Logs in sim/logs/. Stop with scripts/swarm-down.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 [ -d sim/origin-store ] && [ -d sim/catalog ] || { echo "run scripts/seed.sh first"; exit 1; }
 
-# Stop any previously running swarm before wiping peer stores.
 scripts/swarm-down.sh >/dev/null 2>&1 || true
 
 cleanup_on_err() {

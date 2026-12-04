@@ -64,7 +64,7 @@ test.describe('catalog', () => {
     await page.locator('.glist li').first().waitFor();
     await page.getByRole('searchbox', { name: 'Search genomes' }).fill('aspergillus');
     await page.getByRole('group', { name: 'Filter by level' }).getByRole('button', { name: /^Chromosome/ }).click();
-    await page.waitForTimeout(400); // past the search debounce
+    await page.waitForTimeout(400);
     await expect(page).toHaveURL(/q=aspergillus/);
     await expect(page).toHaveURL(/level=Chromosome/);
     await expect(page.locator('.glist li')).toHaveCount(2);
@@ -101,7 +101,6 @@ test.describe('genome page', () => {
     await expect(page.getByRole('link', { name: 'GCF_000011425.1 ↗' })).toHaveAttribute('href', 'https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000011425.1/');
     const lineage = page.getByRole('list', { name: 'Taxonomic lineage' });
     await expect(lineage.getByRole('listitem')).toHaveCount(8);
-    // Links with a query string must stay client-side (no reload, registry reused).
     await page.evaluate(() => ((window as unknown as { __spa: boolean }).__spa = true));
     await lineage.getByRole('link', { name: 'Aspergillaceae' }).click();
     expect(await page.evaluate(() => (window as unknown as { __spa?: boolean }).__spa)).toBe(true);
@@ -120,7 +119,6 @@ test.describe('genome page', () => {
     await expect(page.getByRole('button', { name: 'copied ✓' })).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('genomehub download ASM1142v1');
 
-    // Pick two sequences from the table.
     await page.locator('.segmented label', { hasText: 'Sequences' }).click();
     await expect(page.locator('.problems')).toContainText('Select at least one sequence');
     await expect(page.getByRole('button', { name: 'copy' }).first()).toBeDisabled();
@@ -128,18 +126,15 @@ test.describe('genome page', () => {
     await page.getByRole('checkbox', { name: 'Select NC_066259.1' }).check();
     await expect(cmd).toHaveText('$ genomehub download ASM1142v1 --chrom NC_066257.1,NC_066259.1 --output ASM1142v1.subset.fa');
 
-    // BGZF + index.
     await page.locator('.segmented label', { hasText: 'BGZF' }).click();
     await page.getByRole('checkbox', { name: /\.fai index/ }).check();
     await expect(cmd).toHaveText('$ genomehub download ASM1142v1 --chrom NC_066257.1,NC_066259.1 --output ASM1142v1.subset.fa.bgz --fai');
 
-    // gzip cannot be indexed: the builder says why and refuses to copy.
     await page.locator('.segmented label', { hasText: 'gzip' }).click();
     await expect(page.locator('.problems')).toContainText('cannot index plain gzip');
     await expect(page.getByRole('button', { name: 'copy' }).first()).toBeDisabled();
     await page.getByRole('checkbox', { name: /\.fai index/ }).uncheck();
 
-    // Regions are validated against real sequence names and lengths.
     await page.locator('.segmented label', { hasText: 'Regions' }).click();
     const regions = page.getByRole('textbox', { name: /One region per line/ });
     await regions.fill('NC_066257.1:1-1,000\nchrX:5-10');
@@ -175,7 +170,6 @@ test.describe('genome page', () => {
     await expect(cmd).not.toContainText('--no-verify');
     await page.getByRole('checkbox', { name: /without signature verification/ }).check();
     await expect(cmd).toHaveText('$ genomehub download ASM294v2 --no-verify');
-    // No taxonomy for this one: those facts are omitted, not dashed.
     await expect(page.locator('.facts')).not.toContainText('Accession');
     await expect(page.getByRole('list', { name: 'Taxonomic lineage' })).toHaveCount(0);
   });
@@ -192,7 +186,7 @@ test.describe('genome page', () => {
   });
 
   test('a genome without a published summary still works', async ({ page }) => {
-    await page.goto('/genomes/TGA4'); // in the registry, no summary fixture
+    await page.goto('/genomes/TGA4');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Toxoplasma gondii ME49');
     await expect(page.getByText('has not published a sequence list')).toBeVisible();
     await page.locator('.segmented label', { hasText: 'Sequences' }).click();

@@ -8,10 +8,6 @@ const (
 	groupPlumbing   = "plumbing"
 )
 
-// assignCommandGroups organizes `genomehub --help` into clear user-facing
-// sections so researchers immediately see the core commands instead of a flat
-// 30-command wall. Kept in z_groups.go so its init() runs after all sibling
-// command files have registered themselves on rootCmd.
 func assignCommandGroups(root *cobra.Command) {
 	root.AddGroup(
 		&cobra.Group{ID: groupResearcher, Title: "Researcher Commands:"},
@@ -20,7 +16,6 @@ func assignCommandGroups(root *cobra.Command) {
 	)
 
 	groups := map[string]string{
-		// Core researcher workflow
 		"download":    groupResearcher,
 		"search":      groupResearcher,
 		"import":      groupResearcher,
@@ -39,7 +34,6 @@ func assignCommandGroups(root *cobra.Command) {
 		"blast":       groupResearcher,
 		"vault":       groupResearcher,
 
-		// Nodes, seeding, mirrors, TUIs, compute workers
 		"seed":        groupInfra,
 		"node":        groupInfra,
 		"serve":       groupInfra,
@@ -55,7 +49,6 @@ func assignCommandGroups(root *cobra.Command) {
 		"work":        groupInfra,
 		"keygen":      groupInfra,
 
-		// Low-level storage, alignment, and diagnostics plumbing
 		"delta":             groupPlumbing,
 		"reconstruct-delta": groupPlumbing,
 		"delta-publish":     groupPlumbing,
@@ -75,8 +68,4 @@ func assignCommandGroups(root *cobra.Command) {
 			c.GroupID = gid
 		}
 	}
-}
-
-func init() {
-	assignCommandGroups(rootCmd)
 }

@@ -154,7 +154,6 @@ func runSimilar(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-// sketchFASTA reads a FASTA and computes its sketch.
 func sketchFASTA(assembly, path string, kmer, size int) (sketch.Sketch, error) {
 	chroms, err := fasta.Read(path)
 	if err != nil {
@@ -167,9 +166,6 @@ func sketchFASTA(assembly, path string, kmer, size int) (sketch.Sketch, error) {
 	return sketch.Compute(assembly, seqs, kmer, size), nil
 }
 
-// loadOrComputeSketch returns a persisted sketch for assembly if one exists under
-// sketchDir() (the fast path — routing becomes a lookup), otherwise computes it
-// from the FASTA at path.
 func loadOrComputeSketch(assembly, path string, kmer, size int) (sketch.Sketch, error) {
 	if s, err := sketch.Read(filepath.Join(sketchDir(), assembly+".sketch.json")); err == nil && s.Kmer == kmer && s.Size == size {
 		fmt.Fprintf(os.Stderr, "  using stored sketch for %s\n", assembly)

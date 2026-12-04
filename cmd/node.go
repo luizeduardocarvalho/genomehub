@@ -41,14 +41,9 @@ var (
 	nodeSchedule       string
 	nodeBloomThreshold int
 
-	// nodeNewTunnel is set by `seed --tunnel`: a fresh Cloudflare quick tunnel
-	// takes a minute or two to become reachable from the tracker, so early
-	// "can't reach you" rejections are explained instead of shown as failures.
 	nodeNewTunnel bool
 )
 
-// nodeFirstAnnounceRetry is how soon a node retries until its first announce
-// succeeds (then it settles into the heartbeat interval).
 const nodeFirstAnnounceRetry = 10 * time.Second
 
 var nodeCmd = &cobra.Command{
@@ -110,8 +105,6 @@ func runNode(_ *cobra.Command, _ []string) error {
 		id = advertise
 	}
 
-	// Stable cryptographic identity: the node id becomes its public key and
-	// announce/leave are signed, so no other node can announce or leave as it.
 	var idSigner *sign.Signer
 	if nodeIdentity != "" {
 		sg, lerr := sign.LoadSigner(nodeIdentity)
@@ -192,8 +185,6 @@ func runNode(_ *cobra.Command, _ []string) error {
 			}
 			switch {
 			case !everAnnounced && nodeNewTunnel && errors.As(err, &te) && te.status == http.StatusUnprocessableEntity:
-				// The tracker spot-checks segments at our address and cannot
-				// reach the brand-new tunnel yet.
 				if waitingSince.IsZero() {
 					waitingSince = time.Now()
 					fmt.Fprintf(os.Stderr, "waiting for the tracker to reach %s: new Cloudflare tunnels usually take 1-2 minutes to become reachable; retrying every %s\n", advertise, nodeFirstAnnounceRetry)
@@ -209,7 +200,6 @@ func runNode(_ *cobra.Command, _ []string) error {
 		everAnnounced = true
 		retryCh = nil
 		announced = true
-		// log only when the held count changes, so re-announces are quiet
 		if len(hashes) != prevHeld {
 			if body.Bloom != nil {
 				fmt.Fprintf(os.Stderr, "announced %d held segments (bloom filter, %d bytes)\n", len(hashes), len(body.Bloom.Bits))
@@ -242,7 +232,6 @@ func runNode(_ *cobra.Command, _ []string) error {
 	}
 	syncSchedule()
 
-	// heartbeat loop + signal handling
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	hb := nodeHeartbeat
@@ -262,7 +251,6 @@ func runNode(_ *cobra.Command, _ []string) error {
 		if d <= 0 {
 			return
 		}
-		// Add 100ms cushion so time.Now() is strictly past the boundary.
 		d += 100 * time.Millisecond
 		if schedTimer == nil {
 			schedTimer = time.NewTimer(d)
@@ -302,8 +290,6 @@ func runNode(_ *cobra.Command, _ []string) error {
 			retryCh = nil
 			syncSchedule()
 		case <-ticker.C:
-			// re-announce content each tick while inside the schedule window so
-			// the tracker reflects segments gained since startup and stays fresh.
 			syncSchedule()
 		}
 	}
@@ -319,8 +305,6 @@ type announceBody struct {
 	Signature string                   `json:"sig,omitempty"`
 }
 
-// buildAnnounceBody builds an announce payload, switching to a compact 1% FP
-// Bloom filter when bloomThreshold > 0 and len(hashes) > bloomThreshold.
 func buildAnnounceBody(nodeID, advertise, kind string, hashes []string, bloomThreshold int, sg *sign.Signer) announceBody {
 	body := announceBody{
 		NodeID:  nodeID,
@@ -341,9 +325,6 @@ func buildAnnounceBody(nodeID, advertise, kind string, hashes []string, bloomThr
 	return body
 }
 
-// signBody fills the timestamp and ed25519 signature over the tracker's
-// canonical message, proving this node owns its identity. No-op without an
-// identity key (unsigned announce, backward compatible).
 func signBody(op string, b *announceBody, sg *sign.Signer) {
 	if sg == nil {
 		return
@@ -355,7 +336,6 @@ func signBody(op string, b *announceBody, sg *sign.Signer) {
 
 var trackerHTTP = &http.Client{Timeout: 10 * time.Second}
 
-// trackerPost POSTs a JSON body and treats any non-2xx as an error.
 func trackerPost(base, path string, body announceBody) error {
 	data, err := json.Marshal(body)
 	if err != nil {
@@ -373,8 +353,6 @@ func trackerPost(base, path string, body announceBody) error {
 	return nil
 }
 
-// trackerError is a non-2xx tracker reply, with the tracker's own explanation
-// (e.g. "node does not serve announced segment ... (status 404)").
 type trackerError struct {
 	path   string
 	status int

@@ -11,7 +11,6 @@ import (
 func TestTailLargeFileReadsRecentEvents(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "events.jsonl")
 	pad := strings.Repeat("x", 1024)
-	// Write >300 KiB so Tail exercises the seek-from-end path.
 	for i := 0; i < 320; i++ {
 		events.Append(p, events.Event{
 			Op:       events.Download,

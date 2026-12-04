@@ -116,8 +116,8 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		return err
 	}
 
-	seen := map[string]struct{}{}     // segment hashes already handled (dedup across genomes)
-	liveKeys := map[string]struct{}{} // all relative keys belonging to this mirror run
+	handledSegments := map[string]struct{}{}
+	liveKeys := map[string]struct{}{}
 	var segWritten, segSkipped int
 	var segWrittenBytes, segSkippedBytes int64
 
@@ -131,20 +131,17 @@ func runMirror(_ *cobra.Command, _ []string) error {
 			return nil
 		}
 		hash = strings.TrimPrefix(hash, "blake3:")
-		if _, ok := seen[hash]; ok {
+		if _, ok := handledSegments[hash]; ok {
 			return nil
 		}
 		key := "segments/" + hash
 		liveKeys[key] = struct{}{}
 
-		// Incremental fast path: segments are immutable and content-addressed,
-		// so an existing file of the expected size does not need to be re-read
-		// from BadgerDB or rewritten to disk.
 		if !mirrorForce {
 			if dst, err := mirrorTargetPath(mirrorOut, key); err == nil {
 				if fi, serr := os.Stat(dst); serr == nil && fi.Mode().IsRegular() {
 					if (expectedLen > 0 && fi.Size() == int64(expectedLen)) || (expectedLen <= 0 && fi.Size() > 0) {
-						seen[hash] = struct{}{}
+						handledSegments[hash] = struct{}{}
 						segSkipped++
 						segSkippedBytes += fi.Size()
 						return nil
@@ -160,17 +157,14 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		if err := writeMirror(mirrorOut, key, data); err != nil {
 			return err
 		}
-		seen[hash] = struct{}{}
+		handledSegments[hash] = struct{}{}
 		segWritten++
 		segWrittenBytes += int64(len(data))
 		return nil
 	}
 
-	// registry.json: a browsable catalog summary (same shape as GET /registry),
-	// so a static front-end can list genomes straight from the mirror.
 	registry := make([]httpapi.RegistryEntry, 0, len(cat.Manifests))
 
-	// Manifests + their segments + (optional) signatures.
 	for a, path := range cat.Manifests {
 		raw, err := os.ReadFile(path)
 		if err != nil {
@@ -208,7 +202,6 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		registry = append(registry, summary.RegistryEntry)
 	}
 
-	// Raw delta blobs (skipped if superseded by a chunked recipe for the same assembly).
 	for a, path := range cat.Deltas {
 		if _, hasRecipe := cat.Recipes[a]; hasRecipe {
 			continue
@@ -228,7 +221,6 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		registry = append(registry, httpapi.RegistryEntry{Assembly: a, Kind: "delta", Segments: 1})
 	}
 
-	// Recipe-backed deltas: the recipe plus each of its chunk segments.
 	for a, path := range cat.Recipes {
 		raw, err := os.ReadFile(path)
 		if err != nil {
@@ -254,7 +246,6 @@ func runMirror(_ *cobra.Command, _ []string) error {
 		registry = append(registry, httpapi.RegistryEntry{Assembly: a, Kind: "delta", Segments: len(r.Chunks)})
 	}
 
-	// Sort registry deterministically so unchanged re-mirrors produce identical bytes.
 	sort.Slice(registry, func(i, j int) bool { return registry[i].Assembly < registry[j].Assembly })
 	regBytes, err := json.MarshalIndent(registry, "", "  ")
 	if err != nil {
@@ -274,8 +265,6 @@ func runMirror(_ *cobra.Command, _ []string) error {
 			return err
 		}
 	} else {
-		// Keep a previously published requirement: dropping it silently would
-		// stop warning outdated clients.
 		liveKeys[clientCompatFile] = struct{}{}
 	}
 
@@ -311,11 +300,6 @@ func runMirror(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-// checkPassThroughSigs verifies every existing <file>.sig the mirror would
-// publish unchanged (no --sign-key) against the trusted keys, before anything is
-// written. A signature that does not verify (stale after an edit, or made with
-// another key) would be published as "signed" yet rejected by every client, so
-// the run stops and names each one instead.
 func checkPassThroughSigs(cat *httpapi.Catalog, keySpec string) error {
 	keys, err := sign.ResolvePublicKeys(keySpec)
 	if err != nil {
@@ -339,7 +323,7 @@ func checkPassThroughSigs(cat *httpapi.Catalog, keySpec string) error {
 	for _, p := range paths {
 		sig, err := os.ReadFile(p + ".sig")
 		if os.IsNotExist(err) {
-			continue // unsigned: published without a signature, reported as unsigned
+			continue
 		}
 		if err != nil {
 			return fmt.Errorf("read %s.sig: %w", p, err)
@@ -362,9 +346,6 @@ func checkPassThroughSigs(cat *httpapi.Catalog, keySpec string) error {
 		len(bad), shortKeys(keys), strings.Join(bad, "\n  "))
 }
 
-// mirrorSig returns the detached signature to write for a manifest: a fresh one
-// when a signer is supplied (over the exact served bytes), else the existing
-// <manifest>.sig beside the file, which checkPassThroughSigs has verified.
 func mirrorSig(signer *sign.Signer, manifestPath string, raw []byte) ([]byte, bool) {
 	if signer != nil {
 		return signer.Sign(raw), true
@@ -414,9 +395,6 @@ func writeMirrorIncremental(outDir, key string, data []byte, force bool) error {
 	return os.WriteFile(p, data, 0o644)
 }
 
-// pruneMirror removes files under segments/, genomes/, and deltas/ in outDir
-// that are not present in liveKeys, plus any emptied assembly directories under
-// genomes/.
 func pruneMirror(outDir string, liveKeys map[string]struct{}) (int, error) {
 	cleanRoot := filepath.Clean(outDir)
 	pruned := 0
@@ -452,16 +430,13 @@ func pruneMirror(outDir string, liveKeys map[string]struct{}) (int, error) {
 		if err != nil {
 			return pruned, err
 		}
-		// Clean up empty directories bottom-up (e.g. genomes/<removed-assembly>).
 		for i := len(dirs) - 1; i >= 0; i-- {
-			_ = os.Remove(dirs[i]) // succeeds only if empty
+			_ = os.Remove(dirs[i])
 		}
 	}
 	return pruned, nil
 }
 
-// mirrorClientCompat validates the --min-client-version / --client-notice pair
-// and renders client.json, or returns nil when no requirement was given.
 func mirrorClientCompat(minVersion, notice string) ([]byte, error) {
 	minVersion = strings.TrimPrefix(strings.TrimSpace(minVersion), "v")
 	notice = strings.TrimSpace(notice)

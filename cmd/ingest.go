@@ -144,7 +144,6 @@ func runIngest(_ *cobra.Command, args []string) error {
 		downloadURL = srcURL
 	}
 
-	// Explicit flags override auto-detected metadata.
 	if ingestAssembly != "" {
 		meta.Assembly = ingestAssembly
 	}
@@ -339,8 +338,6 @@ func runIngest(_ *cobra.Command, args []string) error {
 	return nil
 }
 
-// fetchNCBIMeta resolves an accession's assembly metadata. The taxonomic
-// lineage is best-effort: a lookup failure is reported but never blocks ingest.
 func fetchNCBIMeta(apiBase, accession string) (ingestMeta, error) {
 	c := ncbi.New(apiBase)
 	a, err := c.AssemblyByAccession(accession)

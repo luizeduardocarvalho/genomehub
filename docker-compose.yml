@@ -1,12 +1,3 @@
-# Simulates the server/client boundary with containers. One origin node serves a
-# pre-seeded store + catalog (run scripts/seed.sh on the host first); two client
-# nodes download the same genome under different cache states to show the
-# bandwidth difference. This scales to multi-node later: a peer is just a client
-# that also runs `serve`.
-#
-#   scripts/seed.sh         # host-side: import TAIR10, build Ler0 delta into ./sim
-#   docker compose up --build
-
 services:
   origin:
     build: .
@@ -22,7 +13,6 @@ services:
       timeout: 2s
       retries: 15
 
-  # Empty store: must pull the reference (TAIR10) segments AND the Ler0 delta.
   client-cold:
     build: .
     depends_on:
@@ -32,8 +22,6 @@ services:
     volumes:
       - client-cold-store:/data/store
 
-  # Warm store: download TAIR10 first (the reference), then Ler0 costs only the
-  # delta — the bandwidth win, demonstrated across the network boundary.
   client-warm:
     build: .
     depends_on:

@@ -1,6 +1,3 @@
-# GenomeHub installer (Windows).
-#   irm https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/install.ps1 | iex
-# Downloads the latest release, installs to %USERPROFILE%\genomehub, adds it to PATH.
 $ErrorActionPreference = "Stop"
 
 $repo = "luizeduardocarvalho/genomehub"
@@ -47,7 +44,6 @@ try {
 	Remove-Item -Recurse -Force $tmpDir -ErrorAction SilentlyContinue
 }
 
-# Add to the user PATH if not already present.
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 $entries = @()
 if (-not [string]::IsNullOrWhiteSpace($userPath)) {

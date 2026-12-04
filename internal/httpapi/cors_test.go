@@ -34,7 +34,6 @@ func TestCORS(t *testing.T) {
 		}
 	}
 
-	// Preflight OPTIONS should short-circuit with 204 and not call inner.
 	called = 0
 	req := httptest.NewRequest(http.MethodOptions, "/registry", nil)
 	rec := httptest.NewRecorder()
@@ -49,7 +48,6 @@ func TestCORS(t *testing.T) {
 		t.Fatalf("OPTIONS: ACAO = %q, want *", got)
 	}
 
-	// Mutating methods must NOT receive permissive CORS headers.
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch} {
 		called = 0
 		req := httptest.NewRequest(method, "/actions/download", nil)

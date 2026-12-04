@@ -8,8 +8,6 @@ import (
 
 const promContentType = "text/plain; version=0.0.4; charset=utf-8"
 
-// handleMetrics exposes node operational metrics in Prometheus text exposition
-// format (zero external dependencies).
 func (srv *server) handleMetrics(w http.ResponseWriter, _ *http.Request) {
 	hashes, _ := srv.store.ListHashes()
 	cur := srv.cur()

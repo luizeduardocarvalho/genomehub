@@ -30,7 +30,6 @@ func TestPeersManyExactBloomAndExpiry(t *testing.T) {
 	if fmt.Sprint(got.Peers) != fmt.Sprint(want) {
 		t.Errorf("peers = %v, want %v (hashes without holders omitted)", got.Peers, want)
 	}
-	// Same answers as the per-hash route.
 	for h, p := range want {
 		if fmt.Sprint(r.peers(h)) != fmt.Sprint(p) {
 			t.Errorf("peers(%s) = %v, batch = %v", h, r.peers(h), p)

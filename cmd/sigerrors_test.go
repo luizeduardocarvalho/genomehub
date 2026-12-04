@@ -13,9 +13,6 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/store"
 )
 
-// sigMirror serves REF signed by a fresh key. advertise picks what /pubkey
-// returns given that key ("" = 404); sigStatus, when set, answers every
-// manifest.sig request with that status instead.
 func sigMirror(t *testing.T, advertise func(signerKey string) string, sigStatus int) (srvURL, signerKey string) {
 	t.Helper()
 	signer, originStore, catDir, _ := buildSignedTestFixture(t)
@@ -112,7 +109,6 @@ func TestUntrustedSignatureWithPinnedKeySaysHowToUnpin(t *testing.T) {
 
 func TestSignatureMismatchUnderTrustedMirrorKeyCallsOutTampering(t *testing.T) {
 	trusted := newKey(t)
-	// The mirror claims the trusted key, but REF was signed by another one.
 	srv, _ := sigMirror(t, func(string) string { return trusted }, 0)
 	_, err := sigClient(t, srv, []string{trusted}, trustBuiltin).fetchGenome("REF")
 	wantAll(t, err, "the file was altered", "Do not bypass this with --no-verify", "--tracker none")

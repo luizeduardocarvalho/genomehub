@@ -136,7 +136,6 @@ func runDelta(_ *cobra.Command, _ []string) error {
 		}
 	}
 
-	// ── Summary ───────────────────────────────────────────────
 	copyBases := d.TotalBases - d.LiteralBases
 	savedPct := 0.0
 	if d.TotalBases > 0 {
@@ -165,10 +164,6 @@ func runReconstructDelta(_ *cobra.Command, _ []string) error {
 		return fmt.Errorf("read delta: %w", err)
 	}
 
-	// Resolve the reference, in priority order:
-	//   1. explicit --reference FASTA
-	//   2. explicit --reference-manifest (reconstruct from store)
-	//   3. the manifest recorded in the delta itself (reconstruct from store)
 	refManifest := rdRefManifest
 	if refManifest == "" && rdReference == "" {
 		refManifest = d.RefManifest
@@ -212,8 +207,6 @@ func runReconstructDelta(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-// parseNamePath splits "name:path" into its parts, without misinterpreting a
-// Windows drive path (e.g. "C:\data\ref.fa" or "C:/data/ref.fa") as name="C".
 func parseNamePath(s string) (name, path string, err error) {
 	if len(s) >= 3 && ((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z')) && s[1] == ':' && (s[2] == '\\' || s[2] == '/') {
 		return "", "", fmt.Errorf("expected name:path, got bare drive path %q", s)

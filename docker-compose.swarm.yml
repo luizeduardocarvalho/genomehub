@@ -1,29 +1,3 @@
-# Multi-node swarm in containers: tracker + origin + two peers, each node in its
-# own container with its own store volume (no shared-filesystem badger-lock
-# quirks). Peers are filled by a one-shot init container (downloads TAIR10 from
-# the swarm) that exits before the peer's node starts on the same volume — badger
-# locks a store to one process, so init and node never run concurrently.
-#
-#   scripts/seed.sh                              # host: seed ./sim (origin store + catalog)
-#
-# One-shot (build, run the client download, tear down):
-#   docker compose -f docker-compose.swarm.yml up --build \
-#     --abort-on-container-exit --exit-code-from client
-#
-# Long-lived swarm to watch + drive by hand:
-#   docker compose -f docker-compose.swarm.yml up -d tracker origin peer1 peer2
-#   # run a client against the running swarm — MUST use --no-deps, otherwise
-#   # compose re-runs peer-init, which collides with the live peer node on the
-#   # same store volume (badger locks a store to one process) and fails:
-#   docker compose -f docker-compose.swarm.yml run --rm --no-deps client
-#
-# Watch from the host (ports published below):
-#   ./genomehub top    --tracker http://localhost:9000 --interval 1s
-#   ./genomehub status --server  http://localhost:8081   # one node, flat panel
-#   # interactive tabbed TUI (Discover/Seeding/..., T/U/D/c/X/S actions):
-#   ./genomehub dash --server http://localhost:8081 --tracker http://localhost:9000 --id http://peer1:8080
-#   ./genomehub dash --server http://localhost:8080 --tracker http://localhost:9000 --id http://origin:8080
-
 services:
   tracker:
     build: .
@@ -53,9 +27,6 @@ services:
       timeout: 2s
       retries: 15
 
-  # peer1: fill the volume (one-shot), then serve from it.
-  # Mount the full /data directory so cached manifests (/data/manifests) and
-  # activity log (/data/events.jsonl) persist from init into the peer node.
   peer1-init:
     build: .
     command: ["--store", "/data/store", "download", "--tracker", "http://tracker:9000",
@@ -112,8 +83,6 @@ services:
       timeout: 2s
       retries: 15
 
-  # one-shot: download Ler0 from the swarm in parallel — segments spread across
-  # origin + peer1 + peer2. Watch the status panels light up together.
   client:
     build: .
     command: ["--store", "/data/store", "download", "--tracker", "http://tracker:9000",

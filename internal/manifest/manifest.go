@@ -38,7 +38,7 @@ type Manifest struct {
 	License       string       `json:"license,omitempty"`
 	AnnotationURL string       `json:"annotation_url,omitempty"`
 	Notes         string       `json:"notes,omitempty"`
-	AssemblyLevel string       `json:"assembly_level,omitempty"` // NCBI level: Complete Genome, Chromosome, Scaffold, Contig
+	AssemblyLevel string       `json:"assembly_level,omitempty"`
 	Lineage       *Lineage     `json:"lineage,omitempty"`
 	TotalBases    int          `json:"total_bases"`
 	Encoding      string       `json:"encoding"`
@@ -48,12 +48,7 @@ type Manifest struct {
 	Chromosomes   []Chromosome `json:"chromosomes"`
 }
 
-// Lineage is the organism's NCBI taxonomic classification at the major ranks.
-// Every rank is optional: NCBI omits ranks a taxon does not have.
 type Lineage struct {
-	// Domain is the top-level group: Eukaryota, Bacteria or Archaea, and
-	// "Viruses" for acellular organisms, which NCBI files under an acellular
-	// root instead of a domain.
 	Domain  string `json:"domain,omitempty"`
 	Kingdom string `json:"kingdom,omitempty"`
 	Phylum  string `json:"phylum,omitempty"`
@@ -80,7 +75,6 @@ func Read(path string) (*Manifest, error) {
 	return Parse(data)
 }
 
-// Parse decodes a manifest from its JSON bytes.
 func Parse(data []byte) (*Manifest, error) {
 	var m Manifest
 	if err := json.Unmarshal(data, &m); err != nil {

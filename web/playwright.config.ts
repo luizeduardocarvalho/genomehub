@@ -2,8 +2,6 @@ import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 4174;
 
-// E2E runs against the production build (`vite preview`), with catalog and
-// tracker responses served from e2e/fixtures so runs are hermetic.
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,

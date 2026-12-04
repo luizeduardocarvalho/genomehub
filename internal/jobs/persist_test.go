@@ -32,7 +32,6 @@ func TestPersistentQueueSurvivesRestart(t *testing.T) {
 		t.Fatalf("Claim 2 = (%+v, %v), want %s", c2, ok, j2.ID)
 	}
 
-	// Simulate coordinator restart by opening a fresh Queue from the same file.
 	q2, err := OpenQueue(statePath, 5*time.Minute)
 	if err != nil {
 		t.Fatalf("OpenQueue reload: %v", err)
@@ -52,13 +51,11 @@ func TestPersistentQueueSurvivesRestart(t *testing.T) {
 		t.Fatalf("reloaded job 2 mismatch: %+v", list[2])
 	}
 
-	// Sequence number continues cleanly without ID collision.
 	j4 := q2.Enqueue("T", "Q", "chr4", "asm5", 500)
 	if j4.ID != "job-4" {
 		t.Fatalf("next job ID after reload = %q, want job-4", j4.ID)
 	}
 
-	// Re-opening with a tiny timeout automatically reclaims expired claimed jobs.
 	time.Sleep(15 * time.Millisecond)
 	q3, err := OpenQueue(statePath, 5*time.Millisecond)
 	if err != nil {

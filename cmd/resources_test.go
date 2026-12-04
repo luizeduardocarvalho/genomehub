@@ -41,10 +41,10 @@ func TestParseAndApplyCPULimit(t *testing.T) {
 		{"", 8, 0, false},
 		{"0", 8, 0, false},
 		{"50%", 8, 4, false},
-		{"10%", 4, 1, false}, // floors to at least 1
+		{"10%", 4, 1, false},
 		{"100%", 8, 8, false},
 		{"2", 8, 2, false},
-		{"16", 8, 8, false}, // clamped to host numCPU
+		{"16", 8, 8, false},
 		{"0%", 8, 0, true},
 		{"150%", 8, 0, true},
 		{"-2", 8, 0, true},

@@ -39,7 +39,6 @@ describe('checkRegion', () => {
     expect(checkRegion('Chr1:1-100', seqs)).toBeUndefined();
     expect(checkRegion('chr1:1-100', seqs)).toMatch(/not a sequence/);
     expect(checkRegion('ChrM:400000-400010', seqs)).toMatch(/past the end/);
-    // Without a sequence list, only syntax is checked.
     expect(checkRegion('anything:1-2', undefined)).toBeUndefined();
   });
 });

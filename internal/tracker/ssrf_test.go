@@ -49,7 +49,6 @@ func TestVerifyAnnounceRejectsRedirectAndTraversalHashes(t *testing.T) {
 	}))
 	defer secretTarget.Close()
 
-	// Malicious peer redirects HEAD /segments/... to another internal server.
 	redirPeer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, secretTarget.URL+"/secret", http.StatusFound)
 	}))
@@ -60,7 +59,6 @@ func TestVerifyAnnounceRejectsRedirectAndTraversalHashes(t *testing.T) {
 	srv := httptest.NewServer(reg.Handler())
 	defer srv.Close()
 
-	// 1) Redirect must not be followed and announce must fail.
 	body, _ := json.Marshal(map[string]any{
 		"node_id": "evil-redir",
 		"address": redirPeer.URL,
@@ -78,7 +76,6 @@ func TestVerifyAnnounceRejectsRedirectAndTraversalHashes(t *testing.T) {
 		t.Fatal("tracker followed HTTP redirect to internal target")
 	}
 
-	// 2) Traversal hash must be rejected before probing.
 	body2, _ := json.Marshal(map[string]any{
 		"node_id": "evil-hash",
 		"address": redirPeer.URL,
@@ -93,7 +90,6 @@ func TestVerifyAnnounceRejectsRedirectAndTraversalHashes(t *testing.T) {
 		t.Fatalf("traversal hash status = %d, want 422", resp2.StatusCode)
 	}
 
-	// 3) Cloud metadata IP must be rejected at announce with 400.
 	body3, _ := json.Marshal(map[string]any{
 		"node_id": "evil-imds",
 		"address": "http://169.254.169.254",

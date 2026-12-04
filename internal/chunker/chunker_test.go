@@ -62,7 +62,6 @@ func TestSplitLocalityInsert(t *testing.T) {
 	data := makeSeq(2048)
 	before := chunker.Split(data, smallCfg)
 
-	// insert 4 bytes at the midpoint
 	mid := len(data) / 2
 	modified := make([]byte, len(data)+4)
 	copy(modified, data[:mid])
@@ -70,11 +69,10 @@ func TestSplitLocalityInsert(t *testing.T) {
 	copy(modified[mid+4:], data[mid:])
 	after := chunker.Split(modified, smallCfg)
 
-	// chunks entirely before the insertion must be identical (guaranteed by boundary reset)
 	pos := 0
 	for i, c := range before {
 		if pos+len(c) > mid {
-			break // this chunk straddles or is past the insertion — stop
+			break
 		}
 		if i >= len(after) || !bytes.Equal(c, after[i]) {
 			t.Errorf("chunk %d (before insertion) changed but should be stable", i)
@@ -84,7 +82,7 @@ func TestSplitLocalityInsert(t *testing.T) {
 }
 
 func TestSplitShorterThanMin(t *testing.T) {
-	data := makeSeq(10) // shorter than MinSize=16
+	data := makeSeq(10)
 	chunks := chunker.Split(data, smallCfg)
 	if len(chunks) != 1 {
 		t.Errorf("data shorter than MinSize should produce 1 chunk, got %d", len(chunks))
@@ -124,9 +122,6 @@ func TestSplitInvalidConfigsDoNotPanic(t *testing.T) {
 }
 
 func TestSplitDNACutDistributionAndResync(t *testing.T) {
-	// Random 4-letter ACGT DNA: gear hash must cut naturally near the target
-	// average instead of collapsing to forced MaxSize cuts, and must resync
-	// after an insertion.
 	rng := rand.New(rand.NewSource(42))
 	bases := []byte("ACGT")
 	dna := make([]byte, 256*1024)
@@ -142,14 +137,11 @@ func TestSplitDNACutDistributionAndResync(t *testing.T) {
 			forced++
 		}
 	}
-	// With target ~2048 B and range [1024, 4096], forced MaxSize cuts should be
-	// a small minority (<40%), not >90% as with the biased LCG low-bit mask.
 	if float64(forced)/float64(len(chunks)) > 0.45 {
 		t.Fatalf("too many forced MaxSize cuts on DNA: %d/%d (%.1f%%)",
 			forced, len(chunks), 100*float64(forced)/float64(len(chunks)))
 	}
 
-	// Insert 17 bp near the start; majority of downstream chunks must resync and match.
 	ins := append(append([]byte{}, dna[:5000]...), []byte("ACGTTGCAAACCCGGGT")...)
 	ins = append(ins, dna[5000:]...)
 	after := chunker.Split(ins, cfg)
@@ -169,7 +161,6 @@ func TestSplitDNACutDistributionAndResync(t *testing.T) {
 	}
 }
 
-// makeSeq generates a pseudo-genomic byte sequence of length n.
 func makeSeq(n int) []byte {
 	bases := []byte("ACGT")
 	b := make([]byte, n)

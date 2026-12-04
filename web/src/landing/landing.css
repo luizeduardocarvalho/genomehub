@@ -1,8 +1,6 @@
-/* ══ GenomeHub landing (tokens, nav, buttons, footer: shared/tokens.css) ══ */
 @keyframes blink  { 0%,49%{opacity:1} 50%,100%{opacity:0} }
 @keyframes ticker { 0%{transform:translateX(0)} 100%{transform:translateX(-50%)} }
 
-/* ══ HERO ══ */
 .hero {
   display:flex; align-items:center; justify-content:center; min-height:calc(100vh - 48px);
   padding:64px 52px 80px; gap:64px; position:relative; overflow:hidden;
@@ -45,7 +43,6 @@
 .hero-status span { color:var(--muted); font-size:12px; }
 .hero-status .mid { color:var(--line); padding:0 4px; }
 
-/* ══ Terminal mockup ══ */
 .hero-term { flex:1.1; max-width:648px; position:relative; z-index:1; }
 .term {
   background:var(--bg); border:1px solid #4a7090;
@@ -113,7 +110,6 @@
 .key kbd { background:var(--line-soft); color:var(--cyan); padding:0 4px; font-size:9px; font-weight:700; }
 .key span { color:var(--faint); font-size:9px; }
 
-/* ══ STATS STRIP ══ */
 .stats-strip {
   border-top:1px solid var(--line); border-bottom:1px solid var(--line);
   background:var(--bg-2); padding:32px 0; display:flex; align-items:stretch;
@@ -127,7 +123,6 @@
   color:var(--dim); font-size:10px; text-transform:uppercase; letter-spacing:.16em; margin-top:9px;
 }
 
-/* ══ shared section ══ */
 .section { padding:88px 52px; max-width:1240px; margin:0 auto; }
 .section-band {
   background:var(--bg-2); border-top:1px solid var(--line); border-bottom:1px solid var(--line);
@@ -136,7 +131,6 @@
 .section-band .inner { max-width:1240px; margin:0 auto; }
 .h2 { font-size:30px; font-weight:700; margin:0 0 52px; color:var(--text); letter-spacing:-.015em; }
 
-/* ══ FEATURES ══ */
 .features { display:grid; grid-template-columns:repeat(2,1fr); gap:1px; background:var(--line); }
 .feature { background:var(--bg); padding:36px 30px; border-top:2px solid var(--cyan); }
 .feature.green  { border-top-color:var(--green); }
@@ -160,7 +154,6 @@
 .feature-meta .row .k { color:var(--faint); }
 .feature-meta .row .v { color:var(--muted); }
 
-/* ══ HOW IT WORKS ══ */
 .steps { display:grid; grid-template-columns:repeat(4,1fr); gap:0; }
 .step { padding-right:28px; border-right:1px solid var(--line); margin-right:28px; }
 .step:last-child { padding-right:0; border-right:none; margin-right:0; }
@@ -182,12 +175,10 @@
 .step.c3 .step-badge{border-color:var(--amber);color:var(--amber)} .step.c3 .step-title{color:var(--amber)} .step.c3 .step-line{background:linear-gradient(to right,var(--amber) 0%,var(--line) 100%)}
 .step.c4 .step-badge{border-color:var(--violet);color:var(--violet)} .step.c4 .step-title{color:var(--violet)} .step.c4 .step-line{background:var(--line)}
 
-/* ══ TICKER ══ */
 .ticker-wrap { background:var(--bg); border-bottom:1px solid var(--line); padding:13px 0; overflow:hidden; }
 .ticker { display:flex; width:max-content; animation:ticker 45s linear infinite; }
 .ticker span { color:var(--dim); font-size:11px; white-space:nowrap; padding-right:52px; letter-spacing:.06em; }
 
-/* ══ NETWORK ══ */
 .network-row { display:flex; gap:72px; align-items:flex-start; }
 .network-info { flex:1; max-width:340px; }
 .network-info h2 { font-size:30px; font-weight:700; margin:0 0 20px; color:var(--text); letter-spacing:-.015em; }
@@ -201,7 +192,6 @@
 .network-counts .cap { color:var(--dim); font-size:10px; text-transform:uppercase; letter-spacing:.12em; margin-top:4px; }
 .network-graph { flex:1.6; background:var(--bg-2); border:1px solid var(--line); overflow:hidden; min-height:300px; }
 
-/* ══ INSTALL ══ */
 .install-inner { max-width:780px; margin:0 auto; }
 .install-inner h2 { font-size:30px; font-weight:700; margin:0 0 14px; color:var(--text); letter-spacing:-.015em; }
 .install-inner > p { color:var(--muted); font-size:13px; line-height:1.82; margin:0 0 44px; max-width:520px; }
@@ -224,7 +214,6 @@
 .install-actions { display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
 .install-actions .gh { color:var(--dim); font-size:12px; letter-spacing:.06em; }
 
-/* ══ responsive ══ */
 @media (max-width:900px) {
   .hero { flex-direction:column; padding:40px 24px 60px; gap:40px; }
   .hero-text, .hero-term { max-width:100%; width:100%; }
@@ -240,7 +229,6 @@
   .stats-strip .num { font-size:30px; }
 }
 
-/* ══ featured genomes (teaser for the /genomes portal) ══ */
 .featured { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px; background:var(--line); border:1px solid var(--line); }
 @media (max-width:900px) { .featured { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:560px) { .featured { grid-template-columns:minmax(0,1fr); } }

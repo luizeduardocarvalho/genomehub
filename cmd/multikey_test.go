@@ -26,7 +26,6 @@ func TestDownloadWithTrustBundleKeyRotation(t *testing.T) {
 	newKey, _ := sign.Generate()
 	untrustedKey, _ := sign.Generate()
 
-	// Origin signs assembly with newKey (rotated key).
 	originStore, err := store.Open(filepath.Join(tmp, "origin-store"))
 	if err != nil {
 		t.Fatalf("open origin store: %v", err)
@@ -56,7 +55,6 @@ func TestDownloadWithTrustBundleKeyRotation(t *testing.T) {
 	srv := httptest.NewServer(httpapi.NewHandler(originStore, cat, "", "", catDir, "", httpapi.WithSigner(newKey)))
 	defer srv.Close()
 
-	// Trust bundle contains oldKey + newKey.
 	bundlePath := filepath.Join(tmp, "trusted.keys")
 	_ = os.WriteFile(bundlePath, []byte("# Rotation bundle\n"+oldKey.PublicHex()+" old\n"+newKey.PublicHex()+" new\n"), 0o644)
 
@@ -69,7 +67,6 @@ func TestDownloadWithTrustBundleKeyRotation(t *testing.T) {
 		t.Fatalf("download with trust bundle should succeed: %v", err)
 	}
 
-	// Bundle with only oldKey + untrustedKey must reject newKey-signed manifest.
 	downloadVerifyKey = oldKey.PublicHex() + "," + untrustedKey.PublicHex()
 	downloadOutput = filepath.Join(tmp, "ROT-fail.fa")
 	if err := runDownload(nil, nil); err == nil {

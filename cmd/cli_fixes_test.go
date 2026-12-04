@@ -71,7 +71,6 @@ func TestPropagateCutsReverseStrand(t *testing.T) {
 		rev: true,
 	}}
 	propagateCuts(genomes, pairs)
-	// Offset +20 from iStart (100→120) on a reverse-strand match must map to jEnd-20 = 580, NOT jStart+20 = 520.
 	if !genomes[1].cuts["chr1"][580] {
 		t.Fatalf("expected mirrored cut at 580 on reverse strand, got cuts: %v", genomes[1].cuts["chr1"])
 	}

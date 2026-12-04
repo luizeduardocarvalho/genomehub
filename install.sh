@@ -1,7 +1,4 @@
 #!/bin/sh
-# GenomeHub installer (macOS / Linux).
-#   curl -fsSL https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/install.sh | sh
-# Detects OS/arch, downloads the latest release, installs the binary on PATH.
 set -e
 
 REPO="luizeduardocarvalho/genomehub"
@@ -62,7 +59,6 @@ if [ "$got" != "$want" ]; then
 fi
 tar -xzf "$tmp/$asset" -C "$tmp"
 
-# Choose an install dir: /usr/local/bin if writable or via sudo, else ~/.local/bin.
 sudo=""
 if [ -w /usr/local/bin ]; then
 	dst=/usr/local/bin

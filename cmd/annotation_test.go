@@ -32,7 +32,6 @@ func TestDefaultAnnotationPath(t *testing.T) {
 func TestIngestAndDownloadPairedAnnotations(t *testing.T) {
 	gffContent := "##gff-version 3\nchr1\tRefSeq\tgene\t1\t16\t.\t+\t.\tID=gene1\n"
 
-	// Build mock NCBI ZIPs: combined FASTA+GFF for ingest, GFF-only for download.
 	makeZip := func(files map[string]string) []byte {
 		var buf bytes.Buffer
 		zw := zip.NewWriter(&buf)
@@ -81,7 +80,6 @@ func TestIngestAndDownloadPairedAnnotations(t *testing.T) {
 	storeDir = filepath.Join(dir, "segments")
 	defer func() { storeDir = origStore }()
 
-	// Save and restore globals.
 	origAcc, origURL, origAPI, origCat := ingestAccession, ingestURL, ingestNCBIAPI, ingestCatalog
 	origAsm, origAnnURL, origWithAnn := ingestAssembly, ingestAnnotationURL, ingestWithAnnotation
 	origSign, origMir := ingestSignKey, ingestMirrorOut
@@ -121,7 +119,6 @@ func TestIngestAndDownloadPairedAnnotations(t *testing.T) {
 		t.Fatalf("catalog GFF3 content mismatch: %q", gotCatalogGFF)
 	}
 
-	// Test downloadPairedAnnotation on both NCBI ZIP URL and direct GTF URL.
 	outDir := filepath.Join(dir, "dl")
 	savedZipGFF, n, err := downloadPairedAnnotation("TAIR10.1", filepath.Join(outDir, "TAIR10.1.fa"), "", m.AnnotationURL)
 	if err != nil {
@@ -143,7 +140,6 @@ func TestIngestAndDownloadPairedAnnotations(t *testing.T) {
 		t.Fatalf("expected .gtf suffix, got %q", savedGTF)
 	}
 
-	// Reject non-HTTP schemes.
 	if _, _, err := downloadPairedAnnotation("TAIR10.1", filepath.Join(outDir, "TAIR10.1.fa"), "", "file:///etc/passwd"); err == nil {
 		t.Fatalf("expected error for file:// annotation_url")
 	}

@@ -33,7 +33,6 @@ describe('landing', () => {
     expect(text('[data-bind="netStatus"]')).toBe('online');
 
     const cards = [...document.querySelectorAll<HTMLAnchorElement>('#featured a.fg')];
-    // Curated model organisms come first; deltas never appear.
     expect(cards.map(c => c.querySelector('.fg-org')!.textContent)).toEqual(['Drosophila melanogaster', hostile]);
     expect(cards[0]!.getAttribute('href')).toBe('/genomes/BDGP6');
     expect(cards[1]!.getAttribute('href')).toBe(`/genomes/${encodeURIComponent(hostile)}`);
@@ -80,13 +79,13 @@ describe('landing', () => {
       throw new Error('tracker down');
     });
     expect(text('[data-bind="nodeCount"]')).toBe('0');
-    expect(document.querySelectorAll('#network-graph circle')).toHaveLength(1); // the mirror only
+    expect(document.querySelectorAll('#network-graph circle')).toHaveLength(1);
   });
 
   it.each([
     [0, 1, 0],
     [1, 2, 1],
-    [3, 4, 6], // spokes + ring
+    [3, 4, 6],
   ])('network sketch with %i peers has %i dots and %i edges', (n, dots, edges) => {
     const host = document.getElementById('network-graph')!;
     renderNetwork(host, Array.from({ length: n }, (_, i) => node(`n${i}`, true)).concat(node('off', false)));

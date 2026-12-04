@@ -2,9 +2,6 @@ package httpapi
 
 import "net/http"
 
-// CORS allows browsers to read the public API cross-origin (e.g. a web front-end
-// fetching /registry). Only safe read methods receive permissive CORS headers so
-// mutating POST control-plane endpoints are never exposed cross-origin.
 func CORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {

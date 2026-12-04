@@ -133,8 +133,6 @@ func runBenchmark(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-// benchChunkHashes hashes all chunks for all chromosomes without writing to disk.
-// Returns (hashes, total bytes processed).
 func benchChunkHashes(chroms []fasta.Chromosome, cfg chunker.Config) ([]string, int) {
 	var hashes []string
 	total := 0
@@ -147,7 +145,6 @@ func benchChunkHashes(chroms []fasta.Chromosome, cfg chunker.Config) ([]string, 
 	return hashes, total
 }
 
-// benchIntersectCount returns how many of b's hashes exist in a.
 func benchIntersectCount(a, b []string) int {
 	set := make(map[string]struct{}, len(a))
 	for _, h := range a {

@@ -12,8 +12,6 @@ import (
 	"time"
 )
 
-// TrustRecord stores local anti-rollback and admin-key pinning state for a
-// remote vault under ~/.genomehub/vaults/<vault-id>/trust.json (mode 0600).
 type TrustRecord struct {
 	Version      int       `json:"version"`
 	VaultID      string    `json:"vault_id"`
@@ -22,8 +20,6 @@ type TrustRecord struct {
 	LastUpdated  time.Time `json:"last_updated"`
 }
 
-// ResolveAdminSignPub parses an explicit --admin-key argument, accepting either
-// a 64-char hex Ed25519 public key or a path to a researcher.pub JSON file.
 func ResolveAdminSignPub(spec string) (string, error) {
 	s := strings.TrimSpace(spec)
 	if s == "" {
@@ -39,13 +35,6 @@ func ResolveAdminSignPub(spec string) (string, error) {
 	return strings.ToLower(pub.SignPub), nil
 }
 
-// VerifyAndPinRoster enforces cryptographic admin pinning and monotonic
-// anti-rollback checks on a fetched vault roster:
-//   - Always verifies r.Verify() first.
-//   - If explicitAdminSpec is non-empty, requires r.SignedBy to match it.
-//   - If trustPath exists, rejects any roster signed by an unpinned admin, any
-//     key_epoch < MinKeyEpoch, or an older UpdatedAt within the same key_epoch.
-//   - Otherwise (TOFU on first connect), pins the roster's admin set and epoch.
 func VerifyAndPinRoster(trustPath string, r *Roster, explicitAdminSpec string) (firstPin bool, err error) {
 	if err := r.Verify(); err != nil {
 		return false, err
@@ -100,8 +89,6 @@ func VerifyAndPinRoster(trustPath string, r *Roster, explicitAdminSpec string) (
 			r.VaultID, r.UpdatedAt.UTC().Format(time.RFC3339), rec.LastUpdated.UTC().Format(time.RFC3339))
 	}
 
-	// Valid forward update signed by an already-pinned admin: advance high-water
-	// marks and adopt the current admin list.
 	changed := false
 	if r.KeyEpoch > rec.MinKeyEpoch {
 		rec.MinKeyEpoch = r.KeyEpoch

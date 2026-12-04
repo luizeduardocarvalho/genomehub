@@ -12,7 +12,6 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/store"
 )
 
-// ReconstructResult reports a written, integrity-verified genome.
 type ReconstructResult struct {
 	Assembly    string `json:"assembly"`
 	Path        string `json:"path"`
@@ -21,10 +20,6 @@ type ReconstructResult struct {
 	Verified    bool   `json:"verified"`
 }
 
-// reconstructGenome rebuilds a genome's chromosomes from the local store,
-// verifying integrity as it goes (each chromosome's hash for a manifest genome;
-// the reference hash + each query chromosome's hash for a delta). It is the same
-// guarantee as the CLI `reconstruct`/`verify`, just driven in the node.
 func (srv *server) reconstructGenome(assembly string) ([]fasta.Chromosome, error) {
 	cur := srv.cur()
 	if p, ok := cur.Manifests[assembly]; ok {
@@ -39,8 +34,6 @@ func (srv *server) reconstructGenome(assembly string) ([]fasta.Chromosome, error
 	return nil, fmt.Errorf("%s is not held by this node", assembly)
 }
 
-// reconstructManifest concatenates each chromosome's segments from the store and
-// verifies the chromosome hash.
 func reconstructManifest(s *store.Store, manifestPath string) ([]fasta.Chromosome, error) {
 	m, err := manifest.Read(manifestPath)
 	if err != nil {
@@ -68,10 +61,6 @@ func reconstructManifest(s *store.Store, manifestPath string) ([]fasta.Chromosom
 	return chroms, nil
 }
 
-// reconstructDelta rebuilds a delta-encoded genome: reassemble the delta blob
-// from store chunks (recipe) or read the raw .ghd, resolve the reference from the
-// store, and apply (delta.Apply verifies the reference hash and every query
-// chromosome hash).
 func (srv *server) reconstructDelta(assembly string) ([]fasta.Chromosome, error) {
 	cur := srv.cur()
 
@@ -125,8 +114,6 @@ func (srv *server) reconstructDelta(assembly string) ([]fasta.Chromosome, error)
 	return delta.Apply(d, ref)
 }
 
-// safeName checks that s is a single, safe filename segment (no path
-// separators, drive prefixes, NUL bytes, or "." / ".." traversal).
 func safeName(s string) bool {
 	if s == "" || s == "." || s == ".." {
 		return false
@@ -137,11 +124,6 @@ func safeName(s string) bool {
 	return filepath.Base(s) == s
 }
 
-// reconstructPath resolves where a reconstructed FASTA is written: always a
-// single file inside the node's managed "reconstructed" directory beside
-// manifestDir. Callers may pass an optional filename (not an arbitrary path)
-// via output; path separators, traversal segments, and symlinks are rejected
-// so the HTTP API can never overwrite arbitrary files on the host.
 func (srv *server) reconstructPath(assembly, output string) (string, error) {
 	if srv.manifestDir == "" {
 		return "", fmt.Errorf("no default directory configured for reconstruction")

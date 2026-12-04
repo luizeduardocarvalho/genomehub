@@ -17,11 +17,6 @@ func init() {
 	dashCmd.Flags().StringVar(&dashOutDir, "output-dir", ".", "local directory where [L] writes downloaded FASTA files")
 }
 
-// saveLocalCmd downloads the selected genome directly from the connected node
-// (and swarm peers if --tracker is set), verifies every segment and chromosome
-// hash locally, and writes <outDir>/<assembly>.fa on this machine. This works
-// even when `dash` is driving a remote node (unlike [R], which reconstructs on
-// the node's own filesystem).
 func (m dashModel) saveLocalCmd(assembly string) tea.Cmd {
 	server := m.base
 	trk := m.tracker

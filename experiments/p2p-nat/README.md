@@ -17,3 +17,22 @@ cd experiments/p2p-nat
 go test -v -count=1 ./...
 go test -bench=. -benchmem -benchtime=1s .
 ```
+
+## Segment protocol
+
+Peers speak a minimal request/response protocol, registered on libp2p under
+`ProtocolID`:
+
+- Request: the lowercase hex BLAKE3-256 hash followed by `\n`.
+- Response: one status byte (`0` ok, `1` not found), a big-endian `uint32`
+  length, then the payload.
+
+The client re-hashes every payload, so transport authentication is not what
+provides trust. The raw QUIC server uses an ephemeral self-signed Ed25519 TLS 1.3
+certificate and clients dial with `InsecureSkipVerify`; content-addressed BLAKE3
+verification replaces CA trust. After writing a request, the QUIC client closes
+its write half (a QUIC FIN) so the server releases the stream slot immediately.
+
+The libp2p variant runs a Circuit Relay v2 host over QUIC, standing in for a
+public tracker/relay that helps NATed seeders hole-punch via DCUtR. Seeders
+reserve a slot on the relay and advertise the relayed multiaddr.

@@ -8,7 +8,6 @@ import (
 )
 
 func at(weekday time.Weekday, hour, min int) time.Time {
-	// 2026-06-07 is a Sunday.
 	base := time.Date(2026, 6, 7+int(weekday), hour, min, 0, 0, time.UTC)
 	return base
 }
@@ -78,12 +77,12 @@ func TestParseAndActive(t *testing.T) {
 				at     time.Time
 				active bool
 			}{
-				{at(time.Monday, 2, 0), false},   // Sunday night was not a weekday
-				{at(time.Monday, 22, 0), true},   // Monday night
-				{at(time.Tuesday, 3, 0), true},   // continuation of Monday night
-				{at(time.Friday, 23, 30), true},  // Friday night
-				{at(time.Saturday, 4, 0), true},  // continuation of Friday night
-				{at(time.Saturday, 6, 0), false}, // Saturday morning ends
+				{at(time.Monday, 2, 0), false},
+				{at(time.Monday, 22, 0), true},
+				{at(time.Tuesday, 3, 0), true},
+				{at(time.Friday, 23, 30), true},
+				{at(time.Saturday, 4, 0), true},
+				{at(time.Saturday, 6, 0), false},
 				{at(time.Saturday, 23, 0), false},
 				{at(time.Sunday, 2, 0), false},
 			},
@@ -156,19 +155,16 @@ func TestNextChange(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Monday 20:00 -> active in 2h (Monday 22:00).
 	now := at(time.Monday, 20, 0)
 	if got := w.NextChange(now); got != 2*time.Hour {
 		t.Fatalf("NextChange(Mon 20:00) = %v, want 2h", got)
 	}
 
-	// Monday 23:00 -> inactive in 7h (Tuesday 06:00).
 	now = at(time.Monday, 23, 0)
 	if got := w.NextChange(now); got != 7*time.Hour {
 		t.Fatalf("NextChange(Mon 23:00) = %v, want 7h", got)
 	}
 
-	// Saturday 06:00 -> active again on Monday 22:00 (2d 16h = 64h).
 	now = at(time.Saturday, 6, 0)
 	if got := w.NextChange(now); got != 64*time.Hour {
 		t.Fatalf("NextChange(Sat 06:00) = %v, want 64h", got)
@@ -185,7 +181,6 @@ func TestGateMiddleware(t *testing.T) {
 		_, _ = rw.Write([]byte("ok"))
 	})
 
-	// Outside window (14:00): data routes return 503 with Retry-After, /healthz stays 200.
 	paused := Gate(w, func() time.Time { return at(time.Monday, 14, 0) }, inner)
 
 	rec := httptest.NewRecorder()
@@ -205,7 +200,6 @@ func TestGateMiddleware(t *testing.T) {
 		}
 	}
 
-	// Inside window (23:00): data routes succeed.
 	active := Gate(w, func() time.Time { return at(time.Monday, 23, 0) }, inner)
 	rec = httptest.NewRecorder()
 	active.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/segments/abc", nil))

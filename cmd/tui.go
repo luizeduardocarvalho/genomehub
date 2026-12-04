@@ -74,8 +74,6 @@ func init() {
 	rootCmd.AddCommand(statusCmd)
 }
 
-// liveLoop renders frame() on an interval until the user interrupts, restoring
-// the cursor on exit.
 func liveLoop(interval time.Duration, frame func() string) error {
 	if interval <= 0 {
 		interval = 2 * time.Second
@@ -158,8 +156,6 @@ func runStatus(_ *cobra.Command, _ []string) error {
 	})
 }
 
-// seedingPanel lists each genome this node can serve with a coverage bar — full
-// seed vs partial cache vs file-served delta. Answers "am I seeding X?".
 func seedingPanel(seeds []httpapi.Seeding) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n  %sSEEDING%s\n", ansiBold, ansiReset)
@@ -187,8 +183,6 @@ func seedingPanel(seeds []httpapi.Seeding) string {
 	return b.String()
 }
 
-// servingPanel shows live upload rate and the last requests served — the "I am a
-// source right now" feed.
 func servingPanel(st httpapi.Status) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n  %sSERVING%s   %s%.1f req/s · %s/s%s\n",
@@ -216,7 +210,6 @@ func servingPanel(st httpapi.Status) string {
 	return b.String()
 }
 
-// recentPanel shows the last local import/download operations from the event log.
 func recentPanel(evs []events.Event) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n  %sRECENT (local ops)%s\n", ansiBold, ansiReset)
@@ -224,7 +217,6 @@ func recentPanel(evs []events.Event) string {
 		fmt.Fprintf(&b, "  %s(no imports or downloads recorded)%s\n", ansiDim, ansiReset)
 		return b.String()
 	}
-	// newest first
 	for i := len(evs) - 1; i >= 0; i-- {
 		e := evs[i]
 		icon, verb := "↓", "download"
@@ -245,7 +237,6 @@ func recentPanel(evs []events.Event) string {
 	return b.String()
 }
 
-// bar renders a fixed-width ▓/░ progress bar for have/total.
 func bar(have, total, width int) string {
 	if total <= 0 {
 		return strings.Repeat("░", width)
@@ -257,10 +248,6 @@ func bar(have, total, width int) string {
 	return strings.Repeat("▓", filled) + strings.Repeat("░", width-filled)
 }
 
-// swarmStanding renders how the tracker sees this node — online/offline,
-// segments reseeded for peers, heartbeat age. id defaults to the node's own URL
-// (the default node id when --id is unset on `node`). It is best-effort: if the
-// tracker is down or has not seen us, it says so rather than failing the frame.
 func swarmStanding(serverBase string) string {
 	id := statusID
 	if id == "" {

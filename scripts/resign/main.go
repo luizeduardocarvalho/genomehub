@@ -1,17 +1,3 @@
-// Command resign backfills detached manifest signatures for a static R2/B2
-// mirror whose manifests were uploaded unsigned. A `.sig` is signed over the
-// manifest *bytes* (not the segments), so we can fetch each manifest straight
-// from the public mirror, sign it with the origin key, and emit a sig tree to
-// upload — no re-download/re-import of any genome.
-//
-// Usage:
-//
-//	go run ./scripts/resign --key origin.key \
-//	  --base https://pub-xxxx.r2.dev --out tmp/sigs
-//	rclone copy tmp/sigs r2:genome-hub        # uploads genomes/<a>/manifest.sig
-//
-// It signs every assembly listed in <base>/registry.json, verifies each sig
-// against <base>/pubkey, and skips any manifest that already has a valid sig.
 package main
 
 import (
@@ -47,8 +33,6 @@ func main() {
 	}
 	pubHex := signer.PublicHex()
 
-	// Sanity: the key must match the pubkey the mirror already advertises,
-	// otherwise every download --verify-key would reject these sigs.
 	if served, err := fetch(baseURL + "/pubkey"); err == nil {
 		if got := strings.TrimSpace(string(served)); got != "" && got != pubHex {
 			die("key mismatch: --key public is %s but %s/pubkey is %s", pubHex, baseURL, got)
@@ -94,8 +78,6 @@ func main() {
 		signed++
 	}
 
-	// Drop the pubkey alongside so a single rclone copy fixes a mirror that
-	// never uploaded one.
 	if err := os.WriteFile(filepath.Join(*out, "pubkey"), []byte(pubHex+"\n"), 0o644); err == nil {
 		fmt.Printf("wrote %s/pubkey\n", *out)
 	}

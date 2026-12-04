@@ -24,16 +24,9 @@ import (
 	"github.com/luizeduardocarvalho/genomehub/internal/tracker"
 )
 
-// TestE2ESignedPublishSwarmDownloadAndVerify exercises the full signed network
-// lifecycle across tracker, origin, peer, contributor, and downloader:
-//
-//	keygen -> import -> authenticated publish -> origin auto-sign ->
-//	peer seeds via tracker -> signed swarm download -> FASTA verify ->
-//	signed delta download -> tamper rejection.
 func TestE2ESignedPublishSwarmDownloadAndVerify(t *testing.T) {
 	tmp := t.TempDir()
 
-	// Save & restore cmd globals modified by CLI runners.
 	origStore := storeDir
 	origToken := authToken
 	origRT := cmdHTTP.Transport
@@ -49,14 +42,12 @@ func TestE2ESignedPublishSwarmDownloadAndVerify(t *testing.T) {
 		verifyOriginal, verifyReconstructed = "", ""
 	})
 
-	// 1. Generate signing keypair.
 	signer, err := sign.Generate()
 	if err != nil {
 		t.Fatalf("sign.Generate: %v", err)
 	}
 	pubHex := signer.PublicHex()
 
-	// 2. Contributor imports genome REF locally.
 	refChroms := []fasta.Chromosome{
 		{Name: "chr1", Sequence: synthSeq(42, 18000)},
 		{Name: "chr2", Sequence: synthSeq(43, 12000)},
@@ -76,7 +67,6 @@ func TestE2ESignedPublishSwarmDownloadAndVerify(t *testing.T) {
 		t.Fatalf("import REF: %v", err)
 	}
 
-	// 3. Spin up live tracker and origin (with ed25519 signer + bearer auth).
 	tr := tracker.NewRegistry(time.Minute)
 	trSrv := httptest.NewServer(tr.Handler())
 	defer trSrv.Close()
@@ -101,7 +91,6 @@ func TestE2ESignedPublishSwarmDownloadAndVerify(t *testing.T) {
 	originSrv := httptest.NewServer(originHandler)
 	defer originSrv.Close()
 
-	// 4. Contributor publishes REF to origin using bearer auth.
 	bt := &bearerTransport{rt: http.DefaultTransport, token: "publish-secret-123"}
 	cmdHTTP.Transport = bt
 	authToken = "publish-secret-123"
@@ -111,12 +100,10 @@ func TestE2ESignedPublishSwarmDownloadAndVerify(t *testing.T) {
 	if err := runPublish(nil, nil); err != nil {
 		t.Fatalf("runPublish(first): %v", err)
 	}
-	// Re-publishing is idempotent (all segments already present on origin).
 	if err := runPublish(nil, nil); err != nil {
 		t.Fatalf("runPublish(second): %v", err)
 	}
 
-	// Verify origin serves a valid signature for the published manifest.
 	sigResp, err := http.Get(originSrv.URL + "/genomes/REF/manifest.sig")
 	if err != nil {
 		t.Fatalf("GET manifest.sig: %v", err)
@@ -126,7 +113,6 @@ func TestE2ESignedPublishSwarmDownloadAndVerify(t *testing.T) {
 		t.Fatalf("manifest.sig status = %d, want 200", sigResp.StatusCode)
 	}
 
-	// 5. Spin up a peer holding REF's segments and announce it to the tracker.
 	peerStore, err := store.Open(filepath.Join(tmp, "peer-store"))
 	if err != nil {
 		t.Fatalf("open peer store: %v", err)
@@ -154,7 +140,6 @@ func TestE2ESignedPublishSwarmDownloadAndVerify(t *testing.T) {
 	peerSrv := httptest.NewServer(httpapi.NewHandler(peerStore, peerCat, "", "", "", ""))
 	defer peerSrv.Close()
 
-	// Announce peer to tracker via HTTP POST /announce.
 	annBody, _ := json.Marshal(map[string]any{
 		"node_id": "peer-1",
 		"address": peerSrv.URL,
@@ -170,10 +155,9 @@ func TestE2ESignedPublishSwarmDownloadAndVerify(t *testing.T) {
 		t.Fatalf("announce status = %d, want 204", annResp.StatusCode)
 	}
 
-	// 6. Client downloads REF through the swarm with --verify-key and verifies output.
 	clientStoreDir := filepath.Join(tmp, "client-store")
 	storeDir = clientStoreDir
-	cmdHTTP.Transport = http.DefaultTransport // client has no publish token
+	cmdHTTP.Transport = http.DefaultTransport
 	authToken = ""
 
 	dlRefOut := filepath.Join(tmp, "REF.downloaded.fa")
@@ -193,7 +177,6 @@ func TestE2ESignedPublishSwarmDownloadAndVerify(t *testing.T) {
 		t.Fatalf("runVerify(REF): %v", err)
 	}
 
-	// 7. Install a signed delta genome QRY against REF on origin and verify signed delta download.
 	qryChroms := []fasta.Chromosome{
 		{Name: "chr1", Sequence: append([]byte{}, refChroms[0].Sequence...)},
 		{Name: "chr2", Sequence: append([]byte{}, refChroms[1].Sequence...)},
@@ -229,7 +212,6 @@ func TestE2ESignedPublishSwarmDownloadAndVerify(t *testing.T) {
 		t.Fatalf("write QRY.delta.ghd.sig: %v", err)
 	}
 
-	// Re-scan origin catalog and serve with the newly added signed delta.
 	originCat2, err := httpapi.ScanCatalog(originCatDir)
 	if err != nil {
 		t.Fatalf("rescan origin catalog: %v", err)
@@ -256,7 +238,6 @@ func TestE2ESignedPublishSwarmDownloadAndVerify(t *testing.T) {
 		t.Fatalf("runVerify(QRY delta): %v", err)
 	}
 
-	// 8. Tampering with QRY.delta.ghd must be rejected by --verify-key.
 	tampered := append([]byte{}, rawGHD...)
 	tampered[len(tampered)-1] ^= 0xff
 	if err := os.WriteFile(ghdPath, tampered, 0o644); err != nil {
@@ -268,10 +249,6 @@ func TestE2ESignedPublishSwarmDownloadAndVerify(t *testing.T) {
 	}
 }
 
-// TestE2EDistributedTiledAlignment exercises the coordinator + multi-worker
-// HTTP lifecycle end-to-end: tiled job enqueue, concurrent worker claims,
-// heartbeats, FM-index MEM discovery, bogus MEM rejection, and verified
-// result persistence.
 func TestE2EDistributedTiledAlignment(t *testing.T) {
 	tmp := t.TempDir()
 
@@ -301,7 +278,6 @@ func TestE2EDistributedTiledAlignment(t *testing.T) {
 	coordSrv := httptest.NewServer(coord.Handler())
 	defer coordSrv.Close()
 
-	// 1. Enqueue a 2-tile alignment job (one tile per query chromosome).
 	enqBody, _ := json.Marshal(map[string]any{
 		"target":    "TARGET",
 		"query":     "QUERY",
@@ -318,8 +294,6 @@ func TestE2EDistributedTiledAlignment(t *testing.T) {
 		t.Fatalf("POST /jobs/enqueue status = %d, want 200", resp.StatusCode)
 	}
 
-	// 2. Run 2 concurrent workers claiming, heartbeating, computing real FM-index MEMs,
-	// and injecting one forged MEM each to verify coordinator filtering.
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
 	for _, workerID := range []string{"worker-1", "worker-2"} {
@@ -340,7 +314,6 @@ func TestE2EDistributedTiledAlignment(t *testing.T) {
 					return
 				}
 
-				// Compute real exact matches via FM-index on the claimed tile.
 				tseq := targetSeqs["tchr1"]
 				qseq := querySeqs[job.QueryChrom]
 				rawMems := fmindex.New(tseq, qseq).FindMEMs(job.MinExact)
@@ -355,7 +328,6 @@ func TestE2EDistributedTiledAlignment(t *testing.T) {
 						Strand:      "+",
 					})
 				}
-				// Append one forged MEM that must be dropped by the coordinator.
 				submitted = append(submitted, jobs.MEM{
 					TargetChrom: "tchr1",
 					TargetStart: 0,
@@ -383,7 +355,6 @@ func TestE2EDistributedTiledAlignment(t *testing.T) {
 		t.Fatalf("worker error: %v", err)
 	}
 
-	// 3. Verify both tiles reached "done" and persisted verified MEM files.
 	listResp, err := http.Get(coordSrv.URL + "/jobs")
 	if err != nil {
 		t.Fatalf("GET /jobs: %v", err)

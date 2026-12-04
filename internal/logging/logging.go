@@ -12,7 +12,6 @@ import (
 
 var jsonMode atomic.Bool
 
-// ParseLevel maps a case-insensitive log level name to a slog.Level.
 func ParseLevel(s string) (slog.Level, error) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "", "info":
@@ -28,8 +27,6 @@ func ParseLevel(s string) (slog.Level, error) {
 	}
 }
 
-// Configure sets the global slog default logger writing to w (defaults to
-// os.Stderr) using either JSON or human text format at the requested level.
 func Configure(w io.Writer, jsonFormat bool, level string) (*slog.Logger, error) {
 	if w == nil {
 		w = os.Stderr
@@ -51,13 +48,10 @@ func Configure(w io.Writer, jsonFormat bool, level string) (*slog.Logger, error)
 	return logger, nil
 }
 
-// IsJSON reports whether structured JSON logging is currently enabled.
 func IsJSON() bool {
 	return jsonMode.Load()
 }
 
-// LogHTTPRequest emits a structured slog JSON entry when --log-json is active,
-// or preserves the concise single-line access log format otherwise.
 func LogHTTPRequest(method, path string, status, bytes int, humanSize string, dur time.Duration) {
 	if IsJSON() {
 		slog.Info("http_request",

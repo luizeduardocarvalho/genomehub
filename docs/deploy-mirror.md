@@ -125,7 +125,20 @@ mirror's registry lists only that genome). **Always pass `SIGN_KEY`** so manifes
 
 ```bash
 RCLONE_REMOTE=r2:genomehub SIGN_KEY=~/origin.key scripts/seed-r2.sh
+RCLONE_REMOTE=r2:genomehub SIGN_KEY=~/origin.key scripts/seed-r2.sh R64-1-1 lambda   # subset
 ```
+
+| Variable | Meaning |
+| --- | --- |
+| `RCLONE_REMOTE` | rclone destination, e.g. `r2:genomehub` (required) |
+| `SIGN_KEY` | ed25519 private key from `genomehub keygen`; empty publishes unsigned manifests |
+| `LIST` | Genome list TSV, default `scripts/genomes-models.tsv` |
+| `WORKDIR` | Scratch directory, default `tmp/seed` |
+| `BUDGET_GB` | Stop publishing once the bucket reaches this size, default 9 (the free tier is 10) |
+| `BIN` | genomehub binary to use, default: built from source |
+
+A genome whose manifest is in `WORKDIR/manifests/` counts as published and is
+skipped; delete that file to redo it. Only one run per `WORKDIR` can be active.
 
 > **Trap:** if you mirror/upload *without* `--sign-key` (or `SIGN_KEY`), the
 > bucket has no `manifest.sig` files, and every `download --verify-key` aborts.
