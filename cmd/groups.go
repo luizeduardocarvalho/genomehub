@@ -33,6 +33,8 @@ func assignCommandGroups(root *cobra.Command) {
 		"stream":      groupResearcher,
 		"blast":       groupResearcher,
 		"vault":       groupResearcher,
+		"ref":         groupResearcher,
+		"region":      groupResearcher,
 
 		"seed":        groupInfra,
 		"node":        groupInfra,

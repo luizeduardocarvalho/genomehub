@@ -50,6 +50,11 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Agent client SDK tests & typecheck
+        working-directory: .
+        run: |
+          node --test sdk/agent-client/test/client.test.ts
+          ./web/node_modules/.bin/tsc -p sdk/agent-client/tsconfig.json --noEmit
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test
       - uses: actions/upload-artifact@v7

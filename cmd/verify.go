@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"fmt"
+	"strings"
 
 	"github.com/luizeduardocarvalho/genomehub/internal/fasta"
 	"github.com/spf13/cobra"
@@ -10,24 +11,32 @@ import (
 
 var verifyCmd = &cobra.Command{
 	Use:   "verify",
-	Short: "Verify two FASTA files have identical sequences",
+	Short: "Verify two FASTA files or a digest-pinned Sequence Reference",
 	RunE:  runVerify,
 }
 
 var (
 	verifyOriginal      string
 	verifyReconstructed string
+	verifyRefFlag       string
+	verifyIdentity      string
 )
 
 func init() {
-	verifyCmd.Flags().StringVar(&verifyOriginal, "original", "", "original FASTA (required)")
-	verifyCmd.Flags().StringVar(&verifyReconstructed, "reconstructed", "", "reconstructed FASTA (required)")
-	verifyCmd.MarkFlagRequired("original")
-	verifyCmd.MarkFlagRequired("reconstructed")
+	verifyCmd.Flags().StringVar(&verifyOriginal, "original", "", "original FASTA file")
+	verifyCmd.Flags().StringVar(&verifyReconstructed, "reconstructed", "", "reconstructed FASTA file")
+	verifyCmd.Flags().StringVar(&verifyRefFlag, "ref", "", "GenomeHub Sequence Reference to verify (genomehub:vault/... or genomehub:public/...)")
+	verifyCmd.Flags().StringVar(&verifyIdentity, "identity", "", "researcher private key override for vault --ref")
 	rootCmd.AddCommand(verifyCmd)
 }
 
 func runVerify(_ *cobra.Command, _ []string) error {
+	if strings.TrimSpace(verifyRefFlag) != "" {
+		return verifyRef(verifyRefFlag, verifyIdentity)
+	}
+	if strings.TrimSpace(verifyOriginal) == "" || strings.TrimSpace(verifyReconstructed) == "" {
+		return fmt.Errorf("pass either --ref <ref> or both --original and --reconstructed")
+	}
 	orig, err := fasta.Read(verifyOriginal)
 	if err != nil {
 		return fmt.Errorf("read original: %w", err)
