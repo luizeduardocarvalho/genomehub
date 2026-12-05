@@ -16,12 +16,23 @@ export function Catalog() {
   const query = queryFromSearch(loc.query);
 
   const [text, setText] = useState(query.q);
-  useEffect(() => setText(query.q), [query.q]);
+  const routedQ = useRef(query.q);
+  useEffect(() => {
+    if (query.q !== routedQ.current) setText(query.q);
+    routedQ.current = query.q;
+  }, [query.q]);
   const latest = useRef({ query, text });
   latest.current = { query, text };
   const setQuery = (next: Partial<CatalogQuery>, push = false) => {
     const { query: q, text: t } = latest.current;
-    loc.route(`/genomes${searchFromQuery({ ...q, q: t, ...next })}`, !push);
+    const target = { ...q, q: t, ...next };
+    routedQ.current = target.q;
+    loc.route(`/genomes${searchFromQuery(target)}`, !push);
+  };
+  const clearFilters = () => {
+    setText('');
+    routedQ.current = '';
+    loc.route('/genomes', false);
   };
   useEffect(() => {
     if (text === query.q) return;
@@ -39,6 +50,10 @@ export function Catalog() {
       }
     };
     window.addEventListener('keydown', onKey);
+    if (window.location.hash === '#search') {
+      inputRef.current?.focus();
+      history.replaceState(history.state, '', window.location.pathname + window.location.search);
+    }
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
@@ -77,7 +92,9 @@ export function Catalog() {
           </span>
           <input
             ref={inputRef}
+            id="search"
             type="search"
+            aria-keyshortcuts="/"
             value={text}
             onInput={e => setText(e.currentTarget.value)}
             placeholder="Organism, accession, taxon…"
@@ -122,7 +139,7 @@ export function Catalog() {
           <div class="result-meta" aria-live="polite">
             <span>{filtered ? `${formatCount(results.length)} of ${formatCount(manifests.length)}` : plural(manifests.length, 'genome')}</span>
             {filtered && (
-              <button type="button" class="link-btn" onClick={() => loc.route('/genomes', false)}>
+              <button type="button" class="link-btn" onClick={clearFilters}>
                 clear filters
               </button>
             )}

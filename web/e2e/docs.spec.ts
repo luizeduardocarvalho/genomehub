@@ -81,8 +81,11 @@ test.describe('docs', () => {
 test('the landing page links to the docs and the vaults guide', async ({ page, isMobile }) => {
   await mockNetwork(page);
   await page.goto('/');
-  if (!isMobile) await expect(page.locator('.nav').getByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/docs');
-  await page.getByRole('link', { name: 'Lab vaults guide →' }).click();
+  if (isMobile) await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.locator('.nav').getByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/docs');
+  await expect(page.locator('.nav').getByRole('link', { name: 'Docs' })).toBeVisible();
+  if (isMobile) await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'Lab vaults guide', exact: true }).click();
   await expect(page).toHaveURL('/docs/lab-vaults');
   await expect(page.locator('h1')).toHaveText('Lab vaults');
 });
