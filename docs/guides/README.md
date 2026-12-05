@@ -11,6 +11,7 @@ these files (see `web/src/docs/render.ts`).
 5. [The terminal dashboard](terminal-dashboard.md): watch and control a seeder with `genomehub dash`
 6. [Lab vaults](lab-vaults.md): encrypted storage, sequencing deliveries, sharing, revocation
 7. [Run your own mirror](own-mirror.md): publish your institution's genomes
+8. [Integrate with web apps (Beta)](web-integration.md): connect any ELN, LIMS, or portal to the local agent
 
 ## Writing a guide
 

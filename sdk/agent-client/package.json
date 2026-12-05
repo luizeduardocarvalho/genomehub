@@ -1,0 +1,17 @@
+{
+  "name": "@genomehub/agent-client",
+  "version": "0.1.0-beta.1",
+  "description": "Zero-dependency browser client for the local GenomeHub loopback agent (ADR 0008)",
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test test/client.test.ts"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ]
+}

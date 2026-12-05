@@ -14,7 +14,9 @@ import (
 
 	"github.com/luizeduardocarvalho/genomehub/internal/fasta"
 	"github.com/luizeduardocarvalho/genomehub/internal/manifest"
+	"github.com/luizeduardocarvalho/genomehub/internal/seqref"
 	"github.com/luizeduardocarvalho/genomehub/internal/sign"
+	"github.com/luizeduardocarvalho/genomehub/internal/store"
 	"github.com/luizeduardocarvalho/genomehub/internal/vault"
 	"github.com/spf13/cobra"
 )
@@ -36,6 +38,7 @@ var (
 	blastVaultServer   string
 	blastVaultIdentity string
 	blastVaultAdminKey string
+	blastRefs          []string
 )
 
 var blastCmd = &cobra.Command{
@@ -60,7 +63,7 @@ Examples:
   genomehub blast --query cold_gene.fa G1 G2 G3 --cache-max 10GB
   genomehub blast --query gene.fa --mode dedup TAIR10 Ler0 Cvi0 --out hits.tsv
   genomehub blast --query cold_gene.fa --vault http://lab-nas:8444 Sanionia_Run1 Polytrichum_Run2 --cache-max 10GB`,
-	Args: cobra.MinimumNArgs(1),
+	Args: cobra.ArbitraryArgs,
 	RunE: runBlast,
 }
 
@@ -81,6 +84,7 @@ func init() {
 	blastCmd.Flags().StringVar(&blastVaultServer, "vault", "", "encrypted lab vault server URL (e.g. http://lab-nas:8444) to BLAST private genomes/reads directly")
 	blastCmd.Flags().StringVar(&blastVaultIdentity, "vault-identity", "", "researcher private identity file for --vault (default: ~/.genomehub/researcher.key)")
 	blastCmd.Flags().StringVar(&blastVaultAdminKey, "vault-admin-key", "", "expected vault admin Ed25519 sign_pub hex or researcher.pub path for --vault")
+	blastCmd.Flags().StringArrayVar(&blastRefs, "ref", nil, "GenomeHub Sequence Reference(s) to BLAST (repeatable, e.g. genomehub:vault/... or genomehub:public/...)")
 	blastCmd.MarkFlagRequired("query")
 	rootCmd.AddCommand(blastCmd)
 }
@@ -116,6 +120,12 @@ func runBlast(_ *cobra.Command, args []string) error {
 		out = f
 	}
 
+	if len(blastRefs) > 0 {
+		return runSeqRefBlast(blastRefs, out)
+	}
+	if len(args) == 0 {
+		return fmt.Errorf("pass at least one <assembly> argument or --ref <ref>")
+	}
 	if strings.TrimSpace(blastVaultServer) != "" {
 		return runVaultBlast(mode, args, out)
 	}
@@ -586,4 +596,113 @@ func runVaultDedupBlast(sess *remoteVaultSession, unique []vault.VaultSegment, p
 		return blastErr
 	}
 	return mapDedupBlastHits(bytes.NewReader(rawOut), placements, out)
+}
+
+func runSeqRefBlast(rawRefs []string, out io.Writer) error {
+	chromFilter := parseChromFilter(blastChroms)
+	totalHits := 0
+	for i, rawRef := range rawRefs {
+		ref, err := seqref.Parse(rawRef)
+		if err != nil {
+			return err
+		}
+		label := ref.Assembly
+		if label == "" {
+			label = "blake3:" + ref.Digest[:12]
+		}
+		fmt.Fprintf(os.Stderr, "[%d/%d] streaming %s into %s...\n", i+1, len(rawRefs), ref.String(), blastBin)
+
+		pr, pw := io.Pipe()
+		streamErrCh := make(chan error, 1)
+
+		if ref.Kind == seqref.KindVault {
+			target, err := resolveVaultRefTarget(ref, blastCacheMax, blastVaultIdentity)
+			if err != nil {
+				_ = pr.Close()
+				_ = pw.Close()
+				return err
+			}
+			if target.vm.Format == vault.FormatBlob {
+				target.Close()
+				_ = pr.Close()
+				_ = pw.Close()
+				return fmt.Errorf("vault dataset format %q cannot be BLASTed", target.vm.Format)
+			}
+			go func() {
+				defer target.Close()
+				serr := target.streamToWriter(pw, target.vm.Format == vault.FormatFASTQ, chromFilter)
+				_ = pw.CloseWithError(serr)
+				streamErrCh <- serr
+			}()
+		} else {
+			m, s, err := resolvePublicRefManifest(ref)
+			if err != nil {
+				_ = pr.Close()
+				_ = pw.Close()
+				return err
+			}
+			go func() {
+				defer s.Close()
+				var serr error
+				for _, c := range m.Chromosomes {
+					if len(chromFilter) > 0 {
+						if _, ok := chromFilter[c.Name]; !ok {
+							continue
+						}
+					}
+					var seq []byte
+					for _, seg := range c.Segments {
+						hash := strings.TrimPrefix(seg.Hash, "blake3:")
+						data, gerr := s.Get(hash)
+						if gerr != nil {
+							serr = gerr
+							break
+						}
+						seq = append(seq, data...)
+					}
+					if serr != nil {
+						break
+					}
+					if got := "blake3:" + store.HashBytes(seq); got != c.Hash {
+						serr = fmt.Errorf("chromosome %s integrity check failed", c.Name)
+						break
+					}
+					if err := fasta.WriteTo(pw, []fasta.Chromosome{{Name: c.Name, Sequence: seq}}); err != nil {
+						serr = err
+						break
+					}
+				}
+				_ = pw.CloseWithError(serr)
+				streamErrCh <- serr
+			}()
+		}
+
+		rawOut, blastErr := execBlastnFromReader(pr)
+		_ = pr.Close()
+		streamErr := <-streamErrCh
+		if streamErr != nil {
+			return fmt.Errorf("stream %s: %w", ref.String(), streamErr)
+		}
+		if blastErr != nil {
+			return fmt.Errorf("blast %s: %w", ref.String(), blastErr)
+		}
+
+		sc := bufio.NewScanner(bytes.NewReader(rawOut))
+		sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+		for sc.Scan() {
+			line := strings.TrimSpace(sc.Text())
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			if _, err := fmt.Fprintf(out, "%s\t%s\n", label, line); err != nil {
+				return err
+			}
+			totalHits++
+		}
+		if err := sc.Err(); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintf(os.Stderr, "ref BLAST done: %d hit(s) across %d ref(s)\n", totalHits, len(rawRefs))
+	return nil
 }

@@ -1,0 +1,158 @@
+{
+  "contract_version": 1,
+  "valid_refs": [
+    {
+      "raw": "genomehub:vault/antarctic-moss-2026/Sanionia_Run01@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d",
+      "parsed": {
+        "kind": "vault",
+        "vault_id": "antarctic-moss-2026",
+        "assembly": "Sanionia_Run01",
+        "digest": "a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d"
+      },
+      "canonical": "genomehub:vault/antarctic-moss-2026/Sanionia_Run01@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d",
+      "digest_only": "genomehub:vault/antarctic-moss-2026@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d"
+    },
+    {
+      "raw": "genomehub:vault/antarctic-moss-2026@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d",
+      "parsed": {
+        "kind": "vault",
+        "vault_id": "antarctic-moss-2026",
+        "digest": "a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d"
+      },
+      "canonical": "genomehub:vault/antarctic-moss-2026@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d",
+      "digest_only": "genomehub:vault/antarctic-moss-2026@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d"
+    },
+    {
+      "raw": "genomehub:public/Sanionia_Run01@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d",
+      "parsed": {
+        "kind": "public",
+        "assembly": "Sanionia_Run01",
+        "digest": "a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d"
+      },
+      "canonical": "genomehub:public/Sanionia_Run01@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d",
+      "digest_only": "genomehub:public/Sanionia_Run01@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d"
+    },
+    {
+      "raw": "genomehub:vault/moss-2026/Bryum_v1@blake3:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "parsed": {
+        "kind": "vault",
+        "vault_id": "moss-2026",
+        "assembly": "Bryum_v1",
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "canonical": "genomehub:vault/moss-2026/Bryum_v1@blake3:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "digest_only": "genomehub:vault/moss-2026@blake3:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "invalid_refs": [
+    "",
+    "https://example.org/genome",
+    "genomehub:vault/moss-2026/Bryum_v1",
+    "genomehub:vault/moss-2026/Bryum_v1@sha256:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d",
+    "genomehub:vault/moss-2026/Bryum_v1@blake3:not-hex",
+    "genomehub:vault/moss-2026/Bryum_v1@blake3:deadbeef",
+    "genomehub:vault/../escape/Bryum_v1@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d",
+    "genomehub:vault/moss-2026/bad/name@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d",
+    "genomehub:public/a/b@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d",
+    "genomehub:unknown/foo@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d"
+  ],
+  "digest_vectors": [
+    {
+      "name": "two-chromosome-fasta",
+      "vault_id": "antarctic-moss-2026",
+      "assembly": "Sanionia_Run01",
+      "streams": [
+        {
+          "name": "chr1",
+          "length": 32,
+          "hash": "blake3:2bc086ef90d98d7fbea13261cc6a2163e9cc066f573a0956ba3fb8e22c689e13"
+        },
+        {
+          "name": "chr2",
+          "length": 20,
+          "hash": "blake3:01699f3c9e012b3ea6f9054614d099de6182f1e3eb0ddbb0c310fe195d7bd46c"
+        }
+      ],
+      "digest": "a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d",
+      "vault_ref": "genomehub:vault/antarctic-moss-2026/Sanionia_Run01@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d",
+      "digest_only_ref": "genomehub:vault/antarctic-moss-2026@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d",
+      "public_ref": "genomehub:public/Sanionia_Run01@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d"
+    }
+  ],
+  "run_records": [
+    {
+      "version": 1,
+      "id": "run_1764770700000_a1b2c3d4e5f6",
+      "action": "verify",
+      "inputs": [
+        {
+          "role": "subject",
+          "ref": "genomehub:vault/antarctic-moss-2026/Sanionia_Run01@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d"
+        }
+      ],
+      "outputs": [],
+      "command": "genomehub verify --ref genomehub:vault/antarctic-moss-2026/Sanionia_Run01@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d",
+      "genomehub_version": "0.8.0-beta.1",
+      "started_at": "2026-12-03T14:05:00Z",
+      "finished_at": "2026-12-03T14:05:02Z",
+      "exit_code": 0
+    },
+    {
+      "version": 1,
+      "id": "run_1764770705000_b2c3d4e5f6a1",
+      "action": "region",
+      "inputs": [
+        {
+          "role": "subject",
+          "ref": "genomehub:public/Sanionia_Run01@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "region.fa",
+          "digest": "blake3:d178b2bca25ac34b17e8866302f44381866f6cf8dbe3833439a2c435004f3915",
+          "bytes": 24
+        }
+      ],
+      "params": {
+        "regions": "chr1:5-16"
+      },
+      "command": "genomehub region --ref genomehub:public/Sanionia_Run01@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d --region chr1:5-16",
+      "genomehub_version": "0.8.0-beta.1",
+      "started_at": "2026-12-03T14:05:00Z",
+      "finished_at": "2026-12-03T14:05:01Z",
+      "exit_code": 0
+    },
+    {
+      "version": 1,
+      "id": "run_1764770710000_c3d4e5f6a1b2",
+      "action": "blast",
+      "inputs": [
+        {
+          "role": "subject",
+          "ref": "genomehub:vault/antarctic-moss-2026@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d"
+        },
+        {
+          "role": "query",
+          "name": "cold_tolerance.fa",
+          "digest": "blake3:4c7422943b2251472fb462387a16009f214b8e7c19db7e50310003954b358b52"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "hits.tsv",
+          "digest": "blake3:b3d0ec478fc947191f3e058c82eb321da31ddddfe397f3a3af4825bdd44e5b0b",
+          "bytes": 4
+        }
+      ],
+      "params": {
+        "evalue": "1e-10"
+      },
+      "command": "genomehub blast --ref genomehub:vault/antarctic-moss-2026@blake3:a0c95449d1742ba9f825bbee6dfdccec6397bb93b2dc489c3593b689fc8ad96d --evalue 1e-10",
+      "genomehub_version": "0.8.0-beta.1",
+      "started_at": "2026-12-03T14:05:00Z",
+      "finished_at": "2026-12-03T14:07:12Z",
+      "exit_code": 0
+    }
+  ]
+}
