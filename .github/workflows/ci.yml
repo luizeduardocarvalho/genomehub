@@ -35,6 +35,9 @@ jobs:
 
   web:
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      options: --ipc=host
     defaults:
       run:
         working-directory: web
@@ -42,6 +45,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        working-directory: .
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
@@ -55,7 +60,6 @@ jobs:
         run: |
           node --test sdk/agent-client/test/client.test.ts
           ./web/node_modules/.bin/tsc -p sdk/agent-client/tsconfig.json --noEmit
-      - run: npx playwright install --with-deps chromium
       - run: npx playwright test
       - uses: actions/upload-artifact@v7
         if: failure()

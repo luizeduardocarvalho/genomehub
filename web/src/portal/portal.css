@@ -1,7 +1,5 @@
 #app { display:flex; flex-direction:column; min-height:100vh; }
 .portal-main { flex:1; }
-.skip-link { position:absolute; left:-9999px; top:8px; z-index:200; background:var(--cyan); color:var(--bg); padding:8px 12px; font-size:12px; }
-.skip-link:focus { left:8px; }
 
 .nav-links a.active { color:var(--cyan); box-shadow:inset 0 -2px 0 var(--cyan); padding:15px 0 13px; }
 @media (max-width:600px) {
@@ -227,13 +225,6 @@ a.grow-row:hover .g-asm-name { color:var(--cyan); }
 .cmdline code { flex:1; min-width:0; font-size:12px; color:var(--text-strong); line-height:1.6; word-break:break-all; white-space:pre-wrap; }
 .cmdline .prompt { color:var(--dim); user-select:none; }
 .cmdline.is-disabled code { color:var(--dim); text-decoration:line-through; text-decoration-color:#5a2a36; }
-.copy-btn {
-  flex:none; align-self:flex-start; cursor:pointer; background:transparent; border:1px solid var(--line-strong);
-  color:var(--green); font:inherit; font-size:10px; letter-spacing:.06em; padding:4px 10px; min-width:76px;
-}
-.copy-btn:hover:not(:disabled) { background:var(--bg-hover); border-color:var(--green); }
-.copy-btn.failed { color:var(--red); }
-.copy-btn:disabled { color:var(--faint); cursor:not-allowed; }
 .problems { list-style:none; margin:0; padding:0; color:var(--red); font-size:11px; line-height:1.7; }
 .problems li::before { content:'✗ '; }
 .cmd-note { color:var(--dim); font-size:11px; line-height:1.7; margin:0; }

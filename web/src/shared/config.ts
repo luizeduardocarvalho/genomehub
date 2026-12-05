@@ -6,5 +6,6 @@ export const ORIGIN_KEY = '96ce13dea10cac4446b5ce45222186f76cda7254b45f0f400cf2e
 
 export const REPO_URL = 'https://github.com/luizeduardocarvalho/genomehub';
 export const INSTALL_CMD = 'curl -fsSL https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/install.sh | sh';
+export const INSTALL_CMD_WINDOWS = 'irm https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/install.ps1 | iex';
 
 export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';

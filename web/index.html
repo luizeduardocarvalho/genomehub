@@ -5,9 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GenomeHub · Genomic reference data for everyone</title>
 <meta name="description" content="A peer-to-peer network for distributing and serving genomic reference assemblies at scale.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="preload" href="/src/shared/fonts/jetbrains-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/src/shared/fonts/jetbrains-mono-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://genomehub.netlify.app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="GenomeHub">
+<meta property="og:title" content="GenomeHub · Genomic reference data for everyone">
+<meta property="og:description" content="A peer-to-peer network for distributing and serving genomic reference assemblies at scale.">
+<meta property="og:url" content="https://genomehub.netlify.app/">
+<meta property="og:image" content="https://genomehub.netlify.app/apple-touch-icon.png">
+<meta name="twitter:card" content="summary">
 <meta name="theme-color" content="#090c10">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -16,332 +23,325 @@
 </head>
 <body id="landing">
 
-<nav class="nav">
+<a class="skip-link" href="#main">Skip to content</a>
+
+<nav class="nav" aria-label="Primary">
   <a class="brand" href="/">GENOMEHUB</a>
   <span class="sep" aria-hidden="true">│</span>
   <span class="ver" data-bind="version"></span>
   <div class="grow"></div>
-  <div class="nav-links">
-    <a href="#protocol">Protocol</a>
+  <div class="nav-links" id="nav-menu">
+    <a href="#features">Features</a>
+    <a href="#how">How it works</a>
     <a href="/network">Network</a>
     <a href="/docs">Docs</a>
     <a href="#install">Install</a>
-    <a href="/genomes" class="btn-cta">Browse Genomes <span>▶</span></a>
   </div>
+  <a href="/genomes#search" class="nav-search" aria-label="Search genomes" aria-keyshortcuts="/"><span aria-hidden="true">search</span><kbd aria-hidden="true">/</kbd></a>
+  <a href="/genomes" class="btn-cta">Browse<span class="cta-long"> Genomes</span> <span aria-hidden="true">▶</span></a>
+  <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-menu">Menu<span class="nav-toggle-icon" aria-hidden="true"></span></button>
 </nav>
+<div class="nav-scrim" aria-hidden="true"></div>
 
-<section class="hero">
-  <div class="hero-grid"></div>
-  <div class="hero-radial"></div>
-  <div class="hero-vfade"></div>
-  <div class="hero-seq" id="hero-seq"></div>
+<main id="main">
+
+<section class="hero" aria-labelledby="hero-title">
+  <div class="hero-bg" aria-hidden="true">
+    <div class="hero-grid"></div>
+    <div class="hero-radial"></div>
+    <div class="hero-vfade"></div>
+    <div class="hero-seq" id="hero-seq"></div>
+  </div>
 
   <div class="hero-text">
-    <div class="eyebrow">Open Protocol · Decentralized · Peer-to-Peer</div>
-    <h1>
+    <p class="eyebrow">Open protocol · Peer-to-peer · Verified</p>
+    <h1 id="hero-title">
       Genomic reference<br>
-      <span class="accent">data for everyone</span><span class="caret">█</span>
+      <span class="accent">data for <span class="nowrap">everyone<span class="caret" aria-hidden="true"></span></span></span>
     </h1>
-    <p>A peer-to-peer network for distributing and serving genomic reference assemblies at scale. Run a node to seed data, serve peer requests, and keep reference data publicly accessible.</p>
+    <p class="hero-lead">A peer-to-peer network for distributing genomic reference assemblies. Download any genome with signature-verified integrity, then seed it to keep reference data fast and publicly accessible.</p>
     <div class="hero-actions">
       <a href="/genomes" class="btn btn-primary">[ Browse Genomes ]</a>
       <a href="#install" class="btn btn-ghost">[ Run a Node ]</a>
     </div>
-    <div class="hero-status">
-      <span class="dot-online" style="font-size:8px">●</span>
-      <span class="tnum"><span data-bind="nodeCount">-</span> nodes online</span>
-      <span class="mid">·</span>
-      <span><span data-bind="assemblyCount">-</span> genomes available</span>
-    </div>
   </div>
 
   <div class="hero-term">
-    <div class="term">
+    <section class="term" data-net="loading" aria-labelledby="term-title">
       <div class="term-bar">
-        <span class="t-brand">GENOMEHUB</span>
-        <span class="t-ver" data-bind="version"></span>
-        <span class="t-pipe">│</span>
-        <span class="t-uri">genomehub://n1.example.org:7741</span>
+        <span class="t-brand" aria-hidden="true">GENOMEHUB</span>
+        <span class="t-pipe" aria-hidden="true">│</span>
+        <h2 class="t-title" id="term-title">Live network</h2>
         <span class="grow"></span>
-        <span class="dot-online">●</span>
-        <span class="t-online">ONLINE</span>
-        <span class="t-pipe">│</span>
-        <span class="t-clock tnum" data-bind="clock">00:00:00</span>
-      </div>
-
-      <div class="term-tabs">
-        <div class="tab active">1:Overview</div>
-        <div class="tab">2:Seeding</div>
-        <div class="tab">3:Serving</div>
-        <div class="tab">4:Swarm</div>
-        <div class="tab">5:Activity</div>
+        <span class="t-status"><span class="t-dot" aria-hidden="true">●</span><span data-bind="netStatus">connecting</span></span>
       </div>
 
       <div class="term-body">
         <div class="stat-row">
           <div class="card">
-            <div class="card-label">Uptime</div>
-            <div class="card-val" data-bind="uptimeHero">0d 00h 00m</div>
-            <div class="card-sub">since 2026-05-31</div>
-          </div>
-          <div class="card" style="flex:1.4">
-            <div class="card-label">Segments Held</div>
-            <div class="card-val">48,291 / 50k</div>
-            <div class="card-bar">▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░  96.6%</div>
+            <div class="card-label">Genomes</div>
+            <div class="card-val tnum" data-bind="assemblyCount">-</div>
+            <div class="card-sub"><span class="tnum" data-bind="organismCount">-</span> organisms</div>
           </div>
           <div class="card">
-            <div class="card-label">Upload Rate</div>
-            <div class="card-val" data-bind="rps">132 req/s</div>
-            <div class="card-up"><span data-bind="bw">12.0 MB/s</span> ↑</div>
-          </div>
-        </div>
-
-        <div class="stat-row">
-          <div class="card green" style="flex:1.6">
-            <div class="card-label">Genomes Seeded</div>
-            <div class="genomes-nums">
-              <span><b style="color:var(--green)">14</b><small>full</small></span>
-              <span><b style="color:var(--amber)">5</b><small>partial</small></span>
-              <span><b style="color:var(--violet)">4</b><small>delta</small></span>
-            </div>
-            <div class="genomes-list">GRCh38.p14 · T2T-CHM13v2.0 · GRCm39.p6 · GRCz11 · TAIR10.1 · ARS-UCD1.3 ···</div>
+            <div class="card-label">Bases</div>
+            <div class="card-val" data-bind="dataAvail">-</div>
+            <div class="card-sub"><span class="tnum" data-bind="sequenceCount">-</span> seq</div>
           </div>
           <div class="card">
-            <div class="card-label">Bandwidth · 40s</div>
-            <div class="spark" aria-hidden="true">▁▂▃▅▄▆▇█▆▅▇█▆▄▅▃▄▆▇▆</div>
-            <div class="spark-now"><span>12.0 MB/s</span> ↑</div>
+            <div class="card-label">Signed</div>
+            <div class="card-val tnum" data-bind="signedRatio">-</div>
+            <div class="meter" id="signed-meter" aria-hidden="true"><span></span></div>
           </div>
         </div>
 
-        <div class="req-box">
-          <div class="card-label">Recent requests</div>
-          <div class="req-list">
-            <div class="req">
-              <span class="t tnum" data-bind="clock">00:00:00</span>
-              <span class="path">/seg/GRCh38.p14/chr3/seg_14219</span>
-              <span class="code ok">200</span>
+        <div class="card green">
+          <div class="card-label">Latest genomes</div>
+          <ul class="latest" id="latest" aria-busy="true">
+            <li class="latest-skel"><span class="visually-hidden">Loading catalog…</span><span class="latest-row" aria-hidden="true"><span class="skel w60"></span><span class="skel w20"></span></span></li>
+            <li class="latest-skel" aria-hidden="true"><span class="latest-row"><span class="skel w45"></span><span class="skel w20"></span></span></li>
+            <li class="latest-skel" aria-hidden="true"><span class="latest-row"><span class="skel w35"></span><span class="skel w20"></span></span></li>
+          </ul>
+        </div>
+
+        <div class="src-box">
+          <div class="card-label">Serving from</div>
+          <dl class="src">
+            <div class="src-row" id="src-mirror" data-state="loading">
+              <dt><span class="src-dot" aria-hidden="true">●</span>mirror</dt>
+              <dd data-bind="mirrorStatus">checking…</dd>
             </div>
-            <div class="req">
-              <span class="t tnum" data-bind="prevSec">00:00:00</span>
-              <span class="path">/seg/T2T-CHM13v2.0/chrX/seg_02048</span>
-              <span class="code ok">200</span>
+            <div class="src-row" id="src-peers" data-state="loading">
+              <dt><span class="src-dot" aria-hidden="true">●</span>peers</dt>
+              <dd id="peers-status">checking…</dd>
             </div>
-            <div class="req">
-              <span class="t tnum" data-bind="prev2Sec">00:00:00</span>
-              <span class="path">/index/GRCm39.p6/chr11</span>
-              <span class="code partial">206</span>
-            </div>
-          </div>
+          </dl>
         </div>
       </div>
 
-      <div class="term-status">
-        <span class="key"><kbd>[Tab]</kbd><span>switch</span></span>
-        <span class="key"><kbd>[/]</kbd><span>search</span></span>
-        <span class="key"><kbd>[q]</kbd><span>quit</span></span>
+      <div class="term-foot">
+        <span>From the public registry and tracker</span>
+        <span class="grow"></span>
+        <span>synced <span class="tnum" data-bind="synced">--:--:--</span></span>
       </div>
-    </div>
+    </section>
   </div>
 </section>
 
-<div class="stats-strip">
-  <div class="stat">
-    <div class="num cyan tnum" data-bind="nodeCount">-</div>
-    <div class="cap">Nodes Online</div>
-  </div>
-  <div class="stat">
-    <div class="num" data-bind="dataAvail">-</div>
-    <div class="cap">Data Available</div>
-  </div>
-  <div class="stat">
-    <div class="num tnum" data-bind="assemblyCount">-</div>
-    <div class="cap">Genomes Available</div>
-  </div>
-  <div class="stat">
-    <div class="num green" data-bind="netStatus">-</div>
-    <div class="cap">Network Status</div>
-  </div>
-</div>
-
-<section id="protocol" class="section">
-  <div class="kicker">What GenomeHub Does</div>
-  <h2 class="h2">The network, not the cloud.</h2>
-  <div class="features">
-    <div class="feature">
-      <div class="fnum">01 / Distributed Seeding</div>
-      <h3>Any node can host any assembly.</h3>
-      <p>Coverage grows with the network. No central servers. A genome seeded by one node is available to all, as long as at least one peer holds it.</p>
-      <div class="feature-meta">
-        <div class="row"><span class="k">● Content-defined chunks</span><span class="v">BLAKE3 verified</span></div>
-        <div class="row"><span class="k">● Content-addressed</span><span class="v">dedup guaranteed</span></div>
-        <div class="row"><span class="k">● Delta + segments</span><span class="v">download only diffs</span></div>
-      </div>
-    </div>
-    <div class="feature green">
-      <div class="fnum">02 / Verified Integrity</div>
-      <h3>Every segment cryptographically signed.</h3>
-      <p>Reference assemblies are too critical to trust without verification. Every segment is re-hashed on receipt and the manifest signature is checked against the origin's key. Corruption, tampering, and untrusted relays are refused automatically.</p>
-      <div class="feature-meta">
-        <div class="row"><span class="k">● ed25519 manifest</span><span class="v">origin-signed</span></div>
-        <div class="row"><span class="k">● BLAKE3 segments</span><span class="v">re-hashed on arrival</span></div>
-        <div class="row"><span class="k">● Verified via peers</span><span class="v">trust survives relay</span></div>
-      </div>
-    </div>
-    <div class="feature amber">
-      <div class="fnum">03 / Lab Vaults</div>
-      <h3>Unpublished data, encrypted and shareable.</h3>
-      <p>Keep embargoed assemblies and raw reads in an encrypted vault on your own server. Sequencing providers deliver sealed files, members stream and BLAST from a laptop, and revoking someone takes effect on their next request.</p>
-      <div class="feature-meta">
-        <div class="row"><span class="k">● Encrypted at rest</span><span class="v">opaque to the host</span></div>
-        <div class="row"><span class="k">● Signed member access</span><span class="v">instant revocation</span></div>
-        <div class="row"><span class="k">● Never seeded</span><span class="v">isolated store</span></div>
-      </div>
-      <a class="feature-link" href="/docs/lab-vaults">Lab vaults guide →</a>
-    </div>
-    <div class="feature violet">
-      <div class="fnum">04 / Open Source</div>
-      <h3>Apache-2.0. Built for science.</h3>
-      <p>OSI-approved open source with an explicit patent grant. Free to use, fork, and run across academic labs, hospitals, and sequencing facilities. The reference implementation is a single Go binary with a curl-friendly HTTP API.</p>
-      <div class="feature-meta">
-        <div class="row"><span class="k">● Apache-2.0</span><span class="v">OSI open source</span></div>
-        <div class="row"><span class="k">● HTTP read API</span><span class="v">curl-friendly</span></div>
-        <div class="row"><span class="k">● Written in Go</span><span class="v">single binary</span></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="section-band">
-  <div class="inner">
-    <div class="kicker">How It Works</div>
-    <h2 class="h2" style="margin-bottom:56px">Four steps to seeding.</h2>
-    <div class="steps">
-      <div class="step c1">
-        <div class="step-head">
-          <div class="step-badge">01</div>
-          <div class="step-line"></div>
-          <span class="step-arrow">▶</span>
-        </div>
-        <div class="step-title">Import</div>
-        <p>Bring a genome from a local FASTA. The node chunks it into content-defined segments automatically.</p>
-        <div class="step-cmd"><span class="prompt">$</span><span class="cmd"> genomehub import --fasta genome.fa</span></div>
-      </div>
-      <div class="step c2">
-        <div class="step-head">
-          <div class="step-badge">02</div>
-          <div class="step-line"></div>
-          <span class="step-arrow">▶</span>
-        </div>
-        <div class="step-title">Segment</div>
-        <p>Sequence is split into content-defined chunks, each indexed by BLAKE3. The manifest is ed25519-signed and published to the origin.</p>
-        <div class="step-cmd"><span style="color:var(--green)">✓</span><span style="color:var(--faint)"> content-addressed · deduped</span></div>
-      </div>
-      <div class="step c3">
-        <div class="step-head">
-          <div class="step-badge">03</div>
-          <div class="step-line"></div>
-          <span class="step-arrow">▶</span>
-        </div>
-        <div class="step-title">Serve</div>
-        <p>Your node responds to peer requests over HTTP/2. Segments are served directly; the tracker is only consulted for discovery.</p>
-        <div class="step-cmd ellip">GET /segments/{blake3-hash}</div>
-      </div>
-      <div class="step c4">
-        <div class="step-head">
-          <div class="step-badge">04</div>
-          <div class="step-line"></div>
-        </div>
-        <div class="step-title">Sync</div>
-        <p>The tracker coordinates availability. Nodes discover peers, fetch missing segments, and propagate delta updates automatically.</p>
-        <div class="step-cmd"><span style="color:var(--violet)">↑</span><span style="color:var(--faint)"> delta synced · 3 peers</span></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<div class="ticker-wrap">
+<div class="ticker-wrap" aria-hidden="true">
   <div class="ticker" id="ticker">
     <span>Loading available genomes…</span>
     <span>Loading available genomes…</span>
   </div>
 </div>
 
-<section id="genomes" class="section">
+<section id="features" class="section" aria-labelledby="features-title">
+  <div class="kicker">Features</div>
+  <h2 class="h2" id="features-title">The network, not the cloud.</h2>
+  <div class="features">
+    <div class="feature">
+      <div class="fnum">01 / Distributed Seeding</div>
+      <h3>Any node can host any assembly.</h3>
+      <p>Coverage grows with the network. No central servers. A genome seeded by one node is available to all, as long as at least one peer holds it.</p>
+      <ul class="feature-meta">
+        <li class="row"><span class="k"><span aria-hidden="true">● </span>Content-defined chunks</span><span class="v">BLAKE3 verified</span></li>
+        <li class="row"><span class="k"><span aria-hidden="true">● </span>Content-addressed</span><span class="v">dedup guaranteed</span></li>
+        <li class="row"><span class="k"><span aria-hidden="true">● </span>Delta + segments</span><span class="v">download only diffs</span></li>
+      </ul>
+    </div>
+    <div class="feature green">
+      <div class="fnum">02 / Verified Integrity</div>
+      <h3>Every segment cryptographically signed.</h3>
+      <p>Reference assemblies are too critical to trust without verification. Every segment is re-hashed on receipt and the manifest signature is checked against the origin's key. Corruption, tampering, and untrusted relays are refused automatically.</p>
+      <ul class="feature-meta">
+        <li class="row"><span class="k"><span aria-hidden="true">● </span>ed25519 manifest</span><span class="v">origin-signed</span></li>
+        <li class="row"><span class="k"><span aria-hidden="true">● </span>BLAKE3 segments</span><span class="v">re-hashed on arrival</span></li>
+        <li class="row"><span class="k"><span aria-hidden="true">● </span>Verified via peers</span><span class="v">trust survives relay</span></li>
+      </ul>
+    </div>
+    <div class="feature amber">
+      <div class="fnum">03 / Lab Vaults</div>
+      <h3>Unpublished data, encrypted and shareable.</h3>
+      <p>Keep embargoed assemblies and raw reads in an encrypted vault on your own server. Sequencing providers deliver sealed files, members stream and BLAST from a laptop, and revoking someone takes effect on their next request.</p>
+      <ul class="feature-meta">
+        <li class="row"><span class="k"><span aria-hidden="true">● </span>Encrypted at rest</span><span class="v">opaque to the host</span></li>
+        <li class="row"><span class="k"><span aria-hidden="true">● </span>Signed member access</span><span class="v">instant revocation</span></li>
+        <li class="row"><span class="k"><span aria-hidden="true">● </span>Never seeded</span><span class="v">isolated store</span></li>
+      </ul>
+      <a class="feature-link" href="/docs/lab-vaults">Lab vaults guide <span aria-hidden="true">→</span></a>
+    </div>
+    <div class="feature violet">
+      <div class="fnum">04 / Open Source</div>
+      <h3>Apache-2.0. Built for science.</h3>
+      <p>OSI-approved open source with an explicit patent grant. Free to use, fork, and run across academic labs, hospitals, and sequencing facilities. The reference implementation is a single Go binary with a curl-friendly HTTP API.</p>
+      <ul class="feature-meta">
+        <li class="row"><span class="k"><span aria-hidden="true">● </span>Apache-2.0</span><span class="v">OSI open source</span></li>
+        <li class="row"><span class="k"><span aria-hidden="true">● </span>HTTP read API</span><span class="v">curl-friendly</span></li>
+        <li class="row"><span class="k"><span aria-hidden="true">● </span>Written in Go</span><span class="v">single binary</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="how" class="section-band" aria-labelledby="how-title">
+  <div class="inner">
+    <div class="kicker">How It Works</div>
+    <h2 class="h2" id="how-title">From install to seeding.</h2>
+    <ol class="steps">
+      <li class="step c1">
+        <div class="step-head" aria-hidden="true">
+          <div class="step-badge">01</div>
+          <div class="step-line"></div>
+          <span class="step-arrow">▶</span>
+        </div>
+        <h3 class="step-title">Install</h3>
+        <p>One static binary for macOS, Linux and Windows. No account and no dependencies.</p>
+        <a class="step-cmd step-link" href="#install">One-line installer <span aria-hidden="true">↓</span></a>
+      </li>
+      <li class="step c2">
+        <div class="step-head" aria-hidden="true">
+          <div class="step-badge">02</div>
+          <div class="step-line"></div>
+          <span class="step-arrow">▶</span>
+        </div>
+        <h3 class="step-title">Download</h3>
+        <p>Fetch any genome in the catalog. Every piece is re-hashed and the manifest signature is checked against the origin key.</p>
+        <div class="step-cmd cmdline"><code tabindex="0"><span class="prompt" aria-hidden="true">$ </span><span class="cmd-text">genomehub download R64-1-1</span></code><button type="button" class="copy-btn">copy</button></div>
+      </li>
+      <li class="step c3">
+        <div class="step-head" aria-hidden="true">
+          <div class="step-badge">03</div>
+          <div class="step-line"></div>
+          <span class="step-arrow">▶</span>
+        </div>
+        <h3 class="step-title">Seed</h3>
+        <p>Serve the pieces you now hold. <code>--tunnel</code> gives a laptop a public address through cloudflared; a server uses <code>--advertise</code>.</p>
+        <div class="step-cmd cmdline"><code tabindex="0"><span class="prompt" aria-hidden="true">$ </span><span class="cmd-text">genomehub seed --tunnel</span></code><button type="button" class="copy-btn">copy</button></div>
+      </li>
+      <li class="step c4">
+        <div class="step-head" aria-hidden="true">
+          <div class="step-badge">04</div>
+          <div class="step-line"></div>
+        </div>
+        <h3 class="step-title">Watch</h3>
+        <p>Your node joins the swarm once the tracker reaches it. <code>seed</code> also prints the command that opens the terminal dashboard.</p>
+        <a class="step-cmd step-link" href="/network">Live swarm view <span aria-hidden="true">→</span></a>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section id="genomes" class="section" aria-labelledby="genomes-title">
   <div class="kicker">Available Now</div>
-  <h2 class="h2">Genomes on the network.</h2>
+  <h2 class="h2" id="genomes-title">Genomes on the network.</h2>
   <p class="lead">Live from the registry. Downloads are checked against the origin's signature and every segment's BLAKE3 hash. No account needed.</p>
-  <div id="featured" class="featured" aria-live="polite">
-    <div class="featured-state">Loading catalog…</div>
+  <div id="featured" class="featured" aria-live="polite" aria-busy="true">
+    <span class="visually-hidden">Loading catalog…</span>
+    <div class="fg fg-skel" aria-hidden="true"><span class="fg-org"><span class="skel w60"></span></span><span class="fg-foot"><span class="fg-asm"><span class="skel w45"></span></span><span class="fg-meta"><span class="skel w70"></span></span></span></div>
+    <div class="fg fg-skel" aria-hidden="true"><span class="fg-org"><span class="skel w60"></span></span><span class="fg-foot"><span class="fg-asm"><span class="skel w45"></span></span><span class="fg-meta"><span class="skel w70"></span></span></span></div>
+    <div class="fg fg-skel" aria-hidden="true"><span class="fg-org"><span class="skel w60"></span></span><span class="fg-foot"><span class="fg-asm"><span class="skel w45"></span></span><span class="fg-meta"><span class="skel w70"></span></span></span></div>
+    <div class="fg fg-skel" aria-hidden="true"><span class="fg-org"><span class="skel w60"></span></span><span class="fg-foot"><span class="fg-asm"><span class="skel w45"></span></span><span class="fg-meta"><span class="skel w70"></span></span></span></div>
+    <div class="fg fg-skel" aria-hidden="true"><span class="fg-org"><span class="skel w60"></span></span><span class="fg-foot"><span class="fg-asm"><span class="skel w45"></span></span><span class="fg-meta"><span class="skel w70"></span></span></span></div>
+    <div class="fg fg-skel" aria-hidden="true"><span class="fg-org"><span class="skel w60"></span></span><span class="fg-foot"><span class="fg-asm"><span class="skel w45"></span></span><span class="fg-meta"><span class="skel w70"></span></span></span></div>
   </div>
   <div class="featured-foot">
-    <span class="note"><span data-bind="assemblyCount">-</span> genomes · search by organism, accession or taxon</span>
+    <p class="note"><span class="tnum" data-bind="assemblyCount">-</span> genomes<span class="freshness" hidden> · newest added <time data-bind="newestDate">-</time></span><span class="kbd-hint"> · press <kbd>/</kbd> to search by organism, accession or taxon</span></p>
     <a href="/genomes" class="btn btn-primary">[ Browse all genomes ]</a>
   </div>
 </section>
 
-<section id="network" class="section">
+<section id="network" class="section" aria-labelledby="network-title">
+  <div class="kicker">The Network</div>
+  <h2 class="h2" id="network-title"><span>A mirror that never sleeps.</span> <span>Peers that share the load.</span></h2>
   <div class="network-row">
     <div class="network-info">
-      <div class="kicker">The Network</div>
-      <h2>A mirror that never sleeps.<br>Peers that share the load.</h2>
       <p>Every genome is always available from the public mirror. Each node that seeds takes load off it: institutional servers, lab workstations, and personal machines all contribute equally, and downloads pull from every peer that holds a segment.</p>
-      <div class="legend">
-        <div class="item"><span class="d" style="color:var(--cyan)">●</span><span>Mirror: public object store, always on</span></div>
-        <div class="item"><span class="d" style="color:var(--green)">●</span><span>Peer: a node seeding segments</span></div>
+      <ul class="legend">
+        <li class="item"><span class="d mirror" aria-hidden="true"></span><span>Mirror: always on, holds every genome</span></li>
+        <li class="item"><span class="d peer" aria-hidden="true"></span><span>Peer: size grows with the segments it holds</span></li>
+        <li class="item"><span class="d ring" aria-hidden="true"></span><span>Ring: its share of the catalog's segments</span></li>
+        <li class="item"><span class="d offline" aria-hidden="true"></span><span>Offline: seen recently, not serving now</span></li>
+      </ul>
+      <div class="network-counts" id="net-counts">
+        <div><div class="n online tnum" data-bind="swOnline">-</div><div class="cap">Online</div></div>
+        <div><div class="n offline tnum" data-bind="swOffline">-</div><div class="cap">Offline</div></div>
+        <div><div class="n held tnum" data-bind="swHeld">-</div><div class="cap">Segments</div></div>
       </div>
-      <div class="network-counts">
-        <div><div class="n" style="color:var(--green)" data-bind="swOnline">0</div><div class="cap">Online</div></div>
-        <div><div class="n" style="color:var(--dim)" data-bind="swOffline">0</div><div class="cap">Offline</div></div>
-        <div><div class="n" style="color:var(--cyan)" data-bind="swHeld">0</div><div class="cap">Segments</div></div>
+      <div class="net-invite" id="net-invite" hidden>
+        <p>No seeders are online right now, so the mirror is serving every download. Be the first to share the load:</p>
+        <div class="cmdline"><code tabindex="0"><span class="prompt" aria-hidden="true">$ </span><span class="cmd-text">genomehub seed --tunnel</span></code><button type="button" class="copy-btn">copy</button></div>
       </div>
       <a href="/network" class="btn btn-ghost net-link">[ Live swarm view ]</a>
     </div>
-    <div class="network-graph" id="network-graph"></div>
+    <figure class="net-panel">
+      <div class="net-bar">
+        <span class="t-title">Swarm map</span>
+        <span class="grow"></span>
+        <span class="net-summary tnum" data-bind="netSummary">connecting</span>
+      </div>
+      <div class="network-graph" id="network-graph"></div>
+      <figcaption class="net-inspect" id="net-inspect">connecting to the tracker…</figcaption>
+    </figure>
   </div>
 </section>
 
-<section id="install" class="section-band">
+<section id="install" class="section-band" aria-labelledby="install-title">
   <div class="install-inner">
     <div class="kicker">Get Started</div>
-    <h2>Run a node in minutes.</h2>
+    <h2 id="install-title">Run a node in minutes.</h2>
     <p>A single binary, no dependencies. Bring your own storage: a few terabytes is enough to seed the most common reference assemblies.</p>
 
     <div class="term-block">
       <div class="term-block-head">
-        <span class="lbl">Terminal</span>
+        <div class="os-tabs" role="tablist" aria-label="Operating system">
+          <button type="button" role="tab" id="os-tab-unix" aria-selected="true" aria-controls="os-panel-unix">macOS / Linux</button>
+          <button type="button" role="tab" id="os-tab-windows" aria-selected="false" aria-controls="os-panel-windows" tabindex="-1">Windows</button>
+        </div>
         <span class="grow"></span>
-        <span class="sh">bash</span>
+        <span class="sh" id="os-shell">sh</span>
       </div>
       <div class="term-block-body">
         <div class="cmd-group">
-          <div class="c"># Install (macOS / Linux)</div>
-          <div><span class="prompt">$</span><span class="cmd"> curl -fsSL https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/install.sh | sh</span></div>
-          <div class="alt"># or: brew install --cask luizeduardocarvalho/tap/genomehub · Bioconda coming soon</div>
+          <div class="c"># Install</div>
+          <div role="tabpanel" id="os-panel-unix" aria-labelledby="os-tab-unix">
+            <div class="cmdline"><code tabindex="0"><span class="prompt" aria-hidden="true">$ </span><span class="cmd-text" data-bind="installCmd">curl -fsSL https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/install.sh | sh</span></code><button type="button" class="copy-btn">copy</button></div>
+            <div class="alt"># or with Homebrew (Bioconda coming soon)</div>
+            <div class="cmdline"><code tabindex="0"><span class="prompt" aria-hidden="true">$ </span><span class="cmd-text">brew install --cask luizeduardocarvalho/tap/genomehub</span></code><button type="button" class="copy-btn">copy</button></div>
+          </div>
+          <div role="tabpanel" id="os-panel-windows" aria-labelledby="os-tab-windows" hidden>
+            <div class="cmdline"><code tabindex="0"><span class="prompt" aria-hidden="true">PS&gt; </span><span class="cmd-text" data-bind="installCmdWindows">irm https://raw.githubusercontent.com/luizeduardocarvalho/genomehub/main/install.ps1 | iex</span></code><button type="button" class="copy-btn">copy</button></div>
+            <div class="alt"># installs to %USERPROFILE%\genomehub and adds it to your PATH; open a new terminal afterwards</div>
+          </div>
         </div>
         <div class="cmd-group divider">
           <div class="c"># Download a genome (verified)</div>
-          <div style="margin-bottom:10px"><span class="prompt">$</span><span class="cmd"> genomehub download R64-1-1 --output yeast.fa</span></div>
-          <div class="ok-line">✓ manifest R64-1-1 signature verified</div>
-          <div class="progress-line">▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓  downloaded · all chromosomes OK</div>
+          <div class="cmdline"><code tabindex="0"><span class="prompt" aria-hidden="true">$ </span><span class="cmd-text">genomehub download R64-1-1 --output yeast.fa</span></code><button type="button" class="copy-btn">copy</button></div>
+          <div class="out">
+            <div class="ok-line">✓ manifest R64-1-1 signature verified</div>
+            <div class="progress-line"><span class="bar" aria-hidden="true">▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓</span><span class="done">downloaded · all chromosomes OK</span></div>
+          </div>
         </div>
-        <div class="cmd-group">
-          <div class="c"># Become a seeder (laptop: auto public tunnel)</div>
-          <div><span class="prompt">$</span><span class="cmd"> genomehub seed --tunnel</span></div>
-        </div>
-        <div class="node-line">
-          <span class="dot-online">●</span>
-          <span>Seeding · contributing bandwidth to the network</span>
+        <div class="cmd-group divider">
+          <div class="c"># Become a seeder (laptop: public tunnel via cloudflared)</div>
+          <div class="cmdline"><code tabindex="0"><span class="prompt" aria-hidden="true">$ </span><span class="cmd-text">genomehub seed --tunnel</span></code><button type="button" class="copy-btn">copy</button></div>
+          <div class="out">
+            <div class="node-line"><span class="dot-online" aria-hidden="true">●</span><span>announced · serving your segments to the swarm</span></div>
+          </div>
         </div>
       </div>
     </div>
 
     <div class="install-actions">
       <a href="/genomes" class="btn btn-primary">[ Browse Genomes ]</a>
-      <a href="/docs" class="btn btn-ghost">[ Read the Guides ]</a>
-      <a href="https://github.com/luizeduardocarvalho/genomehub" class="gh">GitHub ↗</a>
+      <a href="/docs/seeding" class="btn btn-ghost">[ Seeding guide ]</a>
+      <a href="https://github.com/luizeduardocarvalho/genomehub" class="gh">GitHub <span aria-hidden="true">↗</span></a>
     </div>
   </div>
 </section>
+
+</main>
+
+<div id="copy-status" class="visually-hidden" role="status" aria-live="polite"></div>
 
 <footer class="footer">
   <span class="brand">GENOMEHUB</span>

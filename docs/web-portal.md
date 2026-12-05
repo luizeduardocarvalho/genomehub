@@ -40,6 +40,114 @@ Every field is decoded defensively (`src/shared/api.ts`): wrong types are
 dropped, not rendered, and all text goes through Preact/`textContent`, never
 `innerHTML`.
 
+## Landing page (`/`)
+
+Everything the landing page shows about the network is live; nothing is a
+mockup.
+
+- **Hero terminal ("Live network").** Genome, base, sequence and signed counts
+  and the three newest genomes come from `registry.json`; the "Serving from"
+  rows report the mirror (registry reachable or not) and the peers announced
+  to the tracker's `/nodes`. A failed registry fetch turns the status to
+  `offline` without wiping data that already rendered; a failed tracker fetch
+  says "tracker unreachable" rather than claiming zero peers. Both refresh
+  every 30 seconds while the tab is visible.
+- **Zero peers.** With no seeders online the page never advertises "0": the
+  terminal says "none online yet" with a link to the install section, the
+  network section swaps its counters for an invitation with a copyable
+  `genomehub seed --tunnel`, and the swarm map draws the mirror on an empty
+  orbit with one slot marked "your node?".
+- **Swarm map** (`renderNetwork` in `src/landing/main.ts`). Drawn from
+  `/nodes` and `registry.json`. The mirror sits in the centre with a full ring
+  (it holds every genome). Online peers sit on an orbit, largest first,
+  clockwise from the top; a peer's radius grows with the square root of the
+  segments it announces, scaled against the catalog's total segment count
+  (the sum of `segments` over manifests), and its ring shows that share of the
+  catalog (`<1%` for tiny holders, capped at 100% since peers can hold
+  duplicates). Offline peers are small hollow dots on an outer orbit. At most
+  18 online and 8 offline nodes are drawn; the rest are summarised as "+N more
+  online". Every node is a focusable `listitem` whose `aria-label` carries its
+  host, state, segments, share and last-seen age; hovering, tapping or tabbing
+  to a node shows the same text in the inspector line under the map. The map
+  re-renders on every 30-second poll and keeps keyboard focus on the same
+  node. Before the tracker answers it shows a "connecting" orbit so the
+  section does not shift; an unreachable tracker says so, and an unreachable
+  registry turns the mirror amber.
+- **Freshness.** The genome section footer shows the newest `created_at` in
+  the registry as an ISO date.
+- **Search shortcut.** `/` anywhere on the landing (except while typing in a
+  field, or with Ctrl, Cmd or Alt held) opens `/genomes#search`; the catalog
+  focuses its search box when the URL carries `#search` and then drops the
+  hash. The desktop nav shows a `search /` link with
+  `aria-keyshortcuts="/"`, and the genome section footer says "press / to
+  search" on devices with a fine pointer. The catalog itself also binds `/`.
+- **Commands.** Every shell command sits in a `.cmdline` with a copy button.
+  The button names the command for screen readers, shows "copied ✓" for 1.5
+  seconds, and the result is announced through a shared `role="status"`
+  region; when the clipboard is unavailable the command text is selected so it
+  can be copied by hand. Command text is a focusable, horizontally scrollable
+  `code` element so long commands can be read with the keyboard. The install
+  block has macOS / Linux and Windows tabs (Windows is preselected for Windows
+  user agents); both one-liners come from `INSTALL_CMD` and
+  `INSTALL_CMD_WINDOWS` in `src/shared/config.ts`.
+- **How it works** lists what a user actually runs: install, `genomehub
+  download`, `genomehub seed`, then watching the node on `/network` or in
+  `genomehub dash`.
+- **Ticker.** Scrolls the catalog's assemblies at a constant 40px/s, pauses on
+  hover or focus, and goes static (amber) when the catalog is unreachable.
+- **Motion.** `prefers-reduced-motion` stops the ticker, caret blink and status
+  pulses (the caret stays visible) and disables smooth scrolling.
+- **Type and contrast.** No visible text is smaller than 11px, and text uses
+  `--muted`, `--dim` or brighter (at least 4.5:1 on every landing surface);
+  `--faint` and `--line-soft` are for borders and decoration only. The e2e
+  suite fails on any visible text under 11px.
+- **Fonts.** JetBrains Mono is self-hosted from `src/shared/fonts/` (latin
+  subset, woff2 only: 400, 400 italic, 500 and 700, OFL licence alongside) and
+  declared in `src/shared/tokens.css` with `font-display: swap`, so the landing
+  and portal share it. The landing preloads 400 and 700, the portal 400. No
+  third-party font hosts are used, and the CSP in `netlify.toml` allows fonts
+  from `'self'` only.
+- **No layout shift.** The hero's latest-genomes list and the featured grid
+  render skeleton rows of the final size until the registry answers, the swarm
+  map renders its connecting state at boot, and anchored sections have
+  `scroll-margin-top` equal to the sticky nav height. An e2e test delays the
+  registry and fails if cumulative layout shift reaches 0.02.
+- **Mobile.** Below 900px the nav links collapse into a menu button
+  (`aria-expanded`, closes on Escape, outside click, picking a link or tabbing
+  out of the nav). While open, a scrim dims the page and the page does not
+  scroll. Below 560px the swarm map switches to a taller layout so its labels
+  stay legible.
+
+### Quality gates
+
+- **Accessibility.** `e2e/a11y.spec.ts` runs axe (`@axe-core/playwright`, all
+  default rules) on the landing with no peers, with peers, and with the
+  registry and tracker down, on desktop and Pixel 7, plus the open mobile
+  menu. Any violation fails the suite.
+- **Visual regression.** `e2e/visual.spec.ts` takes full-page screenshots of
+  the same three states on both projects, with the time fixed, animations
+  disabled and the synced clock and version masked. Baselines live in
+  `e2e/visual.spec.ts-snapshots/`, one per platform: `-darwin` for local Macs
+  and `-linux` for CI. After an intended visual change, update both:
+
+  ```sh
+  cd web
+  npx playwright test e2e/visual.spec.ts --update-snapshots
+  docker run --rm --platform linux/amd64 --ipc=host \
+    -v "$PWD/..:/repo" -v genomehub-web-nm:/repo/web/node_modules -w /repo/web \
+    mcr.microsoft.com/playwright:v1.65.2-noble \
+    bash -c "git config --global --add safe.directory /repo && npm ci && npx playwright test e2e/visual.spec.ts --update-snapshots"
+  ```
+
+  The CI `web` job runs inside the same image (`.github/workflows/ci.yml`), so
+  its browser and system fonts match the `-linux` baselines exactly. When
+  bumping `@playwright/test`, bump the image tag in both places and regenerate
+  the `-linux` baselines. Review the new PNGs before committing them.
+- **Lighthouse.** Against `npx vite preview` with the mobile preset, the
+  landing targets performance 95+, and accessibility, best practices and SEO
+  100. (`vite preview` does not compress responses, so "enable text
+  compression" for `registry.json` is expected locally; Netlify compresses.)
+
 ## Docs (`/docs`)
 
 The guides in [`docs/guides/`](guides/) are the site's `/docs` section. A Vite
@@ -107,7 +215,9 @@ Some CLI parsing rules the builder has to respect:
   URL follows it with `replace` (not `push`) after a debounce so the back button
   is not flooded with keystrokes. Every URL update is built from the latest URL
   state and the latest typed text, so a pending debounce and a chip click cannot
-  overwrite each other. Columns with no data in any row are dropped instead of
+  overwrite each other. The input only resyncs from the URL when the URL's query differs from the
+  last one the page routed itself (back button, clear filters), so a debounced
+  route that lands late can never overwrite newer typing. Columns with no data in any row are dropped instead of
   rendered as dashes.
 - **Taxonomy chips** form a two-level tree: domains first, then, once one is
   picked, its kingdoms (or phyla where NCBI has no kingdom, as for most protists).
