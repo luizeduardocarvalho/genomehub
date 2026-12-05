@@ -139,8 +139,10 @@ mockup.
     bash -c "git config --global --add safe.directory /repo && npm ci && npx playwright test e2e/visual.spec.ts --update-snapshots"
   ```
 
-  Keep the image tag in step with `@playwright/test`, and review the new PNGs
-  before committing them.
+  The CI `web` job runs inside the same image (`.github/workflows/ci.yml`), so
+  its browser and system fonts match the `-linux` baselines exactly. When
+  bumping `@playwright/test`, bump the image tag in both places and regenerate
+  the `-linux` baselines. Review the new PNGs before committing them.
 - **Lighthouse.** Against `npx vite preview` with the mobile preset, the
   landing targets performance 95+, and accessibility, best practices and SEO
   100. (`vite preview` does not compress responses, so "enable text
